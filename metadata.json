@@ -1,0 +1,6 @@
+{
+  "name": "Alun-Alun Bandung 3D RP",
+  "description": "Kerangka awal game 3D open-world roleplay berlatar Alun-Alun Bandung dan Jalan Asia Afrika dengan Three.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
