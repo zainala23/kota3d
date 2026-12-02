@@ -2911,15 +2911,21 @@
           <option value="bidang_kesehatan">Bidang Kesehatan (kadis_kesehatan)</option>
           <option value="bidang_keamanan">Bidang Keamanan (kadis_keamanan)</option>
           <option value="bidang_tatakota">Bidang Tata Kota (kadis_tatakota)</option>
-          <option value="juragan_kosan">Juragan Kosan &amp; Kontrakan</option>
-          <option value="bos_pasar">Bos Pasar Baru</option>
-          <option value="bengkel_pusat">Bos Bengkel Pusat</option>
+          <option value="juragan_kosan">Juragan Kosan &amp; Kontrakan (biz_kosan)</option>
+          <option value="bos_pasar">Bos Tekstil Pasar Baru (biz_pasar)</option>
+          <option value="bengkel_pusat">Pemilik Bengkel &amp; Servis (biz_bengkel)</option>
+          <option value="usaha_kuliner">Pemilik Usaha Kuliner (biz_kuliner)</option>
           <option value="warga">Reset ke Warga Biasa</option>
         </select>
         <div class="admin-btn-grid" style="margin-top: 7px;">
           <button type="button" class="btn-gold" id="admin-appoint-btn">Lantik Jabatan Terpilih</button>
           <button type="button" class="btn-danger" data-appoint-org="warga">Reset ke Warga Biasa</button>
         </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-section-title">Slot Jabatan &amp; Usaha Tunggal Permanen (Terkunci Offline/Online)</div>
+        <div class="scroll-list" id="admin-slots-list" style="max-height: 210px; margin-top: 6px;"></div>
       </div>
 
       <div class="admin-section">
@@ -4369,6 +4375,19 @@
       addInteractionMarker(pos.x, pos.z, type, label, colorHex, extra, y);
     }
 
+    // Motor Pelanggan Bengkel & Daftar Rumah Komplek Bandung Indah (Scope Global Modul)
+    let bengkelBayBikeCondition = 42;
+    let bengkelBayBikeMesh = null;
+    const bengkelBaySpot = { x: -83.2, z: -5.2 };
+    const HOUSE_LIST = [
+      { id: 'rumah_1', x: 64, z: 24, rotY: 0, roofMat: MAT.kosanRoof },
+      { id: 'rumah_2', x: 82, z: 24, rotY: 0, roofMat: MAT.roofSlate },
+      { id: 'rumah_3', x: 100, z: 24, rotY: 0, roofMat: MAT.roofSage },
+      { id: 'rumah_4', x: 64, z: 61, rotY: Math.PI, roofMat: MAT.roofOchre },
+      { id: 'rumah_5', x: 82, z: 61, rotY: Math.PI, roofMat: MAT.kosanRoof },
+      { id: 'rumah_6', x: 100, z: 61, rotY: Math.PI, roofMat: MAT.roofSlate }
+    ];
+
     function buildEnvironment() {
       const worldGroup = new THREE.Group();
       scene.add(worldGroup);
@@ -5288,10 +5307,7 @@
         registerInteriorCulling(furnGroup, x, z, 35);
       })(-89.0, -8.5);
 
-      // Motor Pelanggan Bengkel (selalu tersedia di halaman Kios Servis untuk diservis mekanik)
-      let bengkelBayBikeCondition = 42;
-      let bengkelBayBikeMesh = null;
-      const bengkelBaySpot = { x: -83.2, z: -5.2 };
+      // Motor Pelanggan Bengkel (dideklarasikan di scope global modul di atas buildEnvironment)
 
       // Helper Properti Hunian: Papan Status + Pintu Berengsel + Marker Pintu + Kasur Istirahat
       function attachPropertyDoorAndBoard(parentGroup, worldCenterX, worldCenterZ, rotY, cfg, doorLx, doorLz, doorFloorY, doorColliderMaxY, doorColliderMinY, signLx, signLz, signRotY, bedMarkerLx, bedMarkerLz) {
@@ -5532,15 +5548,6 @@
         addBoxCollider(x, z - 5.0, 1.2, 1.2, 5.2);
         addBoxCollider(x, z + 5.0, 1.2, 1.2, 5.2);
       })(56.0, 42.5);
-
-      const HOUSE_LIST = [
-        { id: 'rumah_1', x: 64, z: 24, rotY: 0, roofMat: MAT.kosanRoof },
-        { id: 'rumah_2', x: 82, z: 24, rotY: 0, roofMat: MAT.roofSlate },
-        { id: 'rumah_3', x: 100, z: 24, rotY: 0, roofMat: MAT.roofSage },
-        { id: 'rumah_4', x: 64, z: 61, rotY: Math.PI, roofMat: MAT.roofOchre },
-        { id: 'rumah_5', x: 82, z: 61, rotY: Math.PI, roofMat: MAT.kosanRoof },
-        { id: 'rumah_6', x: 100, z: 61, rotY: Math.PI, roofMat: MAT.roofSlate }
-      ];
 
       HOUSE_LIST.forEach((hCfg) => {
         const { id, x, z, rotY, roofMat } = hCfg;
@@ -8041,7 +8048,14 @@
         name: 'Bengkel & Servis Pusat',
         defaultTreasury: 800000,
         defaultSalaryBonus: 3000,
-        ranks: { 1: 'Mekanik', 2: 'Kepala Bengkel', 3: 'Bos Bengkel' }
+        ranks: { 1: 'Mekanik', 2: 'Kepala Bengkel', 3: 'Pemilik Bengkel & Servis' }
+      },
+      usaha_kuliner: {
+        id: 'usaha_kuliner',
+        name: 'Usaha Kuliner & Kopi Asia Afrika',
+        defaultTreasury: 450000,
+        defaultSalaryBonus: 2500,
+        ranks: { 1: 'Barista / Staf Kuliner', 2: 'Manajer Kuliner', 3: 'Pemilik Usaha Kuliner' }
       }
     };
     const ORG_LIST = [
@@ -8052,7 +8066,8 @@
       'bidang_tatakota',
       'juragan_kosan',
       'bos_pasar',
-      'bengkel_pusat'
+      'bengkel_pusat',
+      'usaha_kuliner'
     ];
     const FORMAL_DEPT_IDS = ['bidang_keuangan', 'bidang_kesehatan', 'bidang_keamanan', 'bidang_tatakota'];
 
@@ -8060,9 +8075,123 @@
       kosan: { id: 'kosan', name: 'Usaha Kosan & Kontrakan', sector: 'Properti', orgId: 'juragan_kosan', defaultTreasury: 1200000, taxDue: 15000 },
       pasar_baru: { id: 'pasar_baru', name: 'Ruko Tekstil Pasar Baru', sector: 'Niaga Tekstil', orgId: 'bos_pasar', defaultTreasury: 1500000, taxDue: 15000 },
       bengkel: { id: 'bengkel', name: 'Kios Servis & Bengkel Pusat', sector: 'Jasa Servis', orgId: 'bengkel_pusat', defaultTreasury: 800000, taxDue: 15000 },
-      kuliner: { id: 'kuliner', name: 'Gerobak Kuliner & Kopi Asia Afrika', sector: 'Kuliner PKL', orgId: null, defaultTreasury: 450000, taxDue: 15000 }
+      kuliner: { id: 'kuliner', name: 'Gerobak Kuliner & Kopi Asia Afrika', sector: 'Kuliner PKL', orgId: 'usaha_kuliner', defaultTreasury: 450000, taxDue: 15000 }
     };
     const BUSINESS_IDS = Object.keys(BUSINESS_CONFIG);
+
+    // Sistem Pencatatan Permanen (Persistent Slot Locking) untuk 9 Jabatan & Usaha Tunggal
+    const SINGLE_SLOT_DEFS = [
+      {
+        path: 'organizations/walikota',
+        kind: 'org',
+        slotId: 'walikota',
+        title: 'Wali Kota Bandung',
+        orgId: 'pemkot',
+        rankLevel: 3
+      },
+      {
+        path: 'organizations/bidang_kesehatan',
+        kind: 'org',
+        slotId: 'bidang_kesehatan',
+        title: 'Kepala Dinas Kesehatan / RSUD',
+        orgId: 'bidang_kesehatan',
+        rankLevel: 3
+      },
+      {
+        path: 'organizations/bidang_keamanan',
+        kind: 'org',
+        slotId: 'bidang_keamanan',
+        title: 'Kepala Dinas Keamanan / Kepolisian',
+        orgId: 'bidang_keamanan',
+        rankLevel: 3
+      },
+      {
+        path: 'organizations/bidang_tatakota',
+        kind: 'org',
+        slotId: 'bidang_tatakota',
+        title: 'Kepala Dinas Tata Kota',
+        orgId: 'bidang_tatakota',
+        rankLevel: 3
+      },
+      {
+        path: 'organizations/bidang_keuangan',
+        kind: 'org',
+        slotId: 'bidang_keuangan',
+        title: 'Kepala Dinas Keuangan',
+        orgId: 'bidang_keuangan',
+        rankLevel: 3
+      },
+      {
+        path: 'businesses/biz_kosan',
+        kind: 'biz',
+        slotId: 'biz_kosan',
+        mirrorBizId: 'kosan',
+        title: 'Juragan Kosan & Kontrakan',
+        orgId: 'juragan_kosan',
+        rankLevel: 3
+      },
+      {
+        path: 'businesses/biz_pasar',
+        kind: 'biz',
+        slotId: 'biz_pasar',
+        mirrorBizId: 'pasar_baru',
+        title: 'Bos Tekstil Pasar Baru',
+        orgId: 'bos_pasar',
+        rankLevel: 3
+      },
+      {
+        path: 'businesses/biz_bengkel',
+        kind: 'biz',
+        slotId: 'biz_bengkel',
+        mirrorBizId: 'bengkel',
+        title: 'Pemilik Bengkel & Servis',
+        orgId: 'bengkel_pusat',
+        rankLevel: 3
+      },
+      {
+        path: 'businesses/biz_kuliner',
+        kind: 'biz',
+        slotId: 'biz_kuliner',
+        mirrorBizId: 'kuliner',
+        title: 'Pemilik Usaha Kuliner',
+        orgId: 'usaha_kuliner',
+        rankLevel: 3
+      }
+    ];
+    const SINGLE_SLOT_BY_PATH = new Map(SINGLE_SLOT_DEFS.map((d) => [d.path, d]));
+    const SINGLE_SLOT_BY_ORG = new Map(SINGLE_SLOT_DEFS.map((d) => [d.orgId, d]));
+    const singleSlotsMap = new Map();
+    SINGLE_SLOT_DEFS.forEach((def) => {
+      singleSlotsMap.set(def.path, {
+        ...def,
+        holderUid: null,
+        holderName: '',
+        assignedAt: 0,
+        lastSeen: 0,
+        vacatedAt: 0
+      });
+    });
+
+    function getSingleSlotDefForMembership(orgId, rankLevel) {
+      if (Number(rankLevel) !== 3) return null;
+      return SINGLE_SLOT_BY_ORG.get(orgId) || null;
+    }
+
+    function getSingleSlotState(slotPath) {
+      return singleSlotsMap.get(slotPath) || null;
+    }
+
+    function formatSlotLastSeenLabel(ts) {
+      const n = Number(ts || 0);
+      if (!n) return 'Belum tercatat';
+      const diffSec = Math.max(0, Math.floor((Date.now() - n) / 1000));
+      if (diffSec < 60) return 'Baru saja';
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin} mnt lalu`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `${diffHr} jam lalu`;
+      return `${Math.floor(diffHr / 24)} hari lalu`;
+    }
     const businessesMap = new Map();
     BUSINESS_IDS.forEach((bid) => {
       const b = BUSINESS_CONFIG[bid];
@@ -8280,8 +8409,32 @@
       };
     }
 
+    let lastSlotHeartbeatMs = 0;
+
+    function touchHeldSingleSlotLastSeen(force = false) {
+      if (!myPlayerId || !fbApi || !fbDb) return Promise.resolve();
+      const heldDef = getSingleSlotDefForMembership(rpState.orgId, rpState.rankLevel);
+      if (!heldDef) return Promise.resolve();
+      const nowMs = Date.now();
+      if (!force && nowMs - lastSlotHeartbeatMs < 30000) return Promise.resolve();
+      lastSlotHeartbeatMs = nowMs;
+      const slotRef = fbApi.ref(fbDb, heldDef.path);
+      return fbApi.runTransaction(slotRef, (curr) => {
+        if (!curr || (curr.holderUid && curr.holderUid !== myPlayerId)) return;
+        return {
+          ...curr,
+          title: heldDef.title,
+          holderUid: myPlayerId,
+          holderName: rpState.playerName,
+          assignedAt: curr.assignedAt || nowMs,
+          lastSeen: nowMs
+        };
+      }).catch(() => {});
+    }
+
     function syncUserProfileToFirebase(force = false) {
       if (!myPlayerId || !fbApi || !fbDb || (!hasEnteredGame && !force)) return Promise.resolve(false);
+      touchHeldSingleSlotLastSeen(force);
       const next = buildUserProfilePayload();
       const diff = {};
       let changedCount = 0;
