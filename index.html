@@ -3548,7 +3548,7 @@
       decoCream: new THREE.MeshLambertMaterial({ color: 0xf3ead8 }),
       decoWhite: new THREE.MeshLambertMaterial({ color: 0xfaf8f2 }),
       decoIvory: new THREE.MeshLambertMaterial({ color: 0xe6dcc8 }),
-      decoTrim: new THREE.MeshLambertMaterial({ color: 0xc2b6a0 }),
+      decoTrim: new THREE.MeshLambertMaterial({ color: 0xc2b6a0, side: THREE.DoubleSide }),
       decoBase: new THREE.MeshLambertMaterial({ color: 0x9b9284 }),
       decoWindow: new THREE.MeshLambertMaterial({ color: 0x3b4d5e }),
       decoAwningRed: new THREE.MeshLambertMaterial({ color: 0xb5443a }),
@@ -3612,12 +3612,12 @@
       }),
 
       // Bangunan Baru & Kendaraan Motor Matic
-      kosanWall: new THREE.MeshLambertMaterial({ color: 0xf5ebd6 }),
-      kosanRoof: new THREE.MeshLambertMaterial({ color: 0xb8523b }),
+      kosanWall: new THREE.MeshLambertMaterial({ color: 0xf5ebd6, side: THREE.DoubleSide }),
+      kosanRoof: new THREE.MeshLambertMaterial({ color: 0xb8523b, side: THREE.DoubleSide }),
       kosanDoor: new THREE.MeshLambertMaterial({ color: 0x6e472b }),
-      pasarAccent: new THREE.MeshLambertMaterial({ color: 0x1e3a8a }),
-      dishubBlue: new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }),
-      bengkelOrange: new THREE.MeshLambertMaterial({ color: 0xd97706 }),
+      pasarAccent: new THREE.MeshLambertMaterial({ color: 0x1e3a8a, side: THREE.DoubleSide }),
+      dishubBlue: new THREE.MeshLambertMaterial({ color: 0x1d4ed8, side: THREE.DoubleSide }),
+      bengkelOrange: new THREE.MeshLambertMaterial({ color: 0xd97706, side: THREE.DoubleSide }),
       boxCardboard: new THREE.MeshLambertMaterial({ color: 0xc2935b }),
       coneOrange: new THREE.MeshLambertMaterial({ color: 0xf97316 }),
 
@@ -3659,9 +3659,9 @@
       yardGrass: new THREE.MeshLambertMaterial({ color: 0x43a047 }),
       doorUnlocked: new THREE.MeshLambertMaterial({ color: 0x7c4a26 }),
       doorLocked: new THREE.MeshLambertMaterial({ color: 0x991b1b }),
-      roofSlate: new THREE.MeshLambertMaterial({ color: 0x334155 }),
-      roofSage: new THREE.MeshLambertMaterial({ color: 0x2f6e58 }),
-      roofOchre: new THREE.MeshLambertMaterial({ color: 0xb45309 })
+      roofSlate: new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide }),
+      roofSage: new THREE.MeshLambertMaterial({ color: 0x2f6e58, side: THREE.DoubleSide }),
+      roofOchre: new THREE.MeshLambertMaterial({ color: 0xb45309, side: THREE.DoubleSide })
     };
 
     // Helper tekstur papan nama prosedural (100% Canvas 2D lokal, nol URL eksternal)
@@ -3710,7 +3710,7 @@
         ? createDynamicSignMaterial(title, subtitle, bgColor, accentColor)
         : createSignboardMaterial(title, subtitle, bgColor, accentColor);
       faceMat.side = THREE.FrontSide;
-      const faceOffset = depth * 0.5 + 0.09;
+      const faceOffset = depth * 0.5 + 0.10;
 
       const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
       frontFace.position.z = faceOffset;
@@ -3924,7 +3924,7 @@
       dynCullableInteriors.push({ group, x, z, rangeSq: rangeMeters * rangeMeters });
     }
 
-    function registerInteriorZone(cx, cz, rotY, lw, ld, minY, maxY, roofGroup, camDist = 3.2) {
+    function registerInteriorZone(cx, cz, rotY, lw, ld, minY, maxY, roofGroup, camDist = 3.2, hideRoof = true, ceilingY = null) {
       const rotated = Math.abs(Math.sin(rotY)) > 0.7;
       const hw = (rotated ? ld : lw) * 0.5;
       const hd = (rotated ? lw : ld) * 0.5;
@@ -3936,11 +3936,13 @@
         minY,
         maxY,
         roofGroup,
-        camDist
+        camDist,
+        hideRoof,
+        ceilingY
       });
     }
 
-    function registerDynInteriorZone(cx, cz, rotY, lw, ld, minY, maxY, roofGroup, camDist = 3.2) {
+    function registerDynInteriorZone(cx, cz, rotY, lw, ld, minY, maxY, roofGroup, camDist = 3.2, hideRoof = true, ceilingY = null) {
       const rotated = Math.abs(Math.sin(rotY)) > 0.7;
       const hw = (rotated ? ld : lw) * 0.5;
       const hd = (rotated ? lw : ld) * 0.5;
@@ -3952,7 +3954,9 @@
         minY,
         maxY,
         roofGroup,
-        camDist
+        camDist,
+        hideRoof,
+        ceilingY
       });
     }
 
@@ -4125,8 +4129,8 @@
 
       const occupied = Boolean(prop.ownerUid);
       const locked = Boolean(occupied && prop.locked);
-      // Pintu terbuka (berputar ke dalam ~78 derajat) saat tidak dikunci; tertutup rapat saat dikunci
-      vis.doorPivot.rotation.y = locked ? 0 : -Math.PI * 0.43;
+      // Pintu terbuka penuh ke dalam (90 derajat) saat tidak dikunci; tertutup rapat (0) saat dikunci
+      vis.doorPivot.rotation.y = locked ? 0 : Math.PI / 2;
       vis.doorLeaf.material = locked ? MAT.doorLocked : MAT.doorUnlocked;
     }
 
@@ -4236,7 +4240,7 @@
         shortTitle: 'Dishub Keliling',
         jobFlow: 'checkpoints',
         markerColor: 0x38bdf8,
-        station: { x: -52.0, z: -34.2, label: 'Tekan [E] untuk Mulai Shift / Off Duty Dishub' },
+        station: { x: -52.0, z: -39.8, y: 0.24, label: 'Tekan [E] untuk Mulai Shift / Off Duty Dishub' },
         locationLabel: 'Pos Dishub (Kawasan Niaga)',
         salarySummary: 'Rp 22.000 / patroli lalu lintas 3D',
         reward: 22000,
@@ -4272,8 +4276,8 @@
         isFormal: true,
         requiredOrgId: 'bidang_keamanan',
         markerColor: 0x2563eb,
-        station: { x: -52.0, z: -39.0, y: 0.24, label: 'Tekan [E] untuk Mulai Shift / Off Duty Petugas Keamanan' },
-        locationLabel: 'Pos Keamanan & Ketertiban (Kawasan Niaga)',
+        station: { x: -33.0, z: -40.2, y: 0.24, label: 'Tekan [E] untuk Mulai Shift / Off Duty Petugas Keamanan' },
+        locationLabel: 'Kantor Dinas Keamanan (Kawasan Pusat)',
         salarySummary: 'Gaji Pokok Bank/3 Menit + Patroli, KTP, Tilang & Borgol',
         reward: 24000,
         checkpoints: [
@@ -4619,7 +4623,8 @@
           doorHeight = 2.8,
           doorOffsetX = 0,
           minY = 0,
-          camDist = 3.2
+          camDist = 3.2,
+          hideRoof = true
         } = cfg;
 
         const g = new THREE.Group();
@@ -4668,9 +4673,9 @@
         lintel.position.set(doorOffsetX, 0.08 + doorHeight + lintelH * 0.5, frontZ);
         g.add(lintel);
 
-        // Atap (bisa otomatis tersembunyi saat kamera pemain berada di dalam gedung)
-        const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.36, d + 0.5), roofMat);
-        roofSlab.position.y = 0.08 + h + 0.18;
+        // Atap & plafon solid tebal 0.46m (menutup rapat seluruh sisi dinding tanpa celah)
+        const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.46, d + 0.8), roofMat);
+        roofSlab.position.y = 0.08 + h + 0.17;
         roofGroup.add(roofSlab);
         g.add(roofGroup);
 
@@ -4678,7 +4683,8 @@
         g.rotation.y = rotY;
         worldGroup.add(g);
 
-        registerInteriorZone(x, z, rotY, w - 0.5, d - 0.5, minY - 0.5, minY + h + 0.2, roofGroup, camDist);
+        const ceilingWorldY = baseY + 0.08 + h - 0.06;
+        registerInteriorZone(x, z, rotY, w - 0.5, d - 0.5, minY - 0.5, minY + h + 0.2, roofGroup, camDist, hideRoof, ceilingWorldY);
 
         return { group: g, roofGroup };
       }
@@ -4990,6 +4996,12 @@
 
       // Deretan Utara Pusat (rotY = 0)
       createArtDecoBuilding({ x: -33, z: -42.0, w: 12, h: 8.5, d: 9, rotY: 0, wallMat: MAT.decoCream, awningMat: MAT.decoAwningBlue });
+      const kamSign = createMountedSignboard(
+        7.2, 1.15, 0.14,
+        'DINAS KEAMANAN & POLISI', 'BIDANG KEAMANAN · PEMKOT', '#1e3a8a', '#93c5fd', false, false
+      );
+      kamSign.position.set(-33, 4.75, -37.25);
+      worldGroup.add(kamSign);
       createArtDecoBuilding({ x: -18, z: -42.0, w: 13, h: 9.0, d: 9, rotY: 0, wallMat: MAT.decoIvory, awningMat: MAT.decoAwningGreen });
       const kesSign = createMountedSignboard(
         7.2, 1.15, 0.14,
@@ -5250,11 +5262,21 @@
           doorWidth: 2.2, doorHeight: 2.6, camDist: 2.9
         });
         const g = shell.group;
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.42, d + 0.08), MAT.dishubBlue);
-        stripe.position.y = 1.45;
+        // Garis biru Pos Dishub dipecah di kiri-kanan kusen pintu agar tidak melintang di pintu masuk
+        const stripeY = 1.45;
+        const stripeBack = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.42, 0.42), MAT.dishubBlue);
+        stripeBack.position.set(0, stripeY, -d * 0.5 + wallThick * 0.5);
+        const stripeLeft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, d + 0.08), MAT.dishubBlue);
+        stripeLeft.position.set(-w * 0.5 + wallThick * 0.5, stripeY, 0);
+        const stripeRight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, d + 0.08), MAT.dishubBlue);
+        stripeRight.position.set(w * 0.5 - wallThick * 0.5, stripeY, 0);
+        const stripeFrontL = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.42, 0.42), MAT.dishubBlue);
+        stripeFrontL.position.set(-2.17, stripeY, d * 0.5 - wallThick * 0.5);
+        const stripeFrontR = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.42, 0.42), MAT.dishubBlue);
+        stripeFrontR.position.set(2.17, stripeY, d * 0.5 - wallThick * 0.5);
         const sign = createMountedSignboard(
           4.4, 0.85, 0.14,
-          'POS DISHUB', 'KEAMANAN & PARKIR NIAGA', '#1e3a8a', '#facc15', false, false
+          'POS DISHUB', 'LOKET PARKIR & LALU LINTAS', '#1e3a8a', '#facc15', false, false
         );
         sign.position.set(0, 3.22, d * 0.5 + 0.22);
         const coneGeo = new THREE.ConeGeometry(0.22, 0.65, 8);
@@ -5262,7 +5284,7 @@
         cone1.position.set(-2.6, 0.32, d * 0.5 + 0.8);
         const cone2 = new THREE.Mesh(coneGeo, MAT.coneOrange);
         cone2.position.set(2.6, 0.32, d * 0.5 + 0.8);
-        g.add(stripe, sign, cone1, cone2);
+        g.add(stripeBack, stripeLeft, stripeRight, stripeFrontL, stripeFrontR, sign, cone1, cone2);
 
         const furnGroup = new THREE.Group();
         addFurnitureCeilingLamp(furnGroup, 0, h, 0);
@@ -5320,8 +5342,8 @@
         doorPivot.add(doorLeaf, handle);
         parentGroup.add(doorPivot);
 
-        // Dynamic collider di celah pintu (hanya memblokir pemain lain jika locked === true)
-        addLocalCollider(worldCenterX, worldCenterZ, rotY, doorLx, doorLz, 2.0, 0.45, doorColliderMaxY, doorColliderMinY, cfg.id);
+        // Dynamic collider di celah pintu (aktif memblokir semua pemain saat locked === true)
+        addLocalCollider(worldCenterX, worldCenterZ, rotY, doorLx, doorLz, 2.2, 0.55, doorColliderMaxY, doorColliderMinY, cfg.id);
 
         // Papan Status Hunian (Kanvas 2D yang sinkron dengan Firebase properties/{propId}, bebas Z-fighting)
         const signCanvas = document.createElement('canvas');
@@ -5335,7 +5357,7 @@
         signGroup.rotation.y = signRotY;
         const signBacking = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.62, 0.10), MAT.poleIron);
         const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.14, 0.54), signMat);
-        signMesh.position.z = 0.14; // 0.09m di depan permukaan balok papan (0.05 + 0.09)
+        signMesh.position.z = 0.15; // 0.10m di depan permukaan balok papan (0.05 + 0.10)
         signGroup.add(signBacking, signMesh);
         const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.25, 0.12), MAT.poleIron);
         signPost.position.set(signLx, doorFloorY - 0.14 + 0.625, signLz);
@@ -5398,13 +5420,13 @@
           addBoxCollider(x + sx, z - 1.7, wallThick, 7.6, 8.0, 0);
         });
 
-        // Lantai 2 Slab: Kamar Kiri, Kamar Kanan, dan Balkon Koridor Depan (terbuka di ruang tangga!)
-        const f2Left = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.22, 7.6), MAT.decoTrim);
-        f2Left.position.set(-6.6, 3.33, -1.7);
-        const f2Right = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.22, 7.6), MAT.decoTrim);
-        f2Right.position.set(6.6, 3.33, -1.7);
-        const f2Balcony = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, 3.4), MAT.decoTrim);
-        f2Balcony.position.set(0, 3.33, 3.8);
+        // Lantai 2 / Plafon Lt.1 solid tebal 0.44m (DoubleSide, tutup rapat tanpa celah langit)
+        const f2Left = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.44, 7.8), MAT.decoTrim);
+        f2Left.position.set(-6.6, 3.22, -1.7);
+        const f2Right = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.44, 7.8), MAT.decoTrim);
+        f2Right.position.set(6.6, 3.22, -1.7);
+        const f2Balcony = new THREE.Mesh(new THREE.BoxGeometry(w, 0.44, 3.5), MAT.decoTrim);
+        f2Balcony.position.set(0, 3.22, 3.8);
         const rail2 = new THREE.Mesh(new THREE.BoxGeometry(w, 0.78, 0.14), MAT.poleIron);
         rail2.position.set(0, 3.83, 5.42);
         g.add(f2Left, f2Right, f2Balcony, rail2);
@@ -5444,9 +5466,9 @@
           addBoxCollider(x + px, z + 5.35, 0.34, 0.34, topH + 1);
         });
 
-        // Atap pelana masuk ke roofGroup (disembunyikan otomatis saat pemain di dalam kamar Lt.2)
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.85, d + 1.2), MAT.kosanRoof);
-        roof.position.set(0, 0.08 + topH + 0.42, 0);
+        // Atap solid tebal & tetap terlihat dari dalam (kamera di-clamp di bawah plafon)
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 1.0, 0.88, d + 1.4), MAT.kosanRoof);
+        roof.position.set(0, 0.08 + topH + 0.34, 0);
         roofGroup.add(roof);
         const kosSign = createMountedSignboard(
           8.8, 1.25, 0.14,
@@ -5514,8 +5536,10 @@
         g.position.set(x, baseY, z);
         worldGroup.add(g);
 
-        // Auto-hide atap Kosan saat pemain berada di Lantai 2
-        registerInteriorZone(x, z, 0, w, d, floor2Y - 0.5, topH + 1.0, roofGroup, 3.1);
+        // Plafon Lt.1 & Atap Lt.2 tetap terlihat solid (kamera di-clamp di bawah plafon)
+        registerInteriorZone(x - 6.6, z - 1.7, 0, 8.6, 7.6, 0, 3.25, null, 2.6, false, baseY + 3.00);
+        registerInteriorZone(x + 6.6, z - 1.7, 0, 8.6, 7.6, 0, 3.25, null, 2.6, false, baseY + 3.00);
+        registerInteriorZone(x, z, 0, w, d, floor2Y - 0.5, topH + 1.0, roofGroup, 2.6, false, baseY + 0.08 + topH - 0.10);
       })(68.0, -42.0);
 
       // =====================================================================
@@ -5557,7 +5581,7 @@
         const shell = createHollowBoxShell({
           x, z, w, d, h, rotY, baseY: 0.14,
           wallMat: MAT.decoWhite, floorMat: MAT.woodFloor, roofMat,
-          doorWidth: 2.0, doorHeight: 2.55, camDist: 3.3
+          doorWidth: 2.0, doorHeight: 2.55, camDist: 2.85, hideRoof: false
         });
         const g = shell.group;
         const rg = shell.roofGroup;
@@ -5854,11 +5878,11 @@
       // J. Pohon Peneduh Jalan & Bangku Taman (InstancedMesh untuk FPS tinggi)
       const treeCoords = [
         [-26.2, -14], [-26.2, 14], [26.2, -14], [26.2, 14],
-        [-34, 34.2], [-18, 34.2], [18, 34.2], [34, 34.2],
+        [-41.5, 33.8], [-18, 34.2], [18, 34.2], [34, 34.2],
         [-34, -34.2], [0, -34.2], [34, -34.2],
         [-46, -34], [-86, -34], [-64, -14],
         [42, -16], [62, -16], [78, -16], [90, -16],
-        [56, 35], [73, 35], [91, 35], [56, 50], [73, 50], [91, 50]
+        [56, 35], [73, 25], [91, 35], [56, 50], [73, 50], [91, 50]
       ];
       const trunkGeo = new THREE.CylinderGeometry(0.24, 0.34, 2.6, 7);
       const crownGeoA = new THREE.DodecahedronGeometry(1.75, 0);
@@ -5969,11 +5993,11 @@
         );
       }
 
-      createStaticHalteAngkot('halte_alun', 'Halte Alun-Alun Bandung', 'PUSAT KOTA · ALUN-ALUN', 22.5, 18.2, 0);
-      createStaticHalteAngkot('halte_pasar_baru', 'Halte Pasar Baru', 'KAWASAN NIAGA · PASAR BARU', -58.5, -31.8, 0);
-      createStaticHalteAngkot('halte_rsud', 'Halte RSUD & Dinas Kesehatan', 'LAYANAN KESEHATAN KOTA', -26.0, -31.8, 0);
-      createStaticHalteAngkot('halte_kosan', 'Halte Gerbang Kosan & Kontrakan', 'KAWASAN KOSAN BANDUNG', 59.5, -31.8, 0);
-      createStaticHalteAngkot('halte_komplek', 'Halte Komplek Bandung Indah', 'GERBANG PERUMAHAN AWAL', 51.5, 48.4, Math.PI);
+      createStaticHalteAngkot('halte_alun', 'Halte Alun-Alun Bandung', 'PUSAT KOTA · ALUN-ALUN', 22.5, 16.0, 0);
+      createStaticHalteAngkot('halte_pasar_baru', 'Halte Pasar Baru', 'KAWASAN NIAGA · PASAR BARU', -58.5, -35.8, 0);
+      createStaticHalteAngkot('halte_rsud', 'Halte RSUD & Dinas Kesehatan', 'LAYANAN KESEHATAN KOTA', -26.0, -35.6, 0);
+      createStaticHalteAngkot('halte_kosan', 'Halte Gerbang Kosan & Kontrakan', 'KAWASAN KOSAN BANDUNG', 82.5, -35.6, 0);
+      createStaticHalteAngkot('halte_komplek', 'Halte Komplek Bandung Indah', 'GERBANG PERUMAHAN AWAL', 73.0, 33.8, 0);
 
       // K. Pegunungan Latar Belakang Bandung (gunung Timur & Selatan digeser otomatis saat pemekaran)
       const mountainPositions = [
@@ -6332,7 +6356,7 @@
       doorPivot.add(doorLeaf, handle);
       buildGroup.add(doorPivot);
 
-      addDynLocalCollider(worldCenterX, worldCenterZ, rotY, doorLx, doorLz, 2.0, 0.45, doorColliderMaxY, doorColliderMinY, propCfg.id);
+      addDynLocalCollider(worldCenterX, worldCenterZ, rotY, doorLx, doorLz, 2.5, 0.55, doorColliderMaxY, doorColliderMinY, propCfg.id);
 
       const signCanvas = document.createElement('canvas');
       signCanvas.width = 512;
@@ -6348,7 +6372,7 @@
       signGroup.rotation.y = signRotY;
       const signBacking = new THREE.Mesh(SHARED_GEO.propSignBacking, MAT.poleIron);
       const signMesh = new THREE.Mesh(SHARED_GEO.propSignPlane, signMat);
-      signMesh.position.z = 0.14; // 0.09m di depan permukaan balok papan (0.05 + 0.09)
+      signMesh.position.z = 0.15; // 0.10m di depan permukaan balok papan (0.05 + 0.10)
       signGroup.add(signBacking, signMesh);
       const signPost = new THREE.Mesh(SHARED_GEO.signPost, MAT.poleIron);
       signPost.position.set(signLx, doorFloorY - 0.14 + 0.625, signLz);
@@ -6369,7 +6393,7 @@
       );
     }
 
-    function createDynamicHollowShell(chunkGroup, cx, cz, rotY, w, d, h, wallMat, floorMat, roofMat, doorWidth = 2.0, doorHeight = 2.55, camDist = 3.2) {
+    function createDynamicHollowShell(chunkGroup, cx, cz, rotY, w, d, h, wallMat, floorMat, roofMat, doorWidth = 2.0, doorHeight = 2.55, camDist = 3.2, hideRoof = false) {
       const g = new THREE.Group();
       const roofGroup = new THREE.Group();
       const wallThick = 0.28;
@@ -6401,7 +6425,7 @@
       addDynLocalCollider(cx, cz, rotY, -w * 0.5 + leftFrontLen * 0.5, frontZ, leftFrontLen, wallThick, h + 0.6, 0);
       addDynLocalCollider(cx, cz, rotY, w * 0.5 - rightFrontLen * 0.5, frontZ, rightFrontLen, wallThick, h + 0.6, 0);
 
-      const roofSlab = createScaledMesh(SHARED_GEO.unitBox, roofMat, w + 0.5, 0.36, d + 0.5, 0, 0.08 + h + 0.18, 0);
+      const roofSlab = createScaledMesh(SHARED_GEO.unitBox, roofMat, w + 0.8, 0.46, d + 0.8, 0, 0.08 + h + 0.17, 0);
       roofGroup.add(roofSlab);
       g.add(roofGroup);
 
@@ -6409,7 +6433,7 @@
       g.rotation.y = rotY;
       chunkGroup.add(g);
 
-      registerDynInteriorZone(cx, cz, rotY, w - 0.4, d - 0.4, -0.5, h + 0.4, roofGroup, camDist);
+      registerDynInteriorZone(cx, cz, rotY, w - 0.4, d - 0.4, -0.5, h + 0.4, roofGroup, camDist, hideRoof, baseY + 0.08 + h - 0.06);
       return { group: g, roofGroup };
     }
 
@@ -6460,7 +6484,7 @@
         const h = isBig ? 4.2 : 3.6;
         const roofMat = isBig ? MAT.roofOchre : MAT.roofSlate;
         const wallMat = isBig ? MAT.decoCream : MAT.decoWhite;
-        const shell = createDynamicHollowShell(chunkGroup, cx, cz, rotY, w, d, h, wallMat, MAT.woodFloor, roofMat, isBig ? 2.4 : 2.0, 2.55, 3.3);
+        const shell = createDynamicHollowShell(chunkGroup, cx, cz, rotY, w, d, h, wallMat, MAT.woodFloor, roofMat, isBig ? 2.4 : 2.0, 2.55, 2.85, false);
         const g = shell.group;
         const rg = shell.roofGroup;
 
@@ -6615,10 +6639,10 @@
           addDynLocalCollider(cx, cz, rotY, sx, -1.75, wallThick, 9.1, 8.0, 0);
         });
 
-        // Lantai 2 Slab: Sayap kiri, sayap kanan, balkon depan
-        const f2Left = createScaledMesh(SHARED_GEO.unitBox, MAT.decoTrim, 8.8, 0.22, 9.1, -6.0, 3.33, -1.75);
-        const f2Right = createScaledMesh(SHARED_GEO.unitBox, MAT.decoTrim, 8.8, 0.22, 9.1, 6.0, 3.33, -1.75);
-        const f2Balcony = createScaledMesh(SHARED_GEO.unitBox, MAT.decoTrim, w, 0.22, 3.5, 0, 3.33, 4.55);
+        // Lantai 2 / Plafon Lt.1 solid tebal 0.44m (DoubleSide, tutup rapat tanpa celah)
+        const f2Left = createScaledMesh(SHARED_GEO.unitBox, MAT.decoTrim, 9.0, 0.44, 9.3, -6.0, 3.22, -1.75);
+        const f2Right = createScaledMesh(SHARED_GEO.unitBox, MAT.decoTrim, 9.0, 0.44, 9.3, 6.0, 3.22, -1.75);
+        const f2Balcony = createScaledMesh(SHARED_GEO.unitBox, MAT.decoTrim, w, 0.44, 3.6, 0, 3.22, 4.55);
         const rail2 = createScaledMesh(SHARED_GEO.unitBox, MAT.poleIron, w, 0.78, 0.14, 0, 3.83, 6.22);
         g.add(f2Left, f2Right, f2Balcony, rail2);
 
@@ -6649,7 +6673,7 @@
           addDynLocalCollider(cx, cz, rotY, px, 6.15, 0.32, 0.32, topH + 1);
         });
 
-        const roof = createScaledMesh(SHARED_GEO.unitBox, MAT.kosanRoof, w + 0.9, 0.85, d + 1.2, 0, 0.08 + topH + 0.42, 0);
+        const roof = createScaledMesh(SHARED_GEO.unitBox, MAT.kosanRoof, w + 1.0, 0.88, d + 1.4, 0, 0.08 + topH + 0.34, 0);
         roofGroup.add(roof);
         const kosSign = createMountedSignboard(
           8.6, 1.18, 0.14,
@@ -6712,7 +6736,8 @@
         g.position.set(cx, baseY, cz);
         g.rotation.y = rotY;
         chunkGroup.add(g);
-        registerDynInteriorZone(cx, cz, rotY, w, d, floor2Y - 0.5, topH + 1.0, roofGroup, 3.1);
+        registerDynInteriorZone(cx, cz, rotY, w, d, 0, 3.25, null, 2.55, false, baseY + 3.00);
+        registerDynInteriorZone(cx, cz, rotY, w, d, floor2Y - 0.5, topH + 1.0, roofGroup, 2.55, false, baseY + 0.08 + topH - 0.10);
       } else if (bType === 'kontrakan_4p') {
         const g = new THREE.Group();
         const roofGroup = new THREE.Group();
@@ -6742,7 +6767,7 @@
           addDynLocalCollider(cx, cz, rotY, sx, 0, wallThick, d, h + 0.6, 0);
         });
 
-        const roof = createScaledMesh(SHARED_GEO.unitBox, MAT.roofSage, w + 0.7, 0.45, d + 1.2, 0, 0.08 + h + 0.22, 0);
+        const roof = createScaledMesh(SHARED_GEO.unitBox, MAT.roofSage, w + 0.9, 0.50, d + 1.4, 0, 0.08 + h + 0.18, 0);
         roofGroup.add(roof);
         const mainSign = createMountedSignboard(
           8.2, 1.05, 0.14,
@@ -6801,7 +6826,7 @@
         g.position.set(cx, baseY, cz);
         g.rotation.y = rotY;
         chunkGroup.add(g);
-        registerDynInteriorZone(cx, cz, rotY, w - 0.3, d - 0.3, -0.5, h + 0.4, roofGroup, 3.2);
+        registerDynInteriorZone(cx, cz, rotY, w - 0.3, d - 0.3, -0.5, h + 0.4, roofGroup, 2.85, false, baseY + 0.08 + h - 0.07);
       } else if (bType === 'parkir_warkop') {
         const g = new THREE.Group();
         const pad = createScaledMesh(SHARED_GEO.unitBox, MAT.sidewalkCurb, 18.0, 0.08, 12.0, 0, 0.04, 0);
@@ -6985,7 +7010,7 @@
           `halte_blok_${b}`,
           `Halte Perumahan Blok ${blockLabel}`,
           `GERBANG PERUMAHAN BLOK ${blockLabel}`,
-          startX + 4.5, 36.2, 0
+          startX + 4.5, 33.8, 0
         );
 
         for (let p = 0; p < 8; p++) {
@@ -7038,7 +7063,7 @@
             'halte_kosan_selatan',
             'Halte Sektor Kosan Selatan',
             'PERLUASAN KOSAN & KONTRAKAN',
-            42.6, startZ + 3.2, Math.PI / 2
+            40.5, startZ + 3.2, Math.PI / 2
           );
         }
 
@@ -9395,12 +9420,22 @@
         bedActionsEl.appendChild(restBtn);
 
         if (isMine) {
+          const isRental = cfg.kind === 'kosan' || cfg.kind === 'kontrakan';
           const lockBtn = document.createElement('button');
           lockBtn.type = 'button';
           lockBtn.className = prop.locked ? 'btn-secondary' : 'btn-gold';
           lockBtn.textContent = prop.locked ? 'Buka Kunci Pintu Depan' : 'Kunci Pintu Depan';
           lockBtn.addEventListener('click', () => setPropertyLockState(cfg.id, !prop.locked));
           bedActionsEl.appendChild(lockBtn);
+
+          const leaveBtn = document.createElement('button');
+          leaveBtn.type = 'button';
+          leaveBtn.className = 'btn-danger';
+          leaveBtn.textContent = isRental
+            ? `Akhiri Sewa (Refund ${formatRupiah(Math.round(cfg.price * 0.5))})`
+            : `Jual Kembali Rumah (Refund ${formatRupiah(Math.round(cfg.price * 0.5))})`;
+          leaveBtn.addEventListener('click', () => vacateProperty(cfg.id, true));
+          bedActionsEl.appendChild(leaveBtn);
         }
       } else {
         const note = document.createElement('div');
@@ -10563,6 +10598,8 @@
     const adminHealBtn = document.getElementById('admin-heal-btn');
     const adminFlyBtn = document.getElementById('admin-fly-btn');
     const adminPlayerListEl = document.getElementById('admin-player-list');
+    const adminSlotsListEl = document.getElementById('admin-slots-list');
+    const processedActionIds = new Set();
     const flyBadgeEl = document.getElementById('fly-badge');
 
     const chatBoxEl = document.getElementById('chat-box');
@@ -10695,15 +10732,19 @@
       }).then((res) => {
         if (res.committed && res.snapshot.val()) {
           const val = res.snapshot.val();
-          if (bizId === 'kosan') {
-            fbApi.set(fbApi.ref(fbDb, 'businesses/biz_kosan'), {
-              ...val,
-              id: 'biz_kosan'
-            }).catch(() => {});
-          } else if (bizId === 'pasar_baru') {
-            fbApi.set(fbApi.ref(fbDb, 'businesses/biz_pasar'), {
-              ...val,
-              id: 'biz_pasar'
+          const slotMirrorMap = {
+            kosan: 'biz_kosan',
+            pasar_baru: 'biz_pasar',
+            bengkel: 'biz_bengkel',
+            kuliner: 'biz_kuliner'
+          };
+          const slotKey = slotMirrorMap[bizId];
+          if (slotKey) {
+            fbApi.update(fbApi.ref(fbDb, `businesses/${slotKey}`), {
+              id: slotKey,
+              treasury: Number(val.treasury ?? cfg.defaultTreasury),
+              lastTaxAt: Number(val.lastTaxAt || 0),
+              active: val.active !== false
             }).catch(() => {});
           }
         }
@@ -11320,11 +11361,15 @@
         try { myActionsUnsub(); } catch {}
         myActionsUnsub = null;
       }
+      processedActionIds.clear();
       currentActionsListeningUid = myPlayerId;
       const myActionsRef = fbApi.ref(fbDb, `admin_actions/${myPlayerId}`);
       myActionsUnsub = fbApi.onChildAdded(myActionsRef, (snap) => {
+        const actionId = snap.key;
+        if (!actionId || processedActionIds.has(actionId)) return;
         const act = snap.val();
         if (!act) return;
+        processedActionIds.add(actionId);
         fbApi.remove(snap.ref).catch(() => {});
         if (act.type === 'give_money') {
           const amt = Number(act.amount);
@@ -11504,16 +11549,35 @@
         const existing = snap.val() || {};
         const missing = {};
         ORG_LIST.forEach((oid) => {
+          const slotDef = SINGLE_SLOT_BY_ORG.get(oid);
           if (!existing[oid]) {
             const cfg = ORG_CONFIG[oid];
             missing[oid] = {
               name: cfg.name,
               treasury: cfg.defaultTreasury || 0,
               salaryBonus: cfg.defaultSalaryBonus || 0,
-              ...(oid === 'pemkot' ? { taxRate: cfg.defaultTaxRate ?? 5, financeDisburseApproved: true } : {})
+              ...(oid === 'pemkot' ? { taxRate: cfg.defaultTaxRate ?? 5, financeDisburseApproved: true } : {}),
+              ...(slotDef && slotDef.kind === 'org' ? {
+                title: slotDef.title,
+                holderUid: null,
+                holderName: '',
+                assignedAt: 0,
+                lastSeen: 0
+              } : {})
             };
+          } else if (slotDef && slotDef.kind === 'org' && !existing[oid].title) {
+            missing[`${oid}/title`] = slotDef.title;
           }
         });
+        if (!existing.walikota) {
+          missing.walikota = {
+            title: 'Wali Kota Bandung',
+            holderUid: null,
+            holderName: '',
+            assignedAt: 0,
+            lastSeen: 0
+          };
+        }
         if (Object.keys(missing).length > 0) {
           fbApi.update(orgsRef, missing).catch(() => {});
         }
@@ -11536,8 +11600,20 @@
               : undefined
           });
         });
+        SINGLE_SLOT_DEFS.filter((d) => d.kind === 'org').forEach((def) => {
+          const remoteSlot = val[def.slotId] || {};
+          singleSlotsMap.set(def.path, {
+            ...def,
+            holderUid: remoteSlot.holderUid || null,
+            holderName: remoteSlot.holderName || '',
+            assignedAt: Number(remoteSlot.assignedAt || 0),
+            lastSeen: Number(remoteSlot.lastSeen || 0),
+            vacatedAt: Number(remoteSlot.vacatedAt || 0)
+          });
+        });
         if (activeModal === 'org') renderOrgModal();
         if (activeModal === 'balaikota') renderBalaiKotaModal();
+        if (activeModal === 'admin') renderAdminPanel();
       }, handleDbError);
 
       const bizRef = fbApi.ref(fbDb, 'businesses');
@@ -11559,20 +11635,29 @@
             };
           }
         });
-        if (!existing.biz_pasar) {
-          const pCfg = BUSINESS_CONFIG.pasar_baru;
-          const srcPasar = existing.pasar_baru || missing.pasar_baru;
-          missing.biz_pasar = {
-            id: 'biz_pasar',
-            name: pCfg.name,
-            sector: pCfg.sector,
-            orgId: pCfg.orgId || null,
-            treasury: srcPasar ? Number(srcPasar.treasury ?? pCfg.defaultTreasury) : pCfg.defaultTreasury,
-            taxDue: pCfg.taxDue,
-            active: true,
-            lastTaxAt: Number(srcPasar?.lastTaxAt || 0)
-          };
-        }
+        SINGLE_SLOT_DEFS.filter((d) => d.kind === 'biz').forEach((def) => {
+          const mCfg = BUSINESS_CONFIG[def.mirrorBizId];
+          const srcMirror = existing[def.mirrorBizId] || missing[def.mirrorBizId];
+          if (!existing[def.slotId]) {
+            missing[def.slotId] = {
+              id: def.slotId,
+              title: def.title,
+              holderUid: null,
+              holderName: '',
+              assignedAt: 0,
+              lastSeen: 0,
+              name: mCfg.name,
+              sector: mCfg.sector,
+              orgId: def.orgId,
+              treasury: Number(srcMirror?.treasury ?? mCfg.defaultTreasury),
+              taxDue: mCfg.taxDue,
+              active: true,
+              lastTaxAt: Number(srcMirror?.lastTaxAt || 0)
+            };
+          } else if (!existing[def.slotId].title) {
+            missing[`${def.slotId}/title`] = def.title;
+          }
+        });
         if (Object.keys(missing).length > 0) {
           fbApi.update(bizRef, missing).catch(() => {});
         }
@@ -11594,7 +11679,19 @@
             lastTaxAt: Number(remoteBiz.lastTaxAt || 0)
           });
         });
+        SINGLE_SLOT_DEFS.filter((d) => d.kind === 'biz').forEach((def) => {
+          const remoteSlot = val[def.slotId] || {};
+          singleSlotsMap.set(def.path, {
+            ...def,
+            holderUid: remoteSlot.holderUid || null,
+            holderName: remoteSlot.holderName || '',
+            assignedAt: Number(remoteSlot.assignedAt || 0),
+            lastSeen: Number(remoteSlot.lastSeen || 0),
+            vacatedAt: Number(remoteSlot.vacatedAt || 0)
+          });
+        });
         if (activeModal === 'org') renderOrgModal();
+        if (activeModal === 'admin') renderAdminPanel();
       }, handleDbError);
 
       const propsRef = fbApi.ref(fbDb, 'properties');
@@ -11736,33 +11833,231 @@
       }, handleDbError);
     }
 
-    function sendOrgAssignment(targetId, orgId, rankLevel) {
+    async function claimSingleSlot(slotDef, targetUid, targetName, forceReplace = false) {
+      if (!slotDef || !targetUid) return { ok: false, reason: 'invalid' };
+      const nowMs = Date.now();
+      const currLocal = singleSlotsMap.get(slotDef.path);
+
+      if (!isOnlineConnected || !fbApi || !fbDb) {
+        if (currLocal && currLocal.holderUid && currLocal.holderUid !== targetUid && !forceReplace) {
+          return { ok: false, reason: 'occupied', holderUid: currLocal.holderUid, holderName: currLocal.holderName };
+        }
+        singleSlotsMap.set(slotDef.path, {
+          ...slotDef,
+          holderUid: targetUid,
+          holderName: targetName || 'Warga',
+          assignedAt: nowMs,
+          lastSeen: nowMs,
+          vacatedAt: 0
+        });
+        return { ok: true };
+      }
+
+      try {
+        let blockedHolder = null;
+        const slotRef = fbApi.ref(fbDb, slotDef.path);
+        const res = await fbApi.runTransaction(slotRef, (curr) => {
+          if (curr && curr.holderUid && curr.holderUid !== targetUid && !forceReplace) {
+            blockedHolder = { holderUid: curr.holderUid, holderName: curr.holderName || 'Warga Lain' };
+            return;
+          }
+          return {
+            ...(curr || {}),
+            title: slotDef.title,
+            holderUid: targetUid,
+            holderName: targetName || 'Warga',
+            assignedAt: nowMs,
+            lastSeen: nowMs,
+            vacatedAt: 0
+          };
+        });
+        if (!res.committed) {
+          const snapVal = res.snapshot?.val() || blockedHolder || currLocal || {};
+          return {
+            ok: false,
+            reason: 'occupied',
+            holderUid: snapVal.holderUid || '',
+            holderName: snapVal.holderName || 'Warga Lain'
+          };
+        }
+        const saved = res.snapshot?.val() || {};
+        singleSlotsMap.set(slotDef.path, {
+          ...slotDef,
+          holderUid: saved.holderUid || targetUid,
+          holderName: saved.holderName || targetName || 'Warga',
+          assignedAt: Number(saved.assignedAt || nowMs),
+          lastSeen: Number(saved.lastSeen || nowMs),
+          vacatedAt: 0
+        });
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: 'error' };
+      }
+    }
+
+    async function releaseSingleSlot(slotDef, expectedUid = null) {
+      if (!slotDef) return true;
+      const nowMs = Date.now();
+      const currLocal = singleSlotsMap.get(slotDef.path);
+      if (!expectedUid || !currLocal || !currLocal.holderUid || currLocal.holderUid === expectedUid) {
+        singleSlotsMap.set(slotDef.path, {
+          ...slotDef,
+          holderUid: null,
+          holderName: '',
+          assignedAt: 0,
+          lastSeen: 0,
+          vacatedAt: nowMs
+        });
+      }
+      if (!isOnlineConnected || !fbApi || !fbDb) return true;
+      try {
+        const slotRef = fbApi.ref(fbDb, slotDef.path);
+        await fbApi.runTransaction(slotRef, (curr) => {
+          if (!curr) {
+            return {
+              title: slotDef.title,
+              holderUid: null,
+              holderName: '',
+              assignedAt: 0,
+              lastSeen: 0,
+              vacatedAt: nowMs
+            };
+          }
+          if (expectedUid && curr.holderUid && curr.holderUid !== expectedUid) return curr;
+          return {
+            ...curr,
+            title: slotDef.title,
+            holderUid: null,
+            holderName: '',
+            vacatedAt: nowMs
+          };
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function vacateSingleSlotByAdmin(slotPath) {
+      if (!isAdmin) return false;
+      const slotDef = SINGLE_SLOT_BY_PATH.get(slotPath);
+      const currSlot = singleSlotsMap.get(slotPath);
+      if (!slotDef || !currSlot) return false;
+      const prevUid = currSlot.holderUid;
+      const prevName = currSlot.holderName || 'Pemegang Slot';
+
+      await releaseSingleSlot(slotDef, null);
+
+      if (prevUid) {
+        if (prevUid === myPlayerId) {
+          applyLocalMembership('warga', 0, 'Warga Biasa');
+          syncUserProfileToFirebase(true);
+        } else if (isOnlineConnected && fbApi && fbDb) {
+          await fbApi.update(fbApi.ref(fbDb, `users/${prevUid}`), {
+            orgId: 'warga',
+            rankLevel: 0,
+            rankTitle: 'Warga',
+            financeAccess: false
+          }).catch(() => {});
+          if (onlinePlayersMap.has(prevUid)) {
+            await Promise.all([
+              fbApi.update(fbApi.ref(fbDb, `players/${prevUid}`), {
+                orgId: 'warga',
+                rankLevel: 0,
+                rankTitle: 'Warga',
+                financeAccess: false
+              }),
+              fbApi.push(fbApi.ref(fbDb, `admin_actions/${prevUid}`), {
+                type: 'org_assign',
+                orgId: 'warga',
+                rankLevel: 0,
+                rankTitle: 'Warga',
+                by: rpState.playerName,
+                createdAt: Date.now()
+              })
+            ]).catch(() => {});
+          }
+        }
+      }
+
+      showToast(`Slot ${slotDef.title} (${prevName}) dikosongkan permanen & siap diisi ulang!`);
+      if (activeModal === 'admin') renderAdminPanel();
+      if (activeModal === 'org') renderOrgModal();
+      if (activeModal === 'balaikota') renderBalaiKotaModal();
+      return true;
+    }
+
+    async function sendOrgAssignment(targetId, orgId, rankLevel, options = {}) {
       const safeOrg = ORG_CONFIG[orgId] ? orgId : 'warga';
       const safeLvl = safeOrg === 'warga' ? 0 : THREE.MathUtils.clamp(Math.round(Number(rankLevel) || 0), 0, 3);
       const finalOrg = safeLvl === 0 ? 'warga' : safeOrg;
       const rankTitle = getRankTitleForOrg(finalOrg, safeLvl);
 
-      if (targetId === myPlayerId) {
-        applyLocalMembership(finalOrg, safeLvl, rankTitle);
-        return Promise.resolve(true);
+      const targetName = targetId === myPlayerId
+        ? rpState.playerName
+        : (onlinePlayersMap.get(targetId)?.name || 'Warga');
+
+      const newSlotDef = getSingleSlotDefForMembership(finalOrg, safeLvl);
+      if (newSlotDef) {
+        const claim = await claimSingleSlot(newSlotDef, targetId, targetName, Boolean(options.forceReplace));
+        if (!claim.ok) {
+          if (claim.reason === 'occupied') {
+            showToast(`Slot ${newSlotDef.title} terkunci permanen oleh ${claim.holderName}! Kosongkan slot di Panel Admin dulu.`, true);
+          } else {
+            showToast(`Gagal mengunci slot ${newSlotDef.title} di server.`, true);
+          }
+          return false;
+        }
       }
 
-      if (!isOnlineConnected || !fbApi || !fbDb) return Promise.resolve(false);
-      return Promise.all([
-        fbApi.update(fbApi.ref(fbDb, `players/${targetId}`), {
-          orgId: finalOrg,
-          rankLevel: safeLvl,
-          rankTitle
-        }),
-        fbApi.push(fbApi.ref(fbDb, `admin_actions/${targetId}`), {
-          type: 'org_assign',
-          orgId: finalOrg,
-          rankLevel: safeLvl,
-          rankTitle,
-          by: rpState.playerName,
-          createdAt: Date.now()
-        })
-      ]).then(() => true).catch(() => false);
+      // Lepaskan slot tunggal lama jika target berpindah jabatan atau diturunkan ke warga
+      const prevHeldSlots = SINGLE_SLOT_DEFS.filter((def) => {
+        const st = singleSlotsMap.get(def.path);
+        return st && st.holderUid === targetId && (!newSlotDef || def.path !== newSlotDef.path);
+      });
+      if (prevHeldSlots.length > 0) {
+        await Promise.all(prevHeldSlots.map((def) => releaseSingleSlot(def, targetId)));
+      }
+
+      if (targetId === myPlayerId) {
+        applyLocalMembership(finalOrg, safeLvl, rankTitle);
+        if (isOnlineConnected && fbApi && fbDb) {
+          fbApi.update(fbApi.ref(fbDb, `users/${targetId}`), {
+            orgId: finalOrg,
+            rankLevel: safeLvl,
+            rankTitle
+          }).catch(() => {});
+        }
+        return true;
+      }
+
+      if (!isOnlineConnected || !fbApi || !fbDb) return false;
+      try {
+        await Promise.all([
+          fbApi.update(fbApi.ref(fbDb, `users/${targetId}`), {
+            orgId: finalOrg,
+            rankLevel: safeLvl,
+            rankTitle,
+            ...(safeLvl === 0 || finalOrg !== 'bidang_keuangan' ? { financeAccess: false } : {})
+          }),
+          fbApi.update(fbApi.ref(fbDb, `players/${targetId}`), {
+            orgId: finalOrg,
+            rankLevel: safeLvl,
+            rankTitle
+          }),
+          fbApi.push(fbApi.ref(fbDb, `admin_actions/${targetId}`), {
+            type: 'org_assign',
+            orgId: finalOrg,
+            rankLevel: safeLvl,
+            rankTitle,
+            by: rpState.playerName,
+            createdAt: Date.now()
+          })
+        ]);
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     function getOnlinePlayersListSnapshot() {
@@ -12396,7 +12691,12 @@
       ORG_LIST.forEach((oid) => {
         const cfg = ORG_CONFIG[oid];
         const oData = getOrgData(oid);
-        const boss = allPlayers.find((p) => p.orgId === oid && Number(p.rankLevel || 0) === 3);
+        const slotDef = SINGLE_SLOT_BY_ORG.get(oid);
+        const slotState = slotDef ? getSingleSlotState(slotDef.path) : null;
+        const onlineBoss = allPlayers.find((p) => p.orgId === oid && Number(p.rankLevel || 0) === 3);
+        const persistentUid = slotState?.holderUid || onlineBoss?.id || null;
+        const persistentName = slotState?.holderName || onlineBoss?.name || '';
+        const isBossOnline = Boolean(persistentUid && (onlinePlayersMap.has(persistentUid) || persistentUid === myPlayerId));
         const memberCount = allPlayers.filter((p) => p.orgId === oid && Number(p.rankLevel || 0) >= 1).length;
 
         const row = document.createElement('div');
@@ -12408,7 +12708,9 @@
         nm.textContent = cfg.name;
         const meta = document.createElement('div');
         meta.className = 'menu-effect';
-        const bossLabel = boss ? `${cfg.ranks[3]}: ${boss.name}` : `${cfg.ranks[3]}: Belum Dilantik`;
+        const bossLabel = persistentUid
+          ? `${cfg.ranks[3]}: ${persistentName} (${isBossOnline ? 'Online' : `Offline · ${formatSlotLastSeenLabel(slotState?.lastSeen)}`})`
+          : `${cfg.ranks[3]}: Slot Kosong`;
         meta.textContent = `${bossLabel} · ${memberCount} Online`;
         info.appendChild(nm);
         info.appendChild(meta);
@@ -12427,9 +12729,13 @@
       orgModalBodyEl.appendChild(dirSec);
     }
 
-    orgLeaveBtn.addEventListener('click', () => {
+    orgLeaveBtn.addEventListener('click', async () => {
       if (rpState.rankLevel < 1) return;
       const oldTitle = rpState.rankTitle;
+      const heldDef = getSingleSlotDefForMembership(rpState.orgId, rpState.rankLevel);
+      if (heldDef && myPlayerId) {
+        await releaseSingleSlot(heldDef, myPlayerId);
+      }
       applyLocalMembership('warga', 0, 'Warga Biasa');
       showToast(`Anda mengundurkan diri dari jabatan ${oldTitle}.`);
     });
@@ -12620,8 +12926,6 @@
           const td = targetPid === myPlayerId ? { name: rpState.playerName } : onlinePlayersMap.get(targetPid);
           showToast(`${td?.name || 'Warga'} dilantik menjadi ${getRankTitleForOrg(deptId, 3)}!`);
           renderBalaiKotaModal();
-        } else {
-          showToast('Gagal melantik Kepala Bidang (periksa koneksi Firebase).', true);
         }
       });
       deptSec.appendChild(deptForm);
@@ -12766,6 +13070,55 @@
         adminLeaderTargetEl.value = prevLeaderTarget;
       }
 
+      // Update daftar Slot Jabatan & Usaha Tunggal Permanen (Online / Offline)
+      if (adminSlotsListEl) {
+        adminSlotsListEl.innerHTML = '';
+        SINGLE_SLOT_DEFS.forEach((def) => {
+          const st = getSingleSlotState(def.path) || {};
+          const row = document.createElement('div');
+          row.className = 'player-row';
+
+          const info = document.createElement('div');
+          info.className = 'menu-info';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'menu-name';
+          titleEl.textContent = def.title;
+
+          const subEl = document.createElement('div');
+          subEl.className = 'menu-effect';
+          if (st.holderUid) {
+            const isOnlineNow = st.holderUid === myPlayerId || onlinePlayersMap.has(st.holderUid);
+            const stateTag = isOnlineNow ? 'ONLINE' : 'OFFLINE';
+            subEl.textContent = `${st.holderName || 'Warga'} · [${stateTag}] · Terakhir: ${formatSlotLastSeenLabel(st.lastSeen)}`;
+            subEl.style.color = isOnlineNow ? '#86efac' : '#fde047';
+          } else {
+            subEl.textContent = 'Slot Kosong (Tersedia untuk dilantik)';
+          }
+          info.appendChild(titleEl);
+          info.appendChild(subEl);
+
+          const acts = document.createElement('div');
+          acts.className = 'menu-action';
+          if (st.holderUid) {
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'btn-danger';
+            clearBtn.textContent = 'Kosongkan Slot';
+            clearBtn.addEventListener('click', () => vacateSingleSlotByAdmin(def.path));
+            acts.appendChild(clearBtn);
+          } else {
+            const availTag = document.createElement('span');
+            availTag.className = 'player-job';
+            availTag.textContent = 'Kosong';
+            acts.appendChild(availTag);
+          }
+
+          row.appendChild(info);
+          row.appendChild(acts);
+          adminSlotsListEl.appendChild(row);
+        });
+      }
+
       // Update daftar kelola pemain online
       adminPlayerListEl.innerHTML = '';
       const entries = [];
@@ -12903,8 +13256,6 @@
           : onlinePlayersMap.get(targetId);
         showToast(`${targetData?.name || 'Warga'} dilantik sebagai ${rankTitle}!`);
         renderAdminPanel();
-      } else {
-        showToast('Gagal melantik pimpinan (periksa koneksi Firebase).', true);
       }
     }
 
@@ -13125,7 +13476,7 @@
     });
     renderCharHairOptions();
 
-    function applyLoadedUserProfile(uid, data, user, adminFlag) {
+    async function applyLoadedUserProfile(uid, data, user, adminFlag) {
       const safeName = typeof data.name === 'string' && data.name.trim()
         ? data.name.trim().slice(0, 24)
         : (user.displayName ? user.displayName.trim().slice(0, 24) : 'Warga Bandung');
@@ -13141,17 +13492,49 @@
       const safeHijabColor = sanitizeHexColor(data.hijabColor, DEFAULT_RP_STATE.hijabColor);
       const safeOwnedOutfits = normalizeOwnedOutfits(data.ownedOutfits, safeOutfitId, safeBottomId, safeHatType);
 
-      const safeJob = data.activeJobId && JOB_MAP[data.activeJobId] ? data.activeJobId : null;
+      let safeJob = data.activeJobId && JOB_MAP[data.activeJobId] ? data.activeJobId : null;
       const rawOrg = ORG_CONFIG[data.orgId] ? data.orgId : 'warga';
-      const safeRank = rawOrg === 'warga'
+      let safeRank = rawOrg === 'warga'
         ? 0
         : THREE.MathUtils.clamp(Math.round(Number(data.rankLevel || 0)), 0, 3);
-      const safeOrg = safeRank === 0 ? 'warga' : rawOrg;
-      const safeRankTitle = safeRank === 0
+      let safeOrg = safeRank === 0 ? 'warga' : rawOrg;
+      let safeRankTitle = safeRank === 0
         ? 'Warga'
         : (typeof data.rankTitle === 'string' && data.rankTitle.trim()
           ? data.rankTitle.trim().slice(0, 24)
           : getRankTitleForOrg(safeOrg, safeRank));
+
+      // Verifikasi konsistensi Slot Jabatan / Usaha Tunggal Permanen saat login
+      const heldDef = getSingleSlotDefForMembership(safeOrg, safeRank);
+      if (heldDef && fbApi && fbDb) {
+        try {
+          const slotSnap = await fbApi.get(fbApi.ref(fbDb, heldDef.path));
+          const slotVal = slotSnap.val() || {};
+          if (slotVal.holderUid && slotVal.holderUid !== uid) {
+            safeOrg = 'warga';
+            safeRank = 0;
+            safeRankTitle = 'Warga';
+            if (safeJob && JOB_MAP[safeJob]?.isFormal) safeJob = null;
+          } else if (!slotVal.holderUid && Number(slotVal.vacatedAt || 0) > 0) {
+            safeOrg = 'warga';
+            safeRank = 0;
+            safeRankTitle = 'Warga';
+            if (safeJob && JOB_MAP[safeJob]?.isFormal) safeJob = null;
+          } else {
+            const nowMs = Date.now();
+            await fbApi.update(fbApi.ref(fbDb, heldDef.path), {
+              title: heldDef.title,
+              holderUid: uid,
+              holderName: safeName,
+              assignedAt: Number(slotVal.assignedAt || nowMs),
+              lastSeen: nowMs,
+              vacatedAt: 0
+            }).catch(() => {});
+          }
+        } catch {
+          // Lanjutkan menggunakan profil user bila pengecekan sementara gagal
+        }
+      }
 
       rpState.playerName = safeName;
       rpState.gender = safeGender;
@@ -13221,7 +13604,7 @@
       setLoginStatusNote('');
 
       if (userSnap.exists()) {
-        applyLoadedUserProfile(user.uid, userSnap.val() || {}, user, adminFlag);
+        await applyLoadedUserProfile(user.uid, userSnap.val() || {}, user, adminFlag);
       } else {
         pendingAuthUser = user;
         pendingAuthIsAdmin = adminFlag;
@@ -13431,6 +13814,7 @@
       isSigningOut = true;
       try {
         if (hasEnteredGame && myPlayerId) {
+          await touchHeldSingleSlotLastSeen(true);
           await syncUserProfileToFirebase(true);
         }
         if (isDriving) toggleScooterMount();
@@ -13442,6 +13826,8 @@
           myActionsUnsub = null;
           currentActionsListeningUid = null;
         }
+        processedActionIds.clear();
+        lastSlotHeartbeatMs = 0;
         if (fbAuth && fbAuthApi) {
           await fbAuthApi.signOut(fbAuth).catch(() => {});
         }
@@ -13943,6 +14329,14 @@
       if (!nearestInteractable) return;
       if (nearestInteractable.type === 'job_pos') {
         toggleDutyStatus(nearestInteractable.extra.jobId);
+      } else if (nearestInteractable.type === 'property') {
+        const propId = nearestInteractable.extra?.propId;
+        const prop = propId ? propertiesMap.get(propId) : null;
+        if (prop && prop.ownerUid && prop.ownerUid === myPlayerId) {
+          setPropertyLockState(propId, !prop.locked);
+        } else {
+          openModal('property', nearestInteractable.extra);
+        }
       } else if (nearestInteractable.type === 'finance_desk') {
         if (hasFinancePanelAccess()) {
           openModal('org', { focusFinance: true });
@@ -14536,10 +14930,7 @@
         if (y >= c.maxY || y + 1.65 <= c.minY) continue;
         if (c.propId) {
           const prop = propertiesMap.get(c.propId);
-          const isDoorBlocked = Boolean(
-            prop && prop.ownerUid && prop.locked &&
-            prop.ownerUid !== myPlayerId && !isAdmin
-          );
+          const isDoorBlocked = Boolean(prop && prop.ownerUid && prop.locked);
           if (!isDoorBlocked) continue;
         }
 
@@ -14886,7 +15277,7 @@
           insideZone = z;
         }
       }
-      if (insideZone && insideZone.roofGroup) {
+      if (insideZone && insideZone.roofGroup && insideZone.hideRoof !== false) {
         insideZone.roofGroup.visible = false;
       }
 
@@ -14907,15 +15298,21 @@
         ? (gameSettings.cameraPos === 'far' ? 8.8 : 7.2)
         : (isFashionPreview
           ? 2.85
-          : (insideZone ? insideZone.camDist : (insideKosanFloor1 ? 3.1 : baseThirdPersonDist)));
+          : (insideZone ? insideZone.camDist : (insideKosanFloor1 ? 2.6 : baseThirdPersonDist)));
       currentCamDist = THREE.MathUtils.damp(currentCamDist, desiredCamDist, 10, delta);
 
       const horizDist = Math.cos(cameraPitch) * currentCamDist;
       const vertDist = Math.sin(cameraPitch) * currentCamDist;
 
+      let camDesiredY = Math.max(py + 0.35, _camTarget.y + vertDist);
+      const activeCeilingY = insideZone?.ceilingY ?? (insideKosanFloor1 ? 3.12 : null);
+      if (Number.isFinite(activeCeilingY)) {
+        camDesiredY = Math.min(camDesiredY, activeCeilingY - 0.28);
+      }
+
       _camDesiredPos.set(
         _camTarget.x + Math.sin(cameraYaw) * horizDist,
-        Math.max(py + 0.35, _camTarget.y + vertDist),
+        camDesiredY,
         _camTarget.z + Math.cos(cameraYaw) * horizDist
       );
 
@@ -15215,6 +15612,17 @@
       }
 
       nearestInteractable = closest;
+      if (closest && closest.type === 'property' && closest.extra?.propId) {
+        const p = propertiesMap.get(closest.extra.propId);
+        const pCfg = getPropertyConfig(closest.extra.propId);
+        if (p && p.ownerUid && p.ownerUid === myPlayerId && pCfg) {
+          closest.label = p.locked
+            ? `Tekan [E] untuk Buka Kunci Pintu (${pCfg.name})`
+            : `Tekan [E] untuk Kunci Pintu (${pCfg.name})`;
+        } else if (pCfg) {
+          closest.label = `Tekan [E] untuk Info / Sewa ${pCfg.name}`;
+        }
+      }
 
       if (ctxAction) {
         if (touchBtnInteract.textContent !== ctxAction.touchLabel) {
@@ -15222,6 +15630,9 @@
         }
         touchBtnInteract.classList.add('is-visible');
       } else if (closest) {
+        const closestProp = closest.type === 'property' && closest.extra?.propId
+          ? propertiesMap.get(closest.extra.propId)
+          : null;
         const nextInteractLabel = closest.type === 'cart'
           ? 'Beli Jajanan [E]'
           : closest.type === 'atm'
@@ -15233,7 +15644,9 @@
           : closest.type === 'job_pos'
           ? (rpState.onDuty && rpState.activeJobId === closest.extra?.jobId ? 'Off Duty [E]' : 'Mulai Shift [E]')
           : closest.type === 'property'
-          ? 'Info Properti [E]'
+          ? (closestProp && closestProp.ownerUid === myPlayerId
+            ? (closestProp.locked ? 'Buka Kunci [E]' : 'Kunci Pintu [E]')
+            : 'Info Properti [E]')
           : closest.type === 'bed'
           ? 'Tidur / Istirahat [E]'
           : (closest.type === 'urban_plot' || closest.type === 'kosan_plot')
