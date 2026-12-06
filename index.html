@@ -131,6 +131,53 @@
       color: #ffffff;
     }
 
+    .qbtn-voice {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+    }
+
+    .qbtn-voice:hover {
+      background: rgba(30, 41, 59, 0.9);
+      border-color: rgba(255, 255, 255, 0.34);
+      color: #ffffff;
+    }
+
+    .qbtn-voice:active {
+      transform: scale(0.95);
+    }
+
+    .qbtn-voice.is-mic-on {
+      background: rgba(6, 95, 70, 0.86);
+      border-color: #34d399;
+      color: #ecfdf5;
+    }
+
+    .qbtn-voice.is-speaking {
+      background: rgba(5, 150, 105, 0.95);
+      border-color: #a7f3d0;
+      color: #ffffff;
+    }
+
+    .qbtn-voice.is-denied {
+      background: rgba(127, 29, 29, 0.76);
+      border-color: rgba(248, 113, 113, 0.65);
+      color: #fecaca;
+    }
+
     /* Mode Bersih / Hide All HUD [H] */
     body.is-hud-hidden .hud-rp,
     body.is-hud-hidden .chat-box,
@@ -2256,7 +2303,8 @@
       height: 36px;
     }
 
-    body.is-touch-mode .qbtn-mode-hp {
+    body.is-touch-mode .qbtn-mode-hp,
+    body.is-touch-mode .qbtn-voice {
       height: 36px;
       padding: 0 9px;
       font-size: 11px;
@@ -3282,6 +3330,7 @@
 
   <!-- Bilah Ikon Mikro Pojok Kiri Atas (PC & HP) -->
   <nav class="hud-quick-bar" id="hud-quick-bar" aria-label="Menu Cepat">
+    <button type="button" class="qbtn-voice" id="qbtn-voice" title="Proximity Voice Chat [V] — Klik atau tahan V untuk bicara" aria-pressed="false">🔇 Mic Off</button>
     <button type="button" class="qbtn-mode-hp" id="qbtn-touch-mode" title="Aktifkan / Matikan Mode HP (Layar Sentuh)" aria-pressed="false">Mode HP</button>
     <button type="button" class="qbtn" id="qbtn-settings" title="Pengaturan [P / Esc]" aria-label="Pengaturan">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -8562,6 +8611,43 @@
     const localRpBubble = createFloatingRpBubbleSprite();
     player.root.add(localRpBubble.sprite);
 
+    const localSpeakingCanvas = document.createElement('canvas');
+    localSpeakingCanvas.width = 96;
+    localSpeakingCanvas.height = 64;
+    {
+      const sctx = localSpeakingCanvas.getContext('2d');
+      sctx.fillStyle = 'rgba(6, 95, 70, 0.94)';
+      sctx.beginPath();
+      sctx.moveTo(22, 10);
+      sctx.lineTo(74, 10);
+      sctx.quadraticCurveTo(86, 10, 86, 22);
+      sctx.lineTo(86, 42);
+      sctx.quadraticCurveTo(86, 54, 74, 54);
+      sctx.lineTo(22, 54);
+      sctx.quadraticCurveTo(10, 54, 10, 42);
+      sctx.lineTo(10, 22);
+      sctx.quadraticCurveTo(10, 10, 22, 10);
+      sctx.closePath();
+      sctx.fill();
+      sctx.strokeStyle = '#34d399';
+      sctx.lineWidth = 4;
+      sctx.stroke();
+      sctx.fillStyle = '#ecfdf5';
+      sctx.font = 'bold 28px sans-serif';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.fillText('🔊', 48, 33);
+    }
+    const localSpeakingTex = new THREE.CanvasTexture(localSpeakingCanvas);
+    localSpeakingTex.colorSpace = THREE.SRGBColorSpace;
+    localSpeakingTex.minFilter = THREE.LinearFilter;
+    const localSpeakingMat = new THREE.SpriteMaterial({ map: localSpeakingTex, transparent: true, depthWrite: false });
+    const localSpeakingSprite = new THREE.Sprite(localSpeakingMat);
+    localSpeakingSprite.scale.set(0.54, 0.36, 1);
+    localSpeakingSprite.position.set(0, 2.22, 0);
+    localSpeakingSprite.visible = false;
+    player.root.add(localSpeakingSprite);
+
     function getDisplayRolePrefix(data) {
       const rankLevel = Number(data?.rankLevel || 0);
       const rankTitle = typeof data?.rankTitle === 'string' ? data.rankTitle.trim() : '';
@@ -8598,10 +8684,39 @@
       const measured = Math.min(504, Math.max(200, mainWidth + totalBadgeW + 44));
 
       const boxX = (canvasEl.width - measured) * 0.5;
-      const boxY = 18;
+      const boxY = 40;
       const boxW = measured;
       const boxH = 62;
       const r = 14;
+
+      if (playerData.isSpeaking) {
+        const spkW = 48;
+        const spkH = 28;
+        const spkX = (canvasEl.width - spkW) * 0.5;
+        const spkY = 6;
+        const sr = 9;
+        ctx.fillStyle = 'rgba(6, 95, 70, 0.95)';
+        ctx.beginPath();
+        ctx.moveTo(spkX + sr, spkY);
+        ctx.lineTo(spkX + spkW - sr, spkY);
+        ctx.quadraticCurveTo(spkX + spkW, spkY, spkX + spkW, spkY + sr);
+        ctx.lineTo(spkX + spkW, spkY + spkH - sr);
+        ctx.quadraticCurveTo(spkX + spkW, spkY + spkH, spkX + spkW - sr, spkY + spkH);
+        ctx.lineTo(spkX + sr, spkY + spkH);
+        ctx.quadraticCurveTo(spkX, spkY + spkH, spkX, spkY + spkH - sr);
+        ctx.lineTo(spkX, spkY + sr);
+        ctx.quadraticCurveTo(spkX, spkY, spkX + sr, spkY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = '#ecfdf5';
+        ctx.font = 'bold 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🔊', canvasEl.width * 0.5, spkY + spkH * 0.5 + 1);
+      }
 
       ctx.fillStyle = isPlayerAdmin
         ? 'rgba(69, 10, 10, 0.92)'
@@ -8671,7 +8786,8 @@
       const d = data.onDuty ? '1' : '0';
       const cf = Number(data.cuffedUntil || 0) > Date.now() ? '1' : '0';
       const em = (Boolean(data.isDowned) || Number(data.hp ?? 100) < 30) ? '1' : '0';
-      return `${a}|${rl}|${d}|${cf}|${em}|${r}|${n}`;
+      const spk = data.isSpeaking ? '1' : '0';
+      return `${a}|${rl}|${d}|${cf}|${em}|${spk}|${r}|${n}`;
     }
 
     function createRemoteScooterMesh() {
@@ -8724,7 +8840,7 @@
 
       const tagCanvas = document.createElement('canvas');
       tagCanvas.width = 512;
-      tagCanvas.height = 104;
+      tagCanvas.height = 132;
       const tagKey = getNametagKey(data);
       drawNametagCanvas(tagCanvas, data);
 
@@ -8733,8 +8849,8 @@
       tagTexture.minFilter = THREE.LinearFilter;
       const tagMat = new THREE.SpriteMaterial({ map: tagTexture, transparent: true });
       const tagSprite = new THREE.Sprite(tagMat);
-      tagSprite.scale.set(2.65, 0.54, 1);
-      tagSprite.position.set(0, 2.32, 0);
+      tagSprite.scale.set(2.65, 0.68, 1);
+      tagSprite.position.set(0, 2.38, 0);
       tagSprite.visible = gameSettings.showNametags;
       rig.root.add(tagSprite);
 
@@ -10595,6 +10711,7 @@
 
     const qbtnHouseEl = document.getElementById('qbtn-house');
     const qbtnTransferEl = document.getElementById('qbtn-transfer');
+    const qbtnVoiceEl = document.getElementById('qbtn-voice');
     const houseModalEl = document.getElementById('house-modal');
     const houseCloseBtn = document.getElementById('house-close-btn');
     const houseCashTextEl = document.getElementById('house-cash-text');
@@ -13703,6 +13820,604 @@
       });
     }
 
+    // =========================================================================
+    // 7A-QUIN. PROXIMITY VOICE CHAT (WEBRTC + FIREBASE RTDB + ANALYSERNODE)
+    // =========================================================================
+    const VOICE_CONNECT_RADIUS_M = 18;
+    const VOICE_DISCONNECT_RADIUS_M = 20;
+    const VOICE_RTC_CONFIG = {
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    };
+
+    let localVoiceEnabled = false;
+    let localVoiceStream = null;
+    let localVoiceTrack = null;
+    let voicePermissionDenied = false;
+    let voicePermissionPending = false;
+    let voiceAudioCtx = null;
+    let voiceSourceNode = null;
+    let voiceAnalyser = null;
+    let voiceFreqData = null;
+    let localIsSpeaking = false;
+    let localSpeakingHoldUntilMs = 0;
+    let lastVoiceAnalyzeMs = 0;
+    let voiceProximityIntervalId = null;
+    let myVoiceSignalsUnsubAdded = null;
+    let myVoiceSignalsUnsubChanged = null;
+    let currentVoiceSignalsUid = null;
+    let voiceKeyDownAtMs = 0;
+    let voiceWasOffOnKeyDown = false;
+    const voicePeers = new Map();
+    const incomingSignalState = new Map();
+
+    function updateVoiceHudButton() {
+      if (!qbtnVoiceEl) return;
+      qbtnVoiceEl.classList.remove('is-mic-on', 'is-speaking', 'is-denied');
+      if (voicePermissionPending) {
+        qbtnVoiceEl.textContent = '⏳ Izin Mic...';
+        qbtnVoiceEl.setAttribute('aria-pressed', 'false');
+        return;
+      }
+      if (localVoiceEnabled) {
+        qbtnVoiceEl.setAttribute('aria-pressed', 'true');
+        qbtnVoiceEl.classList.add('is-mic-on');
+        if (localIsSpeaking) {
+          qbtnVoiceEl.classList.add('is-speaking');
+          qbtnVoiceEl.textContent = '🔊 Bicara';
+        } else {
+          qbtnVoiceEl.textContent = '🎙️ Mic On';
+        }
+      } else {
+        qbtnVoiceEl.setAttribute('aria-pressed', 'false');
+        if (voicePermissionDenied) qbtnVoiceEl.classList.add('is-denied');
+        qbtnVoiceEl.textContent = '🔇 Mic Off';
+      }
+    }
+    updateVoiceHudButton();
+
+    function getOrCreateIncomingSignalState(senderUid) {
+      let s = incomingSignalState.get(senderUid);
+      if (!s) {
+        s = {
+          lastOfferTs: 0,
+          lastAnswerTs: 0,
+          lastResetTs: 0,
+          processedIceKeys: new Set()
+        };
+        incomingSignalState.set(senderUid, s);
+      }
+      return s;
+    }
+
+    function initVoiceAnalyser(stream) {
+      try {
+        if (voiceSourceNode) {
+          try { voiceSourceNode.disconnect(); } catch {}
+          voiceSourceNode = null;
+        }
+        if (voiceAnalyser) {
+          try { voiceAnalyser.disconnect(); } catch {}
+          voiceAnalyser = null;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
+          voiceAudioCtx = new AudioCtx();
+        }
+        if (voiceAudioCtx.state === 'suspended') {
+          voiceAudioCtx.resume().catch(() => {});
+        }
+        voiceSourceNode = voiceAudioCtx.createMediaStreamSource(stream);
+        voiceAnalyser = voiceAudioCtx.createAnalyser();
+        voiceAnalyser.fftSize = 256;
+        voiceAnalyser.smoothingTimeConstant = 0.5;
+        voiceSourceNode.connect(voiceAnalyser);
+        voiceFreqData = new Uint8Array(voiceAnalyser.frequencyBinCount);
+      } catch {
+        voiceAnalyser = null;
+        voiceFreqData = null;
+      }
+    }
+
+    function sampleLocalVoiceSpeaking(nowMs) {
+      if (!localVoiceEnabled || !voiceAnalyser || !voiceFreqData) {
+        if (localIsSpeaking) {
+          localIsSpeaking = false;
+          localSpeakingHoldUntilMs = 0;
+          updateVoiceHudButton();
+          syncLocalPlayer(nowMs, true);
+        }
+        return;
+      }
+      if (nowMs - lastVoiceAnalyzeMs < 100) return;
+      lastVoiceAnalyzeMs = nowMs;
+
+      voiceAnalyser.getByteTimeDomainData(voiceFreqData);
+      let peak = 0;
+      let sum = 0;
+      for (let i = 0; i < voiceFreqData.length; i++) {
+        const dev = Math.abs(voiceFreqData[i] - 128);
+        if (dev > peak) peak = dev;
+        sum += dev;
+      }
+      const avg = voiceFreqData.length > 0 ? sum / voiceFreqData.length : 0;
+      if (peak >= 8 || avg >= 2.2) {
+        localSpeakingHoldUntilMs = Date.now() + 450;
+      }
+      const nextSpeaking = Date.now() < localSpeakingHoldUntilMs;
+      if (nextSpeaking !== localIsSpeaking) {
+        localIsSpeaking = nextSpeaking;
+        updateVoiceHudButton();
+        syncLocalPlayer(nowMs, true);
+      }
+    }
+
+    function closeVoicePeer(peerId, removeRemoteSignal = false) {
+      const peer = voicePeers.get(peerId);
+      if (peer) {
+        voicePeers.delete(peerId);
+        try {
+          peer.pc.onicecandidate = null;
+          peer.pc.ontrack = null;
+          peer.pc.onconnectionstatechange = null;
+          peer.pc.close();
+        } catch {}
+        if (peer.audioEl) {
+          try {
+            peer.audioEl.pause();
+            peer.audioEl.srcObject = null;
+          } catch {}
+          peer.audioEl = null;
+        }
+      }
+      if (removeRemoteSignal && isOnlineConnected && fbApi && fbDb && myPlayerId && peerId) {
+        fbApi.remove(fbApi.ref(fbDb, `voiceSignals/${peerId}/${myPlayerId}`)).catch(() => {});
+      }
+    }
+
+    function createVoicePeer(peerId) {
+      const pc = new RTCPeerConnection(VOICE_RTC_CONFIG);
+      const peer = {
+        peerId,
+        pc,
+        audioEl: null,
+        pendingIce: [],
+        hasLocalTrack: false,
+        createdAt: Date.now()
+      };
+      voicePeers.set(peerId, peer);
+
+      if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
+        pc.addTrack(localVoiceTrack, localVoiceStream);
+        peer.hasLocalTrack = true;
+      } else if (myPlayerId < peerId) {
+        try {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        } catch {}
+      }
+
+      pc.onicecandidate = (ev) => {
+        if (!ev.candidate || voicePeers.get(peerId) !== peer) return;
+        if (!isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
+        const icePayload = {
+          candidate: ev.candidate.candidate,
+          sdpMid: ev.candidate.sdpMid ?? null,
+          sdpMLineIndex: ev.candidate.sdpMLineIndex ?? null,
+          ts: Date.now()
+        };
+        fbApi.push(fbApi.ref(fbDb, `voiceSignals/${peerId}/${myPlayerId}/ice`), icePayload).catch(() => {});
+      };
+
+      pc.ontrack = (ev) => {
+        if (voicePeers.get(peerId) !== peer) return;
+        const remoteStream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+        if (!peer.audioEl) {
+          const audio = new Audio();
+          audio.autoplay = true;
+          audio.playsInline = true;
+          peer.audioEl = audio;
+        }
+        peer.audioEl.srcObject = remoteStream;
+        const entry = remotePlayers.get(peerId);
+        if (entry) {
+          const d = Math.hypot(player.root.position.x - entry.rig.root.position.x, player.root.position.z - entry.rig.root.position.z);
+          peer.audioEl.volume = Math.max(0, Math.min(1, 1 - d / VOICE_CONNECT_RADIUS_M));
+        } else {
+          peer.audioEl.volume = 0.85;
+        }
+        peer.audioEl.play().catch(() => {});
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (voicePeers.get(peerId) !== peer) return;
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+          closeVoicePeer(peerId, false);
+        }
+      };
+
+      return peer;
+    }
+
+    async function flushPendingIce(peer) {
+      if (!peer || !peer.pc || !peer.pc.remoteDescription || peer.pendingIce.length === 0) return;
+      const queued = peer.pendingIce.splice(0, peer.pendingIce.length);
+      for (let i = 0; i < queued.length; i++) {
+        try {
+          await peer.pc.addIceCandidate(new RTCIceCandidate(queued[i]));
+        } catch {}
+      }
+    }
+
+    async function initiateVoiceOffer(peerId) {
+      if (!isOnlineConnected || !fbApi || !fbDb || !myPlayerId || myPlayerId >= peerId) return;
+      if (voicePeers.has(peerId)) return;
+      const peer = createVoicePeer(peerId);
+      try {
+        const offer = await peer.pc.createOffer();
+        if (voicePeers.get(peerId) !== peer) return;
+        await peer.pc.setLocalDescription(offer);
+        const nowTs = Date.now();
+        await fbApi.set(fbApi.ref(fbDb, `voiceSignals/${peerId}/${myPlayerId}`), {
+          offer: {
+            type: offer.type,
+            sdp: offer.sdp,
+            ts: nowTs
+          },
+          createdAt: nowTs
+        });
+      } catch {
+        if (voicePeers.get(peerId) === peer) {
+          closeVoicePeer(peerId, false);
+        }
+      }
+    }
+
+    async function handleVoiceSignalFromPeer(senderUid, val) {
+      if (!hasEnteredGame || !isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
+      if (!senderUid || senderUid === myPlayerId || !val || typeof val !== 'object') return;
+
+      const remoteEntry = remotePlayers.get(senderUid);
+      const pOnline = onlinePlayersMap.get(senderUid);
+      if (!remoteEntry && !pOnline) return;
+      const rx = remoteEntry ? remoteEntry.rig.root.position.x : Number(pOnline?.x);
+      const rz = remoteEntry ? remoteEntry.rig.root.position.z : Number(pOnline?.z);
+      const dist = (Number.isFinite(rx) && Number.isFinite(rz))
+        ? Math.hypot(player.root.position.x - rx, player.root.position.z - rz)
+        : Infinity;
+      const remoteVoiceActive = Boolean(pOnline?.voiceActive || remoteEntry?.lastData?.voiceActive);
+      const sig = getOrCreateIncomingSignalState(senderUid);
+
+      const resetTs = Number(val.reset || 0);
+      if (resetTs > sig.lastResetTs && Date.now() - resetTs < 30000) {
+        sig.lastResetTs = resetTs;
+        closeVoicePeer(senderUid, false);
+        if (myPlayerId < senderUid && dist < VOICE_CONNECT_RADIUS_M && (localVoiceEnabled || remoteVoiceActive)) {
+          initiateVoiceOffer(senderUid);
+          return;
+        }
+      }
+
+      if (val.offer && val.offer.sdp && myPlayerId > senderUid) {
+        const offerTs = Number(val.offer.ts || 0);
+        if (offerTs > sig.lastOfferTs && Date.now() - offerTs < 60000 && dist <= VOICE_DISCONNECT_RADIUS_M + 2) {
+          sig.lastOfferTs = offerTs;
+          closeVoicePeer(senderUid, false);
+          const peer = createVoicePeer(senderUid);
+          try {
+            await peer.pc.setRemoteDescription({ type: 'offer', sdp: val.offer.sdp });
+            if (voicePeers.get(senderUid) !== peer) return;
+            await flushPendingIce(peer);
+            const answer = await peer.pc.createAnswer();
+            if (voicePeers.get(senderUid) !== peer) return;
+            await peer.pc.setLocalDescription(answer);
+            await fbApi.set(fbApi.ref(fbDb, `voiceSignals/${senderUid}/${myPlayerId}/answer`), {
+              type: answer.type,
+              sdp: answer.sdp,
+              ts: Date.now()
+            });
+          } catch {
+            if (voicePeers.get(senderUid) === peer) {
+              closeVoicePeer(senderUid, false);
+            }
+          }
+        }
+      }
+
+      if (val.answer && val.answer.sdp && myPlayerId < senderUid) {
+        const ansTs = Number(val.answer.ts || 0);
+        const peer = voicePeers.get(senderUid);
+        if (peer && peer.pc && ansTs > sig.lastAnswerTs && peer.pc.signalingState === 'have-local-offer') {
+          sig.lastAnswerTs = ansTs;
+          try {
+            await peer.pc.setRemoteDescription({ type: 'answer', sdp: val.answer.sdp });
+            await flushPendingIce(peer);
+          } catch {}
+        }
+      }
+
+      if (val.ice && typeof val.ice === 'object') {
+        const peer = voicePeers.get(senderUid);
+        const iceEntries = Object.entries(val.ice);
+        for (let i = 0; i < iceEntries.length; i++) {
+          const [iceKey, iceVal] = iceEntries[i];
+          if (sig.processedIceKeys.has(iceKey)) continue;
+          if (!iceVal || !iceVal.candidate) continue;
+          if (Date.now() - Number(iceVal.ts || 0) > 60000) continue;
+          sig.processedIceKeys.add(iceKey);
+          if (peer && peer.pc) {
+            if (peer.pc.remoteDescription) {
+              peer.pc.addIceCandidate(new RTCIceCandidate({
+                candidate: iceVal.candidate,
+                sdpMid: iceVal.sdpMid ?? null,
+                sdpMLineIndex: iceVal.sdpMLineIndex ?? null
+              })).catch(() => {});
+            } else {
+              peer.pendingIce.push({
+                candidate: iceVal.candidate,
+                sdpMid: iceVal.sdpMid ?? null,
+                sdpMLineIndex: iceVal.sdpMLineIndex ?? null
+              });
+            }
+          }
+        }
+      }
+    }
+
+    function attachVoiceSignalsListenerForCurrentUid(onErr) {
+      if (!fbApi || !fbDb || !myPlayerId) return;
+      if (currentVoiceSignalsUid === myPlayerId && myVoiceSignalsUnsubAdded) return;
+      if (myVoiceSignalsUnsubAdded) {
+        try { myVoiceSignalsUnsubAdded(); } catch {}
+        myVoiceSignalsUnsubAdded = null;
+      }
+      if (myVoiceSignalsUnsubChanged) {
+        try { myVoiceSignalsUnsubChanged(); } catch {}
+        myVoiceSignalsUnsubChanged = null;
+      }
+      currentVoiceSignalsUid = myPlayerId;
+      const inboxRef = fbApi.ref(fbDb, `voiceSignals/${myPlayerId}`);
+      fbApi.onDisconnect(inboxRef).remove().catch(() => {});
+      myVoiceSignalsUnsubAdded = fbApi.onChildAdded(inboxRef, (snap) => {
+        handleVoiceSignalFromPeer(snap.key, snap.val());
+      }, onErr);
+      myVoiceSignalsUnsubChanged = fbApi.onChildChanged(inboxRef, (snap) => {
+        handleVoiceSignalFromPeer(snap.key, snap.val());
+      }, onErr);
+    }
+
+    function evaluateVoiceProximity() {
+      if (!hasEnteredGame || !isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
+      const px = player.root.position.x;
+      const pz = player.root.position.z;
+
+      voicePeers.forEach((peer, pid) => {
+        const entry = remotePlayers.get(pid);
+        const pOnline = onlinePlayersMap.get(pid);
+        if (!entry && !pOnline) {
+          closeVoicePeer(pid, true);
+          return;
+        }
+        const rx = entry ? entry.rig.root.position.x : Number(pOnline?.x);
+        const rz = entry ? entry.rig.root.position.z : Number(pOnline?.z);
+        const dist = (Number.isFinite(rx) && Number.isFinite(rz)) ? Math.hypot(px - rx, pz - rz) : Infinity;
+        const remoteVoiceActive = Boolean(pOnline?.voiceActive || entry?.lastData?.voiceActive);
+
+        if (dist > VOICE_DISCONNECT_RADIUS_M || (!localVoiceEnabled && !remoteVoiceActive)) {
+          closeVoicePeer(pid, true);
+        } else if (peer.audioEl) {
+          peer.audioEl.volume = Math.max(0, Math.min(1, 1 - dist / VOICE_CONNECT_RADIUS_M));
+        }
+      });
+
+      remotePlayers.forEach((entry, pid) => {
+        if (!pid || pid === myPlayerId) return;
+        const pOnline = onlinePlayersMap.get(pid);
+        const remoteVoiceActive = Boolean(pOnline?.voiceActive || entry.lastData?.voiceActive);
+        if (!localVoiceEnabled && !remoteVoiceActive) return;
+
+        const dist = Math.hypot(px - entry.rig.root.position.x, pz - entry.rig.root.position.z);
+        if (dist < VOICE_CONNECT_RADIUS_M && !voicePeers.has(pid) && myPlayerId < pid) {
+          initiateVoiceOffer(pid);
+        }
+      });
+    }
+
+    function ensureVoiceProximityLoop() {
+      if (voiceProximityIntervalId) return;
+      voiceProximityIntervalId = window.setInterval(evaluateVoiceProximity, 1000);
+    }
+
+    function renegotiateNearbyVoicePeersForNewTrack() {
+      if (!isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
+      const px = player.root.position.x;
+      const pz = player.root.position.z;
+      const peersToReset = [];
+      voicePeers.forEach((peer, pid) => {
+        if (!peer.hasLocalTrack) peersToReset.push(pid);
+      });
+      peersToReset.forEach((pid) => {
+        closeVoicePeer(pid, false);
+        fbApi.update(fbApi.ref(fbDb, `voiceSignals/${pid}/${myPlayerId}`), { reset: Date.now() }).catch(() => {});
+      });
+      remotePlayers.forEach((entry, pid) => {
+        if (pid === myPlayerId) return;
+        const dist = Math.hypot(px - entry.rig.root.position.x, pz - entry.rig.root.position.z);
+        if (dist < VOICE_CONNECT_RADIUS_M && myPlayerId > pid && !peersToReset.includes(pid)) {
+          fbApi.update(fbApi.ref(fbDb, `voiceSignals/${pid}/${myPlayerId}`), { reset: Date.now() }).catch(() => {});
+        }
+      });
+      evaluateVoiceProximity();
+    }
+
+    async function setVoiceMicEnabled(targetOn) {
+      if (!targetOn) {
+        localVoiceEnabled = false;
+        if (localVoiceTrack) localVoiceTrack.enabled = false;
+        localIsSpeaking = false;
+        localSpeakingHoldUntilMs = 0;
+        if (localSpeakingSprite) localSpeakingSprite.visible = false;
+        updateVoiceHudButton();
+        syncLocalPlayer(performance.now(), true);
+        evaluateVoiceProximity();
+        return true;
+      }
+
+      if (!hasEnteredGame) return false;
+      if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
+        localVoiceTrack.enabled = true;
+        localVoiceEnabled = true;
+        if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
+          voiceAudioCtx.resume().catch(() => {});
+        }
+        updateVoiceHudButton();
+        syncLocalPlayer(performance.now(), true);
+        renegotiateNearbyVoicePeersForNewTrack();
+        return true;
+      }
+
+      if (voicePermissionPending) return false;
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        voicePermissionDenied = true;
+        updateVoiceHudButton();
+        const noMicMsg = '🎤 Mikrofon tidak didukung di browser ini. Anda tetap bisa bermain normal menggunakan chat teks.';
+        showToast(noMicMsg, true);
+        appendChatMessage({ type: 'sys', text: noMicMsg });
+        return false;
+      }
+
+      voicePermissionPending = true;
+      updateVoiceHudButton();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        voicePermissionPending = false;
+        if (!hasEnteredGame) {
+          stream.getTracks().forEach((t) => t.stop());
+          updateVoiceHudButton();
+          return false;
+        }
+        localVoiceStream = stream;
+        localVoiceTrack = stream.getAudioTracks()[0] || null;
+        if (localVoiceTrack) {
+          localVoiceTrack.enabled = true;
+          localVoiceTrack.onended = () => {
+            localVoiceStream = null;
+            localVoiceTrack = null;
+            setVoiceMicEnabled(false);
+          };
+        }
+        voicePermissionDenied = false;
+        initVoiceAnalyser(stream);
+        localVoiceEnabled = true;
+        updateVoiceHudButton();
+        syncLocalPlayer(performance.now(), true);
+        renegotiateNearbyVoicePeersForNewTrack();
+        showToast('🎙️ Mikrofon aktif! Warga dalam radius < 18m dapat mendengar suara Anda.');
+        return true;
+      } catch {
+        voicePermissionPending = false;
+        localVoiceEnabled = false;
+        voicePermissionDenied = true;
+        updateVoiceHudButton();
+        const deniedMsg = '🎤 Izin mikrofon ditolak atau tidak tersedia. Anda tetap dapat bermain normal menggunakan chat teks.';
+        showToast(deniedMsg, true);
+        appendChatMessage({ type: 'sys', text: deniedMsg });
+        return false;
+      }
+    }
+
+    function toggleVoiceMic() {
+      setVoiceMicEnabled(!localVoiceEnabled);
+    }
+
+    function handleVoiceKeyDown() {
+      voiceKeyDownAtMs = performance.now();
+      voiceWasOffOnKeyDown = !localVoiceEnabled;
+      if (voiceWasOffOnKeyDown) {
+        setVoiceMicEnabled(true);
+      } else {
+        setVoiceMicEnabled(false);
+      }
+    }
+
+    function handleVoiceKeyUp(forceRelease = false) {
+      if (!voiceKeyDownAtMs) return;
+      const heldMs = performance.now() - voiceKeyDownAtMs;
+      const shouldPushToTalkRelease = voiceWasOffOnKeyDown && !voicePermissionPending && (heldMs >= 280 || forceRelease) && localVoiceEnabled;
+      voiceKeyDownAtMs = 0;
+      voiceWasOffOnKeyDown = false;
+      if (shouldPushToTalkRelease) {
+        setVoiceMicEnabled(false);
+      }
+    }
+
+    function cleanupVoiceChatFull() {
+      if (voiceProximityIntervalId) {
+        window.clearInterval(voiceProximityIntervalId);
+        voiceProximityIntervalId = null;
+      }
+      if (myVoiceSignalsUnsubAdded) {
+        try { myVoiceSignalsUnsubAdded(); } catch {}
+        myVoiceSignalsUnsubAdded = null;
+      }
+      if (myVoiceSignalsUnsubChanged) {
+        try { myVoiceSignalsUnsubChanged(); } catch {}
+        myVoiceSignalsUnsubChanged = null;
+      }
+      const prevUid = currentVoiceSignalsUid || myPlayerId;
+      currentVoiceSignalsUid = null;
+
+      const peerIds = Array.from(voicePeers.keys());
+      peerIds.forEach((pid) => closeVoicePeer(pid, true));
+      incomingSignalState.clear();
+
+      if (fbApi && fbDb && prevUid) {
+        fbApi.remove(fbApi.ref(fbDb, `voiceSignals/${prevUid}`)).catch(() => {});
+      }
+
+      if (voiceSourceNode) {
+        try { voiceSourceNode.disconnect(); } catch {}
+        voiceSourceNode = null;
+      }
+      if (voiceAnalyser) {
+        try { voiceAnalyser.disconnect(); } catch {}
+        voiceAnalyser = null;
+      }
+      voiceFreqData = null;
+      if (voiceAudioCtx) {
+        try { voiceAudioCtx.close(); } catch {}
+        voiceAudioCtx = null;
+      }
+      if (localVoiceStream) {
+        localVoiceStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+        localVoiceStream = null;
+      }
+      localVoiceTrack = null;
+      localVoiceEnabled = false;
+      localIsSpeaking = false;
+      localSpeakingHoldUntilMs = 0;
+      voicePermissionPending = false;
+      voiceKeyDownAtMs = 0;
+      voiceWasOffOnKeyDown = false;
+      if (localSpeakingSprite) localSpeakingSprite.visible = false;
+      updateVoiceHudButton();
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (localVoiceStream) {
+        localVoiceStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+      }
+    });
+
     [
       shopModalEl,
       inventoryModalEl,
@@ -16651,6 +17366,8 @@
         cuffedUntil: Number(rpState.cuffedUntil || 0),
         rpEmoteText: emoteActive ? localRpEmoteText : '',
         rpEmoteUntil: emoteActive ? localRpEmoteUntil : 0,
+        voiceActive: Boolean(localVoiceEnabled),
+        isSpeaking: Boolean(localVoiceEnabled && localIsSpeaking),
         vehicleCondition: Math.round(rpState.scooterCondition),
         activeJobId: rpState.activeJobId || null,
         job: getLocalJobLabel(),
@@ -17101,6 +17818,8 @@
           next.hp !== lastSyncedPayload.hp ||
           next.isDowned !== lastSyncedPayload.isDowned ||
           next.cuffedUntil !== lastSyncedPayload.cuffedUntil ||
+          next.voiceActive !== lastSyncedPayload.voiceActive ||
+          next.isSpeaking !== lastSyncedPayload.isSpeaking ||
           next.vehicleCondition !== lastSyncedPayload.vehicleCondition ||
           next.activeJobId !== lastSyncedPayload.activeJobId ||
           next.job !== lastSyncedPayload.job ||
@@ -17187,6 +17906,7 @@
         myCashUnsub = null;
         currentCashListeningUid = null;
       }
+      cleanupVoiceChatFull();
       currentUserData.job = 'Warga Sipil';
       currentUserData.activeJobId = null;
       currentUserData.orgId = 'warga';
@@ -17539,6 +18259,8 @@
       attachUserCashListenerForCurrentUid(handleDbError);
       attachOfferListenerForCurrentUid(handleDbError);
       attachUserJobListenerForCurrentUid(handleDbError);
+      attachVoiceSignalsListenerForCurrentUid(handleDbError);
+      ensureVoiceProximityLoop();
       if (rtdbListenersAttached) {
         if (isRealtimeTransportConnected) {
           registerLocalPresence(handleDbError);
@@ -17600,6 +18322,8 @@
         if (!pid) return;
         onlinePlayersMap.delete(pid);
         if (pid !== myPlayerId) {
+          closeVoicePeer(pid, false);
+          incomingSignalState.delete(pid);
           removeRemotePlayer(pid);
         }
         updateNetworkBadge();
@@ -20751,6 +21475,7 @@
           myCashUnsub = null;
           currentCashListeningUid = null;
         }
+        cleanupVoiceChatFull();
         currentUserData.job = 'Warga Sipil';
         currentUserData.activeJobId = null;
         currentUserData.orgId = 'warga';
@@ -21675,6 +22400,13 @@
       });
     }
 
+    if (qbtnVoiceEl) {
+      qbtnVoiceEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleVoiceMic();
+      });
+    }
+
     if (qbtnGpsEl) {
       qbtnGpsEl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -21981,6 +22713,12 @@
         return;
       }
 
+      if (e.code === 'KeyV' && !e.repeat && !activeModal) {
+        e.preventDefault();
+        handleVoiceKeyDown();
+        return;
+      }
+
       if (activeModal) return;
 
       // Auto-switch Mode HP: otomatis nonaktif saat pemain menekan tombol gerak keyboard (WASD / Panah)
@@ -22007,12 +22745,16 @@
         isTabOpen = false;
         playerListOverlayEl.classList.remove('is-open');
       }
+      if (e.code === 'KeyV') {
+        handleVoiceKeyUp();
+      }
       keys[e.code] = false;
     });
 
     window.addEventListener('blur', () => {
       for (const k in keys) keys[k] = false;
       resetTouchInputs();
+      handleVoiceKeyUp(true);
       isTabOpen = false;
       playerListOverlayEl.classList.remove('is-open');
     });
@@ -22926,7 +23668,7 @@
           entry.rig.rightArm.rotation.x = -0.95;
           entry.rig.leftArm.rotation.z = 0;
           entry.rig.rightArm.rotation.z = 0;
-          entry.tagSprite.position.y = 2.55;
+          entry.tagSprite.position.y = 2.62;
         } else if (entry.isDowned) {
           entry.remoteScooter.visible = false;
           entry.rig.shadowDisc.visible = true;
@@ -22938,12 +23680,12 @@
           entry.rig.rightArm.rotation.x = -0.35;
           entry.rig.leftArm.rotation.z = 0;
           entry.rig.rightArm.rotation.z = 0;
-          entry.tagSprite.position.y = 1.65;
+          entry.tagSprite.position.y = 1.72;
         } else {
           entry.remoteScooter.visible = false;
           entry.rig.shadowDisc.visible = true;
           entry.rig.bodyRig.rotation.x = 0;
-          entry.tagSprite.position.y = 2.32;
+          entry.tagSprite.position.y = 2.38;
 
           if (approxSpeed > 0.35) {
             entry.walkPhase += delta * Math.min(14, 7 + approxSpeed * 0.8);
@@ -22989,6 +23731,15 @@
               entry.rpBubble.texture.needsUpdate = true;
             }
           }
+        }
+
+        const activeVoicePeer = voicePeers.get(entry.id);
+        if (activeVoicePeer && activeVoicePeer.audioEl) {
+          const vDist = Math.hypot(
+            player.root.position.x - entry.rig.root.position.x,
+            player.root.position.z - entry.rig.root.position.z
+          );
+          activeVoicePeer.audioEl.volume = Math.max(0, Math.min(1, 1 - vDist / VOICE_CONNECT_RADIUS_M));
         }
       });
     }
@@ -23126,12 +23877,19 @@
       if (hasEnteredGame) {
         updatePlayer(delta);
         updateNeeds(delta, isSprintingNow);
+        sampleLocalVoiceSpeaking(nowMs);
         if (localRpEmoteUntil > 0 && Date.now() >= localRpEmoteUntil) {
           localRpEmoteUntil = 0;
           localRpEmoteText = '';
           localRpBubble.sprite.visible = false;
         } else if (localRpBubble.sprite.visible) {
           localRpBubble.sprite.position.y = isDriving ? 2.85 : (rpState.isDowned ? 1.85 : 2.55);
+        }
+        if (localSpeakingSprite) {
+          localSpeakingSprite.visible = Boolean(localVoiceEnabled && localIsSpeaking);
+          if (localSpeakingSprite.visible) {
+            localSpeakingSprite.position.y = isDriving ? 2.48 : (rpState.isDowned ? 1.52 : 2.22);
+          }
         }
       }
 
