@@ -3196,6 +3196,7 @@
     <button type="button" class="qbtn qbtn-inv" id="qbtn-inventory" title="Tas Warga [B]" aria-label="Tas Warga">🎒</button>
     <button type="button" class="qbtn qbtn-job" id="qbtn-job-menu" title="Menu Kerja &amp; Layanan [J]" aria-label="Menu Kerja">💼</button>
     <button type="button" class="qbtn" id="qbtn-vehicle" title="Garasi &amp; Kendaraan [G]" aria-label="Garasi Kendaraan">🚗</button>
+    <button type="button" class="qbtn" id="qbtn-house" title="Rumah Pribadi &amp; Properti Kota" aria-label="Rumah Pribadi">🏠</button>
     <button type="button" class="qbtn" id="qbtn-gps" title="Navigasi Lokasi (GPS) [M]" aria-label="Navigasi Lokasi GPS">📍</button>
     <button type="button" class="qbtn tata-ruang-only-ui" id="qbtn-tata-ruang" title="Tata Ruang &amp; Pemekaran Kota [Y]" aria-label="Tata Ruang Kota">🏗️</button>
     <button type="button" class="qbtn is-admin-qbtn admin-only-ui" id="qbtn-admin" title="Panel Admin [F2]" aria-label="Panel Admin">
@@ -3795,6 +3796,15 @@
       </div>
 
       <div class="admin-section">
+        <div class="admin-section-title">Pemekaran Kawasan Perumahan Tanpa Batas (Gratis Admin)</div>
+        <div class="menu-effect" id="admin-housing-stats-text" style="margin-bottom: 8px;">Total Rumah: 6 unit · Tersedia: 6 unit</div>
+        <div class="admin-btn-grid">
+          <button type="button" class="btn-gold" id="admin-expand-housing-btn">🏗️ Mekarkan Kawasan Perumahan (+2 Unit Baru)</button>
+          <button type="button" class="btn-secondary" id="admin-tp-latest-house-btn">📍 Teleport ke Perumahan Terbaru</button>
+        </div>
+      </div>
+
+      <div class="admin-section">
         <div class="admin-section-title">Manajemen Slot Jabatan &amp; Usaha Terbatas (Real-Time)</div>
         <div class="scroll-list" id="admin-slots-list" style="max-height: 210px; margin-top: 6px;"></div>
       </div>
@@ -3956,6 +3966,35 @@
         <button type="button" class="modal-close" id="public-info-close-btn">Tutup [ESC]</button>
       </div>
       <div class="scroll-list" id="public-info-body" style="max-height: 62vh; margin-top: 12px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal Pembelian & Pengelolaan Rumah Pribadi -->
+  <div class="modal-backdrop" id="house-modal" role="dialog" aria-modal="true" aria-labelledby="house-modal-title">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <h2 class="modal-title" id="house-modal-title">🏡 Properti &amp; Rumah Pribadi Kota Priangan Baru</h2>
+          <p class="modal-desc">100% dana pembelian rumah langsung masuk ke Kas Kota (cityTreasury) untuk pembangunan &amp; layanan warga.</p>
+        </div>
+        <button type="button" class="modal-close" id="house-close-btn">Tutup [ESC]</button>
+      </div>
+      <div class="modal-stat-grid" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="modal-stat-box">
+          <span class="modal-stat-label">Uang Tunai Anda</span>
+          <span class="modal-stat-val" id="house-cash-text">Rp 0</span>
+        </div>
+        <div class="modal-stat-box">
+          <span class="modal-stat-label">Kas Kota (cityTreasury)</span>
+          <span class="modal-stat-val" id="house-treasury-text">Rp 0</span>
+        </div>
+        <div class="modal-stat-box">
+          <span class="modal-stat-label">Stok Rumah Tersedia</span>
+          <span class="modal-stat-val" id="house-vacant-text">6 / 6 Unit</span>
+        </div>
+      </div>
+      <div id="house-detail-card" style="margin-top: 12px;"></div>
+      <div class="scroll-list" id="house-list" style="max-height: 44vh; margin-top: 12px;"></div>
     </div>
   </div>
 
@@ -4570,6 +4609,9 @@
       scooterChrome: new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }),
       headlightGlow: new THREE.MeshBasicMaterial({ color: 0xfef9c3 }),
       taillightGlow: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+      houseStatusFree: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
+      houseStatusMine: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+      houseStatusOwned: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
 
       // Karakter Pemain Low-Poly
       skin: new THREE.MeshLambertMaterial({ color: 0xf1c29b }),
@@ -4759,11 +4801,13 @@
     const staticHalteStops = [];
     const dynColliders = [];
     const dynWalkableSurfaces = [];
+    const dynRoadRects = [];
     const dynInteractables = [];
     const dynCullableInteriors = [];
     const dynInteriorZones = [];
     const dynChunks = [];
     const dynHalteStops = [];
+    const houseStatusRefsMap = new Map();
     const dynamicWorldGroup = new THREE.Group();
     scene.add(dynamicWorldGroup);
 
@@ -4776,28 +4820,63 @@
     let southHorizonMt = null;
 
     const EXPANSION_STORAGE_KEY = 'priangan_rp_expansion_v1';
+    const HOUSES_STORAGE_KEY = 'priangan_rp_houses_v1';
     const HOUSING_BLOCK_COST = 150000;
+    const HOUSING_PAIR_BUILD_COST = 100000;
 
     const cityConfig = {
-      totalHousingBlocks: 2
+      totalHousingBlocks: 2,
+      totalHouseUnits: 6
     };
     const urbanPlotsMap = new Map();
+    const housesMap = new Map();
 
-    const HOUSE_LIST = [
-      { id: 'rumah_1', x: 64.0, z: 27.5, rotY: 0, roofMat: MAT.roofSlate },
-      { id: 'rumah_2', x: 83.0, z: 27.5, rotY: 0, roofMat: MAT.roofSage },
-      { id: 'rumah_3', x: 102.0, z: 27.5, rotY: 0, roofMat: MAT.roofOchre },
-      { id: 'rumah_4', x: 64.0, z: 57.5, rotY: Math.PI, roofMat: MAT.roofSage },
-      { id: 'rumah_5', x: 83.0, z: 57.5, rotY: Math.PI, roofMat: MAT.roofOchre },
-      { id: 'rumah_6', x: 102.0, z: 57.5, rotY: Math.PI, roofMat: MAT.roofSlate }
-    ];
-
-    const PLOT_BUILDING_DEFS = {
-      rumah_minimalis: { id: 'rumah_minimalis', name: 'Rumah Minimalis Warga', cost: 120000, desc: 'Hunian 1 lantai nyaman dengan halaman depan & lemari.' },
-      rumah_besar: { id: 'rumah_besar', name: 'Rumah Keluarga Besar', cost: 220000, desc: 'Rumah luas beratap limas dengan fasilitas lengkap.' },
-      taman: { id: 'taman', name: 'Taman Komplek & Gazebo', cost: 45000, desc: 'Ruang terbuka hijau dengan bangku & lampu taman.' },
-      pos_ronda: { id: 'pos_ronda', name: 'Pos Ronda & Keamanan Blok', cost: 55000, desc: 'Pos kamling warga menjaga keamanan perumahan.' }
+    const HOUSE_ROOF_KEYS = ['roofSlate', 'roofSage', 'roofOchre', 'roofTerracotta'];
+    const HOUSE_ROOF_MATS = {
+      roofSlate: MAT.roofSlate,
+      roofSage: MAT.roofSage,
+      roofOchre: MAT.roofOchre,
+      roofTerracotta: MAT.roofTerracotta
     };
+
+    // Geometri shared low-poly untuk seluruh rumah dinamis agar ratusan unit tetap 60 FPS di laptop & HP
+    const HOUSE_GEO = {
+      floor: new THREE.BoxGeometry(8.9, 0.08, 7.3),
+      wallBack: new THREE.BoxGeometry(9.0, 3.8, 0.34),
+      wallSide: new THREE.BoxGeometry(0.34, 3.8, 6.72),
+      wallFrontSeg: new THREE.BoxGeometry(3.5, 3.8, 0.34),
+      wallLintel: new THREE.BoxGeometry(2.1, 1.25, 0.34),
+      roofSlab: new THREE.BoxGeometry(9.6, 0.28, 8.0),
+      roofGable: new THREE.ConeGeometry(6.3, 1.9, 4),
+      win: new THREE.BoxGeometry(1.4, 1.2, 0.12),
+      porch: new THREE.BoxGeometry(3.6, 0.14, 1.6),
+      yard: new THREE.BoxGeometry(12.6, 0.04, 5.6),
+      stonePath: new THREE.BoxGeometry(2.4, 0.05, 5.6),
+      fenceHalf: new THREE.BoxGeometry(4.7, 0.72, 0.18),
+      beaconPost: new THREE.BoxGeometry(0.14, 1.15, 0.14),
+      beaconHead: new THREE.BoxGeometry(0.46, 0.34, 0.28),
+      southRoadEW: new THREE.PlaneGeometry(108, 8),
+      southSidewalkWing: new THREE.BoxGeometry(49, 0.14, 18),
+      lampPole: new THREE.CylinderGeometry(0.08, 0.12, 4.4, 6),
+      lampBulb: new THREE.BoxGeometry(0.36, 0.16, 0.36),
+      bedFrame: new THREE.BoxGeometry(1.3, 0.38, 2.0),
+      bedMattress: new THREE.BoxGeometry(1.2, 0.18, 1.88),
+      bedPillow: new THREE.BoxGeometry(0.85, 0.12, 0.36),
+      wardrobe: new THREE.BoxGeometry(1.25, 2.05, 0.6),
+      wardrobeTrim: new THREE.BoxGeometry(1.1, 1.75, 0.05),
+      deskTop: new THREE.BoxGeometry(1.35, 0.08, 0.7),
+      deskMonitor: new THREE.BoxGeometry(0.55, 0.35, 0.06),
+      ceilLampBase: new THREE.BoxGeometry(0.48, 0.08, 0.48),
+      ceilLampGlow: new THREE.BoxGeometry(0.36, 0.07, 0.36)
+    };
+
+    const rupiahFormatter = new Intl.NumberFormat('id-ID');
+    function formatRupiah(amount) {
+      return `Rp ${rupiahFormatter.format(Math.max(0, Math.round(amount)))}`;
+    }
+    let myPlayerId = '';
+
+    const SOUTH_GRID_COL_XS = [-20.0, 20.0, -40.0, 40.0];
 
     function getHousingBlockLabel(blockIdx) {
       let n = Math.max(0, Math.floor(Number(blockIdx) || 0));
@@ -4809,12 +4888,167 @@
       return label;
     }
 
+    function computeHouseLayoutByIndex(idx) {
+      const i = Math.max(0, Math.floor(Number(idx) || 0));
+      if (i < 6) {
+        const xs = [64.0, 83.0, 102.0, 64.0, 83.0, 102.0];
+        const prices = [150000, 165000, 180000, 160000, 175000, 195000];
+        const isNorth = i < 3;
+        return {
+          index: i,
+          x: xs[i],
+          z: isNorth ? 27.5 : 57.5,
+          rotY: isNorth ? 0 : Math.PI,
+          zoneName: 'Komplek Priangan Indah',
+          rowIdx: -1,
+          roadZ: 42.5,
+          price: prices[i]
+        };
+      }
+      const extIdx = i - 6;
+      const rowIdx = Math.floor(extIdx / 8);
+      const slotInRow = extIdx % 8;
+      const isSouthSide = slotInRow >= 4;
+      const colSlot = slotInRow % 4;
+      const x = SOUTH_GRID_COL_XS[colSlot];
+      const roadZ = 98.0 + rowIdx * 40.0;
+      const z = isSouthSide ? (roadZ + 14.5) : (roadZ - 14.5);
+      const rotY = isSouthSide ? Math.PI : 0;
+      const blockChar = getHousingBlockLabel(rowIdx);
+      const price = 150000 + (colSlot % 2) * 25000 + (rowIdx % 3) * 15000;
+      return {
+        index: i,
+        x,
+        z,
+        rotY,
+        zoneName: `Hunian Selatan Blok ${blockChar}`,
+        rowIdx,
+        roadZ,
+        price
+      };
+    }
+
+    function buildDefaultHouseRecord(idx, overrides = {}) {
+      const i = Math.max(0, Math.floor(Number(idx) || 0));
+      const layout = computeHouseLayoutByIndex(i);
+      const roofKey = overrides.roofKey && HOUSE_ROOF_MATS[overrides.roofKey]
+        ? overrides.roofKey
+        : HOUSE_ROOF_KEYS[i % HOUSE_ROOF_KEYS.length];
+      return {
+        id: overrides.id || `rumah_${i + 1}`,
+        index: i,
+        name: typeof overrides.name === 'string' && overrides.name.trim()
+          ? overrides.name.trim()
+          : (i < 6 ? `Rumah Priangan Indah #${i + 1}` : `Rumah ${layout.zoneName} #${i + 1}`),
+        price: Math.max(50000, Math.round(Number(overrides.price || layout.price))),
+        x: Number.isFinite(Number(overrides.x)) ? Number(overrides.x) : layout.x,
+        z: Number.isFinite(Number(overrides.z)) ? Number(overrides.z) : layout.z,
+        rotY: Number.isFinite(Number(overrides.rotY)) ? Number(overrides.rotY) : layout.rotY,
+        zoneName: typeof overrides.zoneName === 'string' && overrides.zoneName ? overrides.zoneName : layout.zoneName,
+        rowIdx: Number.isFinite(Number(overrides.rowIdx)) ? Number(overrides.rowIdx) : layout.rowIdx,
+        roadZ: Number.isFinite(Number(overrides.roadZ)) ? Number(overrides.roadZ) : layout.roadZ,
+        roofKey,
+        ownerUid: typeof overrides.ownerUid === 'string' && overrides.ownerUid.trim() ? overrides.ownerUid.trim() : null,
+        ownerName: typeof overrides.ownerName === 'string' ? overrides.ownerName.trim() : '',
+        purchasedAt: Number(overrides.purchasedAt || 0),
+        createdAt: Number(overrides.createdAt || 0)
+      };
+    }
+
+    function getHousesSortedList() {
+      return [...housesMap.values()].sort((a, b) => Number(a.index || 0) - Number(b.index || 0));
+    }
+
+    function countVacantHouses() {
+      let count = 0;
+      housesMap.forEach((h) => {
+        if (!h.ownerUid) count += 1;
+      });
+      return count;
+    }
+
+    function saveLocalHousesState() {
+      try {
+        const out = {};
+        housesMap.forEach((v, k) => {
+          out[k] = v;
+        });
+        localStorage.setItem(HOUSES_STORAGE_KEY, JSON.stringify(out));
+      } catch {}
+    }
+
+    function ensureInitialHousesSeeded(minTotal = 6) {
+      const targetTotal = Math.max(6, Math.round(Number(minTotal || 6)));
+      for (let i = 0; i < targetTotal; i++) {
+        const id = `rumah_${i + 1}`;
+        if (!housesMap.has(id)) {
+          housesMap.set(id, buildDefaultHouseRecord(i));
+        }
+      }
+    }
+
+    function loadLocalHousesState() {
+      housesMap.clear();
+      try {
+        const raw = localStorage.getItem(HOUSES_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            Object.entries(parsed).forEach(([k, v]) => {
+              if (!v || typeof v !== 'object') return;
+              const match = /^rumah_(\d+)$/.exec(k);
+              const idx = Number.isFinite(Number(v.index)) ? Number(v.index) : (match ? Number(match[1]) - 1 : 0);
+              housesMap.set(k, buildDefaultHouseRecord(idx, { ...v, id: k }));
+            });
+          }
+        }
+      } catch {}
+      ensureInitialHousesSeeded(Math.max(6, cityConfig.totalHouseUnits, housesMap.size));
+      cityConfig.totalHouseUnits = Math.max(6, housesMap.size);
+    }
+
+    function updateHouseStatusVisuals(targetHouseId = null) {
+      const applyOne = (houseId) => {
+        const refs = houseStatusRefsMap.get(houseId);
+        const house = housesMap.get(houseId);
+        if (!refs || !house) return;
+        const isMine = Boolean(house.ownerUid && myPlayerId && house.ownerUid === myPlayerId);
+        const beaconMat = house.ownerUid
+          ? (isMine ? MAT.houseStatusMine : MAT.houseStatusOwned)
+          : MAT.houseStatusFree;
+        if (refs.beaconHead) refs.beaconHead.material = beaconMat;
+        if (refs.markerEntry) {
+          const colHex = house.ownerUid ? (isMine ? 0xfacc15 : 0x38bdf8) : 0x22c55e;
+          if (refs.markerEntry.ringMat) refs.markerEntry.ringMat.color.setHex(colHex);
+          if (refs.markerEntry.fillMat) refs.markerEntry.fillMat.color.setHex(colHex);
+          refs.markerEntry.label = house.ownerUid
+            ? (isMine
+                ? `Tekan [E] untuk Kelola Rumah Anda (${house.name})`
+                : `Tekan [E] untuk Info Rumah (${house.name} · Milik ${house.ownerName || 'Warga'})`)
+            : `Tekan [E] untuk Beli ${house.name} (${formatRupiah(house.price)})`;
+        }
+      };
+      if (targetHouseId) {
+        applyOne(targetHouseId);
+      } else {
+        houseStatusRefsMap.forEach((_, hId) => applyOne(hId));
+      }
+    }
+
+    const PLOT_BUILDING_DEFS = {
+      rumah_minimalis: { id: 'rumah_minimalis', name: 'Rumah Minimalis Warga', cost: 120000, desc: 'Hunian 1 lantai nyaman dengan halaman depan & lemari.' },
+      rumah_besar: { id: 'rumah_besar', name: 'Rumah Keluarga Besar', cost: 220000, desc: 'Rumah luas beratap limas dengan fasilitas lengkap.' },
+      taman: { id: 'taman', name: 'Taman Komplek & Gazebo', cost: 45000, desc: 'Ruang terbuka hijau dengan bangku & lampu taman.' },
+      pos_ronda: { id: 'pos_ronda', name: 'Pos Ronda & Keamanan Blok', cost: 55000, desc: 'Pos kamling warga menjaga keamanan perumahan.' }
+    };
+
     function saveLocalExpansionState() {
       try {
         const uObj = {};
         urbanPlotsMap.forEach((v, k) => { uObj[k] = v; });
         localStorage.setItem(EXPANSION_STORAGE_KEY, JSON.stringify({
           totalHousingBlocks: cityConfig.totalHousingBlocks,
+          totalHouseUnits: cityConfig.totalHouseUnits,
           urbanPlots: uObj
         }));
       } catch {}
@@ -4827,6 +5061,7 @@
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return;
         cityConfig.totalHousingBlocks = Math.max(2, Math.round(Number(parsed.totalHousingBlocks || 2)));
+        cityConfig.totalHouseUnits = Math.max(6, Math.round(Number(parsed.totalHouseUnits || 6)));
         urbanPlotsMap.clear();
         if (parsed.urbanPlots && typeof parsed.urbanPlots === 'object') {
           Object.entries(parsed.urbanPlots).forEach(([k, v]) => {
@@ -4837,6 +5072,7 @@
     }
 
     loadLocalExpansionState();
+    loadLocalHousesState();
 
     const ANGKOT_FARE = 3000;
     const targetVehiclesList = [];
@@ -4958,11 +5194,22 @@
       } else if (ax <= 28 && az <= 20) {
         baseY = 0.14;
       } else {
+        let onRoad = false;
         for (let i = 0; i < ASPHALT_ROAD_RECTS.length; i++) {
           const r = ASPHALT_ROAD_RECTS[i];
           if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
             baseY = 0.0;
+            onRoad = true;
             break;
+          }
+        }
+        if (!onRoad) {
+          for (let i = 0; i < dynRoadRects.length; i++) {
+            const r = dynRoadRects[i];
+            if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+              baseY = 0.0;
+              break;
+            }
           }
         }
       }
@@ -6648,13 +6895,13 @@
         beam.position.set(0, 4.9, 0);
         const signW = createMountedSignboard(
           9.0, 1.25, 0.10,
-          'KOMPLEK PRIANGAN INDAH', 'PERUMAHAN WARGA · 6 UNIT HUNIAN', '#14532d', '#fde047', false, false
+          'KOMPLEK PRIANGAN INDAH', 'KAWASAN HUNIAN WARGA PRIANGAN', '#14532d', '#fde047', false, false
         );
         signW.rotation.y = -Math.PI / 2;
         signW.position.set(-0.68, 4.9, 0);
         const signE = createMountedSignboard(
           9.0, 1.25, 0.10,
-          'KOMPLEK PRIANGAN INDAH', 'PERUMAHAN WARGA · 6 UNIT HUNIAN', '#14532d', '#fde047', false, false
+          'KOMPLEK PRIANGAN INDAH', 'KAWASAN HUNIAN WARGA PRIANGAN', '#14532d', '#fde047', false, false
         );
         signE.rotation.y = Math.PI / 2;
         signE.position.set(0.68, 4.9, 0);
@@ -6665,73 +6912,8 @@
         addBoxCollider(x, z + 5.0, 1.2, 1.2, 5.2);
       })(56.0, 42.5);
 
-      HOUSE_LIST.forEach((hCfg, idx) => {
-        const { x, z, rotY, roofMat } = hCfg;
-        const houseLabel = `Rumah Priangan Indah #${idx + 1}`;
-        const w = 9.0;
-        const d = 7.4;
-        const h = 3.8;
-        const shell = createHollowBoxShell({
-          x, z, w, d, h, rotY, baseY: 0.14,
-          wallMat: MAT.decoWhite, floorMat: MAT.woodFloor, roofMat,
-          doorWidth: 2.0, doorHeight: 2.55, camDist: 2.85, hideRoof: false
-        });
-        const g = shell.group;
-        const rg = shell.roofGroup;
-
-        // Atap limas sederhana pada roofGroup
-        const gable = new THREE.Mesh(new THREE.ConeGeometry(6.3, 1.9, 4), roofMat);
-        gable.rotation.y = Math.PI / 4;
-        gable.position.set(0, h + 1.15, 0);
-        rg.add(gable);
-
-        // Jendela depan & samping
-        [-2.8, 2.8].forEach((wx) => {
-          const win = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 0.12), MAT.decoWindow);
-          win.position.set(wx, 1.85, d * 0.5 + 0.04);
-          g.add(win);
-        });
-
-        // Teras depan & Halaman Depan berpagar rendah
-        const porch = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.14, 1.6), MAT.sidewalkCurb);
-        porch.position.set(0, 0.05, d * 0.5 + 0.8);
-        addLocalWalkableFloor(x, z, rotY, 0, d * 0.5 + 0.8, 3.6, 1.6, 0.22);
-
-        const yard = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.04, 5.6), MAT.yardGrass);
-        yard.position.set(0, 0.02, d * 0.5 + 3.8);
-        const stonePath = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 5.6), MAT.plazaTile);
-        stonePath.position.set(0, 0.025, d * 0.5 + 3.8);
-        g.add(porch, yard, stonePath);
-
-        // Pagar depan halaman dengan bukaan gerbang lebar 2.8m
-        const fenceL = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.72, 0.18), MAT.fenceWhite);
-        fenceL.position.set(-3.95, 0.36, d * 0.5 + 6.5);
-        const fenceR = fenceL.clone();
-        fenceR.position.x = 3.95;
-        g.add(fenceL, fenceR);
-        addLocalCollider(x, z, rotY, -3.95, d * 0.5 + 6.5, 4.7, 0.26, 1.4);
-        addLocalCollider(x, z, rotY, 3.95, d * 0.5 + 6.5, 4.7, 0.26, 1.4);
-
-        // Perabotan Interior Rumah (Distance Culling 35m)
-        const furnGroup = new THREE.Group();
-        addFurnitureBed(furnGroup, -2.8, 0.08, -2.0, 0, MAT.bedBlanketGreen);
-        addLocalCollider(x, z, rotY, -2.8, -2.0, 1.4, 2.1, 1.4);
-
-        addFurnitureWardrobe(furnGroup, 3.2, 0.08, -2.7, 0);
-        addLocalCollider(x, z, rotY, 3.2, -2.7, 1.35, 0.7, 2.2);
-        addLocalInteractionMarker(
-          x, z, rotY,
-          2.35, -1.85, 0.24,
-          'wardrobe', `Tekan [E] untuk Membuka Lemari Pakaian (${houseLabel})`, 0xc084fc, { label: houseLabel }
-        );
-
-        addFurnitureDeskChair(furnGroup, 2.2, 0.08, 0.8, -Math.PI / 2, true);
-        addLocalCollider(x, z, rotY, 2.2, 0.8, 0.9, 1.4, 1.4);
-
-        addFurnitureCeilingLamp(furnGroup, 0, h, 0);
-        g.add(furnGroup);
-        registerInteriorCulling(furnGroup, x, z, 35);
-      });
+      // Seluruh unit rumah warga (Komplek Priangan Indah + Pemekaran Hunian Selatan)
+      // dirender dinamis di rebuildDynamicWorld() dengan shared HOUSE_GEO & Firebase houses.
 
       // H. Gerobak Kaki Lima Khas Priangan Baru
       function createGerobak(x, z, rotY, primaryMat, accentMat, withShopMarker = true, signTitle = null) {
@@ -7154,11 +7336,13 @@
       }
       dynColliders.length = 0;
       dynWalkableSurfaces.length = 0;
+      dynRoadRects.length = 0;
       dynInteractables.length = 0;
       dynCullableInteriors.length = 0;
       dynInteriorZones.length = 0;
       dynChunks.length = 0;
       dynHalteStops.length = 0;
+      houseStatusRefsMap.clear();
 
       const addDynCollider = (minX, maxX, minZ, maxZ, maxY = 10, minY = -10, propId = null) => {
         dynColliders.push({ minX, maxX, minZ, maxZ, maxY, minY, propId });
@@ -7192,7 +7376,152 @@
         markerGroup.add(fill, ring);
         markerGroup.position.set(x, y, z);
         chunkGroup.add(markerGroup);
-        dynInteractables.push({ x, y, z, type, label, radius: 2.35, mesh: markerGroup, chunkGroup, extra });
+        const entry = { x, y, z, type, label, radius: 2.35, mesh: markerGroup, chunkGroup, extra, ringMat, fillMat };
+        dynInteractables.push(entry);
+        return entry;
+      };
+
+      const buildSharedHouseUnit = (chunkGroup, house) => {
+        const x = Number(house.x);
+        const z = Number(house.z);
+        const rotY = Number(house.rotY || 0);
+        const roofMat = HOUSE_ROOF_MATS[house.roofKey] || MAT.roofSlate;
+        const w = 9.0;
+        const d = 7.4;
+        const h = 3.8;
+        const wt = 0.34;
+
+        const g = new THREE.Group();
+        const roofGroup = new THREE.Group();
+        const floor = new THREE.Mesh(HOUSE_GEO.floor, MAT.woodFloor);
+        floor.position.y = 0.04;
+        g.add(floor);
+        addDynLocalWalkableFloor(x, z, rotY, 0, 0, w - 0.2, d - 0.2, 0.22);
+
+        const back = new THREE.Mesh(HOUSE_GEO.wallBack, MAT.decoWhite);
+        back.position.set(0, 0.08 + h * 0.5, -d * 0.5 + wt * 0.5);
+        const left = new THREE.Mesh(HOUSE_GEO.wallSide, MAT.decoWhite);
+        left.position.set(-w * 0.5 + wt * 0.5, 0.08 + h * 0.5, 0);
+        const right = new THREE.Mesh(HOUSE_GEO.wallSide, MAT.decoWhite);
+        right.position.set(w * 0.5 - wt * 0.5, 0.08 + h * 0.5, 0);
+        const fL = new THREE.Mesh(HOUSE_GEO.wallFrontSeg, MAT.decoWhite);
+        fL.position.set(-w * 0.5 + 1.75, 0.08 + h * 0.5, d * 0.5 - wt * 0.5);
+        const fR = new THREE.Mesh(HOUSE_GEO.wallFrontSeg, MAT.decoWhite);
+        fR.position.set(w * 0.5 - 1.75, 0.08 + h * 0.5, d * 0.5 - wt * 0.5);
+        const lintel = new THREE.Mesh(HOUSE_GEO.wallLintel, MAT.decoWhite);
+        lintel.position.set(0, 0.08 + 2.55 + 0.625, d * 0.5 - wt * 0.5);
+        g.add(back, left, right, fL, fR, lintel);
+
+        addDynLocalCollider(x, z, rotY, 0, -d * 0.5 + wt * 0.5, w, wt, 4.2);
+        addDynLocalCollider(x, z, rotY, -w * 0.5 + wt * 0.5, 0, wt, d - wt * 2, 4.2);
+        addDynLocalCollider(x, z, rotY, w * 0.5 - wt * 0.5, 0, wt, d - wt * 2, 4.2);
+        addDynLocalCollider(x, z, rotY, -w * 0.5 + 1.75, d * 0.5 - wt * 0.5, 3.5, wt, 4.2);
+        addDynLocalCollider(x, z, rotY, w * 0.5 - 1.75, d * 0.5 - wt * 0.5, 3.5, wt, 4.2);
+
+        const roofSlab = new THREE.Mesh(HOUSE_GEO.roofSlab, roofMat);
+        roofSlab.position.y = 0.08 + h + 0.14;
+        const gable = new THREE.Mesh(HOUSE_GEO.roofGable, roofMat);
+        gable.rotation.y = Math.PI / 4;
+        gable.position.set(0, h + 1.15, 0);
+        roofGroup.add(roofSlab, gable);
+        g.add(roofGroup);
+
+        const winL = new THREE.Mesh(HOUSE_GEO.win, MAT.decoWindow);
+        winL.position.set(-2.8, 1.85, d * 0.5 + 0.04);
+        const winR = new THREE.Mesh(HOUSE_GEO.win, MAT.decoWindow);
+        winR.position.set(2.8, 1.85, d * 0.5 + 0.04);
+        g.add(winL, winR);
+
+        const porch = new THREE.Mesh(HOUSE_GEO.porch, MAT.sidewalkCurb);
+        porch.position.set(0, 0.05, d * 0.5 + 0.8);
+        addDynLocalWalkableFloor(x, z, rotY, 0, d * 0.5 + 0.8, 3.6, 1.6, 0.22);
+
+        const yard = new THREE.Mesh(HOUSE_GEO.yard, MAT.yardGrass);
+        yard.position.set(0, 0.02, d * 0.5 + 3.8);
+        const stonePath = new THREE.Mesh(HOUSE_GEO.stonePath, MAT.plazaTile);
+        stonePath.position.set(0, 0.025, d * 0.5 + 3.8);
+        const fenceL = new THREE.Mesh(HOUSE_GEO.fenceHalf, MAT.fenceWhite);
+        fenceL.position.set(-3.95, 0.36, d * 0.5 + 6.5);
+        const fenceR = new THREE.Mesh(HOUSE_GEO.fenceHalf, MAT.fenceWhite);
+        fenceR.position.set(3.95, 0.36, d * 0.5 + 6.5);
+        g.add(porch, yard, stonePath, fenceL, fenceR);
+        addDynLocalCollider(x, z, rotY, -3.95, d * 0.5 + 6.5, 4.7, 0.26, 1.4);
+        addDynLocalCollider(x, z, rotY, 3.95, d * 0.5 + 6.5, 4.7, 0.26, 1.4);
+
+        const isMine = house.ownerUid && house.ownerUid === myPlayerId;
+        const beaconMat = house.ownerUid
+          ? (isMine ? MAT.houseStatusMine : MAT.houseStatusOwned)
+          : MAT.houseStatusFree;
+        const beaconPost = new THREE.Mesh(HOUSE_GEO.beaconPost, MAT.poleIron);
+        beaconPost.position.set(-1.6, 0.58, d * 0.5 + 6.55);
+        const beaconHead = new THREE.Mesh(HOUSE_GEO.beaconHead, beaconMat);
+        beaconHead.position.set(-1.6, 1.24, d * 0.5 + 6.55);
+        g.add(beaconPost, beaconHead);
+
+        // Perabotan interior ringan memakai geometri shared + distance culling 35m
+        const furnGroup = new THREE.Group();
+        const bedF = new THREE.Mesh(HOUSE_GEO.bedFrame, MAT.woodFurniture);
+        bedF.position.set(-2.8, 0.27, -2.0);
+        const bedM = new THREE.Mesh(HOUSE_GEO.bedMattress, MAT.bedBlanketGreen);
+        bedM.position.set(-2.8, 0.55, -2.0);
+        const bedP = new THREE.Mesh(HOUSE_GEO.bedPillow, MAT.bedPillow);
+        bedP.position.set(-2.8, 0.69, -2.7);
+        addDynLocalCollider(x, z, rotY, -2.8, -2.0, 1.4, 2.1, 1.4);
+
+        const wr = new THREE.Mesh(HOUSE_GEO.wardrobe, MAT.woodFurniture);
+        wr.position.set(3.2, 1.1, -2.7);
+        const wrTrim = new THREE.Mesh(HOUSE_GEO.wardrobeTrim, MAT.woodFloor);
+        wrTrim.position.set(3.2, 1.15, -2.38);
+        addDynLocalCollider(x, z, rotY, 3.2, -2.7, 1.35, 0.7, 2.2);
+
+        const deskT = new THREE.Mesh(HOUSE_GEO.deskTop, MAT.woodFurniture);
+        deskT.position.set(2.2, 0.82, 0.8);
+        const deskMon = new THREE.Mesh(HOUSE_GEO.deskMonitor, MAT.poleIron);
+        deskMon.position.set(2.38, 1.04, 0.8);
+        deskMon.rotation.y = -Math.PI / 2;
+        addDynLocalCollider(x, z, rotY, 2.2, 0.8, 0.9, 1.4, 1.4);
+
+        const lampB = new THREE.Mesh(HOUSE_GEO.ceilLampBase, MAT.poleIron);
+        lampB.position.set(0, h - 0.04, 0);
+        const lampG = new THREE.Mesh(HOUSE_GEO.ceilLampGlow, MAT.lampGlow);
+        lampG.position.set(0, h - 0.1, 0);
+
+        furnGroup.add(bedF, bedM, bedP, wr, wrTrim, deskT, deskMon, lampB, lampG);
+        g.add(furnGroup);
+        dynCullableInteriors.push({ group: furnGroup, x, z, rangeSq: 35 * 35 });
+
+        g.position.set(x, 0.14, z);
+        g.rotation.y = rotY;
+        chunkGroup.add(g);
+
+        const wardPos = localToWorldXZ(x, z, rotY, 2.35, -1.85);
+        addDynMarker(
+          chunkGroup, wardPos.x, wardPos.z, 'wardrobe',
+          `Tekan [E] untuk Membuka Lemari Pakaian (${house.name})`,
+          0xc084fc, { label: house.name, houseId: house.id }, 0.24
+        );
+
+        const frontPos = localToWorldXZ(x, z, rotY, 0, d * 0.5 + 5.6);
+        const houseColor = house.ownerUid ? (isMine ? 0xfacc15 : 0x38bdf8) : 0x22c55e;
+        const housePrompt = house.ownerUid
+          ? (isMine
+              ? `Tekan [E] untuk Kelola Rumah Anda (${house.name})`
+              : `Tekan [E] untuk Info Rumah (${house.name} · Milik ${house.ownerName || 'Warga'})`)
+          : `Tekan [E] untuk Beli ${house.name} (${formatRupiah(house.price)})`;
+        const houseMarkerEntry = addDynMarker(
+          chunkGroup, frontPos.x, frontPos.z, 'house',
+          housePrompt, houseColor, { houseId: house.id }, 0.18
+        );
+        houseStatusRefsMap.set(house.id, { beaconHead, markerEntry: houseMarkerEntry });
+
+        const rotated = Math.abs(Math.sin(rotY)) > 0.7;
+        const hw = (rotated ? d : w) * 0.5 - 0.3;
+        const hd = (rotated ? w : d) * 0.5 - 0.3;
+        dynInteriorZones.push({
+          minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd,
+          minY: -0.5, maxY: 4.1, roofGroup, camDist: 2.85, hideRoof: false,
+          ceilingY: 0.14 + 0.08 + h - 0.06
+        });
       };
       const buildSimpleDynHouse = (chunkGroup, cx, cz, rotY, plotId, label, isLarge) => {
         const w = isLarge ? 10.6 : 8.6;
@@ -7325,8 +7654,87 @@
         }
       }
 
+      // 2. Unit Rumah Komplek Priangan Indah (Rumah 1-6)
+      const prianganHousesChunk = new THREE.Group();
+      dynamicWorldGroup.add(prianganHousesChunk);
+      dynChunks.push({ group: prianganHousesChunk, x: 83.0, z: 42.5 });
+
+      const allHouses = getHousesSortedList();
+      let maxSouthRowIdx = -1;
+      const southRowsChunks = new Map();
+
+      allHouses.forEach((house) => {
+        if (house.index >= 6 && house.rowIdx >= 0) {
+          maxSouthRowIdx = Math.max(maxSouthRowIdx, house.rowIdx);
+        }
+      });
+
+      // 3. Kawasan Hunian Selatan (Pemekaran Otomatis & Manual Tanpa Batas + Jalan Lingkungan)
+      for (let r = 0; r <= maxSouthRowIdx; r++) {
+        const roadZ = 98.0 + r * 40.0;
+        const rowChunk = new THREE.Group();
+        dynamicWorldGroup.add(rowChunk);
+        dynChunks.push({ group: rowChunk, x: 0, z: roadZ });
+        southRowsChunks.set(r, rowChunk);
+
+        // Jalan utama penghubung Utara-Selatan (x: -5..5, sambungan dari z=76 ke baris ini)
+        const spineMinZ = r === 0 ? 76.0 : (98.0 + (r - 1) * 40.0 + 4.0);
+        const spineMaxZ = roadZ + 4.0;
+        const spineLen = spineMaxZ - spineMinZ;
+        const spineMesh = new THREE.Mesh(new THREE.PlaneGeometry(10, spineLen), MAT.asphalt);
+        spineMesh.rotation.x = -Math.PI / 2;
+        spineMesh.position.set(0, 0.002, (spineMinZ + spineMaxZ) * 0.5);
+        dynRoadRects.push({ minX: -5, maxX: 5, minZ: spineMinZ, maxZ: spineMaxZ });
+
+        // Jalan akses lingkungan Barat-Timur di depan kavling baris ini (x: -54..54)
+        const streetMesh = new THREE.Mesh(HOUSE_GEO.southRoadEW, MAT.asphalt);
+        streetMesh.rotation.x = -Math.PI / 2;
+        streetMesh.position.set(0, 0.003, roadZ);
+        dynRoadRects.push({ minX: -54, maxX: 54, minZ: roadZ - 4.0, maxZ: roadZ + 4.0 });
+
+        // Trotoar kavling Utara & Selatan jalan (terpotong bersih di x: -5..5 agar nol Z-fighting)
+        const swNW = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
+        swNW.position.set(-29.5, 0.07, roadZ - 13.0);
+        const swNE = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
+        swNE.position.set(29.5, 0.07, roadZ - 13.0);
+        const swSW = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
+        swSW.position.set(-29.5, 0.07, roadZ + 13.0);
+        const swSE = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
+        swSE.position.set(29.5, 0.07, roadZ + 13.0);
+        rowChunk.add(spineMesh, streetMesh, swNW, swNE, swSW, swSE);
+
+        // Lampu jalan ringan per baris hunian
+        [-30, 30].forEach((lx) => {
+          const pole = new THREE.Mesh(HOUSE_GEO.lampPole, MAT.poleIron);
+          pole.position.set(lx, 2.34, roadZ - 4.8);
+          const bulb = new THREE.Mesh(HOUSE_GEO.lampBulb, MAT.lampGlow);
+          bulb.position.set(lx, 4.55, roadZ - 4.65);
+          rowChunk.add(pole, bulb);
+          addDynBoxCollider(lx, roadZ - 4.8, 0.45, 0.45, 4.8);
+        });
+
+        // Papan nama blok perumahan selatan di persimpangan
+        const blkChar = getHousingBlockLabel(r);
+        const blkSign = createMountedSignboard(
+          4.8, 0.85, 0.12,
+          `HUNIAN SELATAN BLOK ${blkChar}`, 'KAWASAN PERUMAHAN PEMEKARAN KOTA', '#14532d', '#fde047', false, true
+        );
+        blkSign.position.set(-9.2, 2.1, roadZ - 5.2);
+        rowChunk.add(blkSign);
+        addDynBoxCollider(-9.2, roadZ - 5.2, 4.9, 0.4, 2.8);
+      }
+
+      allHouses.forEach((house) => {
+        const targetChunk = house.index < 6
+          ? prianganHousesChunk
+          : (southRowsChunks.get(house.rowIdx) || prianganHousesChunk);
+        buildSharedHouseUnit(targetChunk, house);
+      });
+
       dynamicWorldLimitX = Math.max(WORLD_LIMIT_X, 112 + cityConfig.totalHousingBlocks * 64 + 18);
-      dynamicWorldLimitZ = WORLD_LIMIT_Z;
+      dynamicWorldLimitZ = maxSouthRowIdx >= 0
+        ? Math.max(WORLD_LIMIT_Z, 98.0 + maxSouthRowIdx * 40.0 + 36.0)
+        : WORLD_LIMIT_Z;
 
       if (eastHorizonMt) eastHorizonMt.position.x = dynamicWorldLimitX + 45;
       if (southHorizonMt) southHorizonMt.position.z = dynamicWorldLimitZ + 45;
@@ -9123,11 +9531,6 @@
       { id: 'esteh', name: 'Es Teh Manis', icon: '🧋', category: 'Konsumsi', price: 5000, hungerDelta: 0, thirstDelta: 40, effectLabel: '+40% Thirst (Masuk Tas [B])' }
     ];
 
-    const rupiahFormatter = new Intl.NumberFormat('id-ID');
-    function formatRupiah(amount) {
-      return `Rp ${rupiahFormatter.format(Math.max(0, Math.round(amount)))}`;
-    }
-
     function loadRpState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -9201,7 +9604,6 @@
     let lastSyncedUserProfile = null;
     let localRpEmoteText = '';
     let localRpEmoteUntil = 0;
-    let myPlayerId = '';
     let latestRemoteOrganizationsSnapshot = {};
     let latestRemoteBusinessesSnapshot = {};
     const currentUserData = {
@@ -9913,6 +10315,19 @@
     const publicInfoCloseBtn = document.getElementById('public-info-close-btn');
     const publicInfoBodyEl = document.getElementById('public-info-body');
 
+    const qbtnHouseEl = document.getElementById('qbtn-house');
+    const houseModalEl = document.getElementById('house-modal');
+    const houseCloseBtn = document.getElementById('house-close-btn');
+    const houseCashTextEl = document.getElementById('house-cash-text');
+    const houseTreasuryTextEl = document.getElementById('house-treasury-text');
+    const houseVacantTextEl = document.getElementById('house-vacant-text');
+    const houseDetailCardEl = document.getElementById('house-detail-card');
+    const houseListEl = document.getElementById('house-list');
+
+    const adminHousingStatsTextEl = document.getElementById('admin-housing-stats-text');
+    const adminExpandHousingBtn = document.getElementById('admin-expand-housing-btn');
+    const adminTpLatestHouseBtn = document.getElementById('admin-tp-latest-house-btn');
+
     const settingsGpsBtn = document.getElementById('settings-gps-btn');
 
     const crimeAlertBannerEl = document.getElementById('crime-alert-banner');
@@ -10030,6 +10445,7 @@
         if (offerPopupCashTextEl) offerPopupCashTextEl.textContent = formattedCash;
         if (pengepulCashTextEl) pengepulCashTextEl.textContent = formattedCash;
         if (vehicleCashTextEl) vehicleCashTextEl.textContent = formattedCash;
+        if (houseCashTextEl) houseCashTextEl.textContent = formattedCash;
       }
 
       if (force || rpState.bank !== lastRenderedBank) {
@@ -10152,7 +10568,8 @@
           { name: 'Danau Pemancingan & Dermaga', desc: 'Spot memancing ikan Nila, Mas & Patin', x: -64.5, z: 24.0, colorHex: 0x0ea5e9 },
           { name: 'Bukit Tambang Batu & Bijih', desc: 'Area galian batu, bijih besi & urat emas', x: -63.5, z: 58.0, colorHex: 0xa16207 },
           { name: 'Gang Penadah / Chop Shop', desc: 'Titik kriminal pembobol ATM & pencuri mobil', x: -22.0, z: 66.5, colorHex: 0xef4444 },
-          { name: 'ATM Pusat & Museum', desc: 'Transaksi setor/tarik saldo Bank warga', x: -9.5, z: 31.35, colorHex: 0x22c55e }
+          { name: 'ATM Pusat & Museum', desc: 'Transaksi setor/tarik saldo Bank warga', x: -9.5, z: 31.35, colorHex: 0x22c55e },
+          { name: 'Kawasan Hunian Selatan (Pemekaran)', desc: 'Perumahan baru hasil pemekaran kota tanpa batas', x: 0.0, z: 98.0, colorHex: 0x22c55e }
         ]
       }
     ];
@@ -10293,9 +10710,9 @@
         { x: 91.5, z: 7.0, y: 0.14, name: 'Pos Pengepul Hasil Alam (Zona Timur)' },
         { x: 66.5, z: 7.0, y: 0.14, name: 'Gudang Logistik Kota (Zona Timur)' }
       ];
-      HOUSE_LIST.forEach((h, idx) => {
-        const dropZ = h.rotY === 0 ? 34.5 : 50.5;
-        targets.push({ x: h.x, z: dropZ, y: 0.14, name: `Rumah ${idx + 1} Komplek Priangan Indah` });
+      getHousesSortedList().forEach((h) => {
+        const frontDrop = localToWorldXZ(h.x, h.z, Number(h.rotY || 0), 0, 9.8);
+        targets.push({ x: frontDrop.x, z: frontDrop.z, y: 0.14, name: h.name });
       });
       for (let b = 0; b < cityConfig.totalHousingBlocks; b++) {
         const startX = 112 + b * 64;
@@ -10792,6 +11209,9 @@
         renderPengepulModal();
       } else if (resolvedModal === 'vehicle') {
         renderVehicleModal();
+      } else if (resolvedModal === 'house') {
+        houseConfirmSellId = null;
+        renderHouseModal(extra?.houseId || null);
       } else if (resolvedModal === 'gps') {
         renderGpsModal();
       } else if (resolvedModal === 'public_info') {
@@ -10830,6 +11250,7 @@
       jobCenterModalEl.classList.toggle('is-open', resolvedModal === 'job_center');
       if (pengepulModalEl) pengepulModalEl.classList.toggle('is-open', resolvedModal === 'pengepul');
       if (vehicleModalEl) vehicleModalEl.classList.toggle('is-open', resolvedModal === 'vehicle');
+      if (houseModalEl) houseModalEl.classList.toggle('is-open', resolvedModal === 'house');
       if (gpsModalEl) gpsModalEl.classList.toggle('is-open', resolvedModal === 'gps');
       if (publicInfoModalEl) publicInfoModalEl.classList.toggle('is-open', resolvedModal === 'public_info');
       adminModalEl.classList.toggle('is-open', resolvedModal === 'admin');
@@ -10845,6 +11266,7 @@
       qbtnInventoryEl.classList.toggle('is-active', resolvedModal === 'inventory');
       if (qbtnJobMenuEl) qbtnJobMenuEl.classList.toggle('is-active', resolvedModal === 'job_menu');
       if (qbtnVehicleEl) qbtnVehicleEl.classList.toggle('is-active', resolvedModal === 'vehicle');
+      if (qbtnHouseEl) qbtnHouseEl.classList.toggle('is-active', resolvedModal === 'house');
       if (qbtnGpsEl) qbtnGpsEl.classList.toggle('is-active', resolvedModal === 'gps');
       qbtnSettingsEl.classList.toggle('is-active', resolvedModal === 'settings');
       interactPromptEl.classList.remove('is-visible');
@@ -10862,6 +11284,7 @@
       activePlotContext = null;
       activeHalteId = null;
       activeSelfServiceKioskId = null;
+      houseConfirmSellId = null;
       if (closingModal === 'fashion_shop' || closingModal === 'wardrobe') {
         updateCharacterAppearance(player, rpState);
         if (savedCamYawBeforePreview !== null) {
@@ -10881,6 +11304,7 @@
       jobCenterModalEl.classList.remove('is-open');
       if (pengepulModalEl) pengepulModalEl.classList.remove('is-open');
       if (vehicleModalEl) vehicleModalEl.classList.remove('is-open');
+      if (houseModalEl) houseModalEl.classList.remove('is-open');
       if (gpsModalEl) gpsModalEl.classList.remove('is-open');
       if (publicInfoModalEl) publicInfoModalEl.classList.remove('is-open');
       adminModalEl.classList.remove('is-open');
@@ -10896,6 +11320,7 @@
       qbtnInventoryEl.classList.remove('is-active');
       if (qbtnJobMenuEl) qbtnJobMenuEl.classList.remove('is-active');
       if (qbtnVehicleEl) qbtnVehicleEl.classList.remove('is-active');
+      if (qbtnHouseEl) qbtnHouseEl.classList.remove('is-active');
       if (qbtnGpsEl) qbtnGpsEl.classList.remove('is-active');
       qbtnSettingsEl.classList.remove('is-active');
       pointerHintEl.classList.toggle('is-hidden', isMobileTouchMode || isPointerLocked || !hasEnteredGame || isChatOpen);
@@ -12579,6 +13004,7 @@
     jobCenterCloseBtn.addEventListener('click', closeModal);
     if (pengepulCloseBtn) pengepulCloseBtn.addEventListener('click', closeModal);
     if (vehicleCloseBtn) vehicleCloseBtn.addEventListener('click', closeModal);
+    if (houseCloseBtn) houseCloseBtn.addEventListener('click', closeModal);
     if (gpsCloseBtn) gpsCloseBtn.addEventListener('click', closeModal);
     if (publicInfoCloseBtn) publicInfoCloseBtn.addEventListener('click', closeModal);
     if (gpsCancelActiveBtn) {
@@ -12609,6 +13035,7 @@
       jobCenterModalEl,
       pengepulModalEl,
       vehicleModalEl,
+      houseModalEl,
       gpsModalEl,
       publicInfoModalEl,
       document.getElementById('admin-modal'),
@@ -13978,6 +14405,37 @@
         });
         policySec.appendChild(annForm);
 
+        if (mayorMode) {
+          const hExpWrap = document.createElement('div');
+          hExpWrap.className = 'menu-row';
+          hExpWrap.style.marginTop = '8px';
+          const hInfo = document.createElement('div');
+          hInfo.className = 'menu-info';
+          const hTitle = document.createElement('div');
+          hTitle.className = 'menu-name';
+          hTitle.textContent = `🏗️ Pemekaran Perumahan (${housesMap.size} Unit · ${countVacantHouses()} Tersedia)`;
+          const hDesc = document.createElement('div');
+          hDesc.className = 'menu-effect';
+          hDesc.textContent = `Tambah +2 unit rumah baru di Kawasan Hunian Selatan (Biaya APBD ${formatRupiah(HOUSING_PAIR_BUILD_COST)}).`;
+          hInfo.append(hTitle, hDesc);
+
+          const hActs = document.createElement('div');
+          hActs.className = 'menu-action';
+          const expandBtn = document.createElement('button');
+          expandBtn.type = 'button';
+          expandBtn.className = getCityTreasuryBalance() >= HOUSING_PAIR_BUILD_COST ? 'btn-gold' : 'btn-secondary';
+          expandBtn.disabled = getCityTreasuryBalance() < HOUSING_PAIR_BUILD_COST;
+          expandBtn.textContent = `🏗️ Mekarkan (+2 Unit · ${formatRupiah(HOUSING_PAIR_BUILD_COST)})`;
+          expandBtn.addEventListener('click', async () => {
+            expandBtn.disabled = true;
+            await expandHousingUnits(2, { mode: 'manual', freeForAdmin: false });
+            expandBtn.disabled = false;
+          });
+          hActs.appendChild(expandBtn);
+          hExpWrap.append(hInfo, hActs);
+          policySec.appendChild(hExpWrap);
+        }
+
         jobMenuBodyEl.appendChild(policySec);
       }
 
@@ -14397,8 +14855,10 @@
       const pemkot = orgsMap.get('pemkot');
       if (pemkot) pemkot.treasury = safeVal;
       if (bkTreasuryTextEl) bkTreasuryTextEl.textContent = formatRupiah(safeVal);
+      if (houseTreasuryTextEl) houseTreasuryTextEl.textContent = formatRupiah(safeVal);
       if (typeof updatePublicInfoBoardCanvas === 'function') updatePublicInfoBoardCanvas();
       if (activeModal === 'public_info') renderPublicInfoModal();
+      if (activeModal === 'house') renderHouseModal(activeHouseModalFocusId);
     }
 
     function updateCityPolicyHudBanner() {
@@ -14696,14 +15156,54 @@
       containerEl.appendChild(logCard);
     }
 
+    function addCityTreasuryAtomic(delta) {
+      const amt = Math.round(Number(delta) || 0);
+      if (amt === 0) return Promise.resolve(true);
+      const pemkot = getOrgData('pemkot');
+      const localBal = getCityTreasuryBalance();
+      if (!isOnlineConnected || !fbApi || !fbDb) {
+        if (localBal + amt < 0) return Promise.resolve(false);
+        const nextVal = Math.max(0, localBal + amt);
+        if (pemkot) pemkot.treasury = nextVal;
+        syncCityTreasuryMirrors(nextVal);
+        return Promise.resolve(true);
+      }
+      const treasuryRef = fbApi.ref(fbDb, 'cityTreasury');
+      return fbApi.runTransaction(treasuryRef, (curr) => {
+        const base = (curr === null || curr === undefined)
+          ? Math.max(0, Number(pemkot?.treasury ?? cityTreasuryBalance ?? 0))
+          : Math.max(0, Math.round(Number(curr) || 0));
+        if (base + amt < 0) return;
+        return base + amt;
+      }).then((res) => {
+        if (!res.committed) return false;
+        const nextTres = Math.max(0, Math.round(Number(res.snapshot?.val() ?? 0)));
+        syncCityTreasuryMirrors(nextTres);
+        fbApi.runTransaction(fbApi.ref(fbDb, 'organizations/pemkot'), (currOrg) => {
+          const cfg = ORG_CONFIG.pemkot;
+          const baseOrg = currOrg || {
+            name: cfg.name,
+            treasury: nextTres,
+            salaryBonus: cfg.defaultSalaryBonus || 0,
+            taxRate: cfg.defaultTaxRate ?? 5,
+            financeDisburseApproved: true
+          };
+          return { ...baseOrg, treasury: nextTres };
+        }).catch(() => {});
+        return true;
+      }).catch(() => false);
+    }
+
     function addOrgTreasury(orgId, delta) {
       const amt = Math.round(Number(delta) || 0);
       if (!ORG_CONFIG[orgId] || orgId === 'warga' || amt === 0) return Promise.resolve(true);
+      if (orgId === 'pemkot') {
+        return addCityTreasuryAtomic(amt);
+      }
       const localOrg = getOrgData(orgId);
       if (!isOnlineConnected || !fbApi || !fbDb) {
         if (localOrg.treasury + amt < 0) return Promise.resolve(false);
         localOrg.treasury += amt;
-        if (orgId === 'pemkot') syncCityTreasuryMirrors(localOrg.treasury);
         return Promise.resolve(true);
       }
       const orgRef = fbApi.ref(fbDb, `organizations/${orgId}`);
@@ -14712,20 +15212,517 @@
         const base = curr || {
           name: cfg.name,
           treasury: cfg.defaultTreasury || 0,
-          salaryBonus: cfg.defaultSalaryBonus || 0,
-          ...(orgId === 'pemkot' ? { taxRate: cfg.defaultTaxRate ?? 5, financeDisburseApproved: true } : {})
+          salaryBonus: cfg.defaultSalaryBonus || 0
         };
         const currentTreasury = Math.max(0, Number(base.treasury || 0));
         if (currentTreasury + amt < 0) return; // Batalkan jika saldo tidak cukup
         return { ...base, treasury: currentTreasury + amt };
-      }).then((res) => {
-        if (res.committed && orgId === 'pemkot' && res.snapshot?.val()) {
-          const nextTres = Math.max(0, Number(res.snapshot.val().treasury || 0));
-          syncCityTreasuryMirrors(nextTres);
-          fbApi.set(fbApi.ref(fbDb, 'cityTreasury'), nextTres).catch(() => {});
+      }).then((res) => Boolean(res.committed)).catch(() => false);
+    }
+
+    let activeHouseModalFocusId = null;
+    let houseConfirmSellId = null;
+    let houseActionPending = false;
+
+    function pushHousingCityAnnouncement(text, senderName = 'Pemerintah Kota Priangan Baru') {
+      const cleanText = String(text || '').slice(0, 220);
+      if (!cleanText) return;
+      if (isOnlineConnected && fbApi && fbDb) {
+        fbApi.push(fbApi.ref(fbDb, 'announcements'), {
+          text: cleanText,
+          adminName: senderName,
+          adminUid: myPlayerId || 'system',
+          createdAt: Date.now()
+        }).catch(() => {});
+      } else {
+        showServerAnnouncement(cleanText, senderName);
+        appendChatMessage({
+          type: 'ann',
+          name: senderName,
+          text: cleanText,
+          isAdmin: true
+        });
+      }
+    }
+
+    async function expandHousingUnits(count = 2, options = {}) {
+      const unitCount = Math.max(1, Math.round(Number(count || 2)));
+      const mode = options.mode === 'auto' ? 'auto' : 'manual';
+      const freeForAdmin = Boolean(options.freeForAdmin);
+      const expectedCurrentUnits = Number.isFinite(Number(options.expectedCurrentUnits))
+        ? Math.max(6, Math.round(Number(options.expectedCurrentUnits)))
+        : null;
+
+      if (mode === 'manual' && !freeForAdmin && !canGovernCityPolicy()) {
+        showToast('Hanya Wali Kota Priangan Baru atau Admin yang dapat memekarkan perumahan.', true);
+        return false;
+      }
+
+      const buildCost = (mode === 'manual' && !freeForAdmin)
+        ? Math.round(HOUSING_PAIR_BUILD_COST * (unitCount / 2))
+        : 0;
+
+      if (buildCost > 0) {
+        if (getCityTreasuryBalance() < buildCost) {
+          showToast(`Kas Kota tidak cukup! Butuh ${formatRupiah(buildCost)} untuk membangun +${unitCount} unit rumah baru.`, true);
+          return false;
         }
-        return Boolean(res.committed);
-      }).catch(() => false);
+        const paid = await addCityTreasuryAtomic(-buildCost);
+        if (!paid) {
+          showToast(`Gagal mendebet Kas Kota sebesar ${formatRupiah(buildCost)}.`, true);
+          return false;
+        }
+      }
+
+      let startIdx = Math.max(6, housesMap.size, Number(cityConfig.totalHouseUnits || 6));
+      let nextTotal = startIdx + unitCount;
+
+      if (isOnlineConnected && fbApi && fbDb) {
+        try {
+          const cfgRef = fbApi.ref(fbDb, 'city_config');
+          const txRes = await fbApi.runTransaction(cfgRef, (curr) => {
+            const baseObj = (curr && typeof curr === 'object')
+              ? curr
+              : { totalHousingBlocks: cityConfig.totalHousingBlocks, totalHouseUnits: startIdx };
+            const curUnits = Math.max(6, Math.round(Number(baseObj.totalHouseUnits ?? startIdx)), housesMap.size);
+            if (expectedCurrentUnits !== null && curUnits > expectedCurrentUnits) {
+              return; // Sudah dimekarkan oleh klien lain secara bersamaan
+            }
+            return {
+              ...baseObj,
+              totalHousingBlocks: Math.max(2, Math.round(Number(baseObj.totalHousingBlocks ?? cityConfig.totalHousingBlocks))),
+              totalHouseUnits: curUnits + unitCount
+            };
+          });
+          if (!txRes.committed) {
+            if (buildCost > 0) await addCityTreasuryAtomic(buildCost);
+            return false;
+          }
+          nextTotal = Math.max(6, Math.round(Number(txRes.snapshot?.val()?.totalHouseUnits ?? nextTotal)));
+          startIdx = Math.max(6, nextTotal - unitCount);
+          const houseUpdates = {};
+          const nowTs = Date.now();
+          for (let idx = startIdx; idx < nextTotal; idx++) {
+            const rec = buildDefaultHouseRecord(idx, { createdAt: nowTs });
+            houseUpdates[rec.id] = rec;
+            housesMap.set(rec.id, rec);
+          }
+          await fbApi.update(fbApi.ref(fbDb, 'houses'), houseUpdates);
+        } catch {
+          if (buildCost > 0) await addCityTreasuryAtomic(buildCost);
+          showToast('Gagal menyimpan pemekaran kawasan perumahan ke Firebase.', true);
+          return false;
+        }
+      } else {
+        const nowTs = Date.now();
+        for (let idx = startIdx; idx < nextTotal; idx++) {
+          const rec = buildDefaultHouseRecord(idx, { createdAt: nowTs });
+          housesMap.set(rec.id, rec);
+        }
+      }
+
+      cityConfig.totalHouseUnits = Math.max(6, nextTotal, housesMap.size);
+      saveLocalExpansionState();
+      saveLocalHousesState();
+      rebuildDynamicWorld();
+
+      const firstNew = housesMap.get(`rumah_${startIdx + 1}`);
+      const zoneLbl = firstNew?.zoneName || 'Kawasan Hunian Selatan';
+      const annText = mode === 'auto'
+        ? `🏗️ [PEMEKARAN OTOMATIS] Stok rumah habis! Pemerintah Kota membuka +${unitCount} unit hunian baru di ${zoneLbl}.`
+        : freeForAdmin
+          ? `🏗️ [PEMEKARAN ADMIN] +${unitCount} unit rumah baru telah dibangun di ${zoneLbl} (Total ${cityConfig.totalHouseUnits} unit).`
+          : `🏗️ [PEMEKARAN KOTA] Wali Kota ${rpState.playerName || getActiveMayorDisplayName()} membangun +${unitCount} unit rumah baru di ${zoneLbl} (Biaya APBD ${formatRupiah(buildCost)}).`;
+
+      pushHousingCityAnnouncement(annText, mode === 'auto' ? 'Dinas Tata Kota Priangan Baru' : (freeForAdmin ? `Admin · ${rpState.playerName}` : `Wali Kota ${rpState.playerName}`));
+      showToast(`Berhasil memekarkan +${unitCount} unit rumah baru di ${zoneLbl}!`);
+
+      if (activeModal === 'house') renderHouseModal(activeHouseModalFocusId || firstNew?.id || null);
+      if (activeModal === 'balaikota') renderBalaiKotaModal();
+      if (activeModal === 'job_menu') renderJobMenuModal();
+      if (activeModal === 'admin') renderAdminPanel();
+      return true;
+    }
+
+    async function buyHouseUnit(houseId) {
+      if (houseActionPending) return false;
+      const house = housesMap.get(houseId);
+      if (!house) {
+        showToast('Unit rumah tidak ditemukan.', true);
+        return false;
+      }
+      if (house.ownerUid) {
+        showToast(`Maaf, ${house.name} sudah dimiliki oleh ${house.ownerName || 'warga lain'}.`, true);
+        return false;
+      }
+      if (!myPlayerId) {
+        showToast('Sesi akun belum siap. Silakan coba beberapa detik lagi.', true);
+        return false;
+      }
+      const price = Math.max(50000, Math.round(Number(house.price || 150000)));
+      if (rpState.cash < price) {
+        showToast(`Uang tunai Anda kurang! Harga ${house.name} ${formatRupiah(price)}.`, true);
+        return false;
+      }
+
+      houseActionPending = true;
+      try {
+        const nowTs = Date.now();
+        let committedHouse = null;
+
+        if (isOnlineConnected && fbApi && fbDb) {
+          const hRef = fbApi.ref(fbDb, `houses/${houseId}`);
+          const txRes = await fbApi.runTransaction(hRef, (curr) => {
+            const base = (curr && typeof curr === 'object')
+              ? buildDefaultHouseRecord(house.index, { ...curr, id: houseId })
+              : { ...house };
+            if (base.ownerUid) return; // Sudah dibeli pemain lain bersamaan
+            return {
+              ...base,
+              ownerUid: myPlayerId,
+              ownerName: rpState.playerName,
+              purchasedAt: nowTs
+            };
+          });
+          if (!txRes.committed) {
+            showToast(`Unit ${house.name} baru saja dibeli warga lain!`, true);
+            return false;
+          }
+          committedHouse = buildDefaultHouseRecord(house.index, { ...(txRes.snapshot?.val() || house), id: houseId });
+        } else {
+          committedHouse = {
+            ...house,
+            ownerUid: myPlayerId,
+            ownerName: rpState.playerName,
+            purchasedAt: nowTs
+          };
+        }
+
+        rpState.cash -= price;
+        saveRpState(true);
+        updateRpHud(true);
+
+        const treasuryCredited = await addCityTreasuryAtomic(price);
+        if (!treasuryCredited) {
+          // Fallback sync lokal bila terjadi kendala sementara
+          syncCityTreasuryMirrors(getCityTreasuryBalance() + price);
+        }
+
+        housesMap.set(houseId, committedHouse);
+        saveLocalHousesState();
+        updateHouseStatusVisuals(houseId);
+
+        const annMsg = `🏡 ${rpState.playerName} baru saja membeli ${committedHouse.name} seharga ${formatRupiah(price)}! Dana masuk ke Kas Kota Priangan Baru.`;
+        pushHousingCityAnnouncement(annMsg, 'Dinas Perumahan Priangan Baru');
+        showToast(`Selamat! Anda resmi memiliki ${committedHouse.name}!`);
+
+        if (countVacantHouses() === 0) {
+          await expandHousingUnits(4, {
+            mode: 'auto',
+            freeForAdmin: true,
+            expectedCurrentUnits: housesMap.size
+          });
+        }
+
+        if (activeModal === 'house') renderHouseModal(houseId);
+        if (activeModal === 'balaikota') renderBalaiKotaModal();
+        if (activeModal === 'job_menu') renderJobMenuModal();
+        if (activeModal === 'admin') renderAdminPanel();
+        return true;
+      } catch {
+        showToast('Terjadi kendala saat membeli rumah.', true);
+        return false;
+      } finally {
+        houseActionPending = false;
+      }
+    }
+
+    async function sellHouseUnit(houseId) {
+      if (houseActionPending) return false;
+      const house = housesMap.get(houseId);
+      if (!house || !house.ownerUid || house.ownerUid !== myPlayerId) {
+        showToast('Anda bukan pemilik rumah ini.', true);
+        return false;
+      }
+      const buyback = Math.max(10000, Math.round(Number(house.price || 150000) * 0.70));
+      if (getCityTreasuryBalance() < buyback) {
+        showToast(`Kas Kota saat ini belum mencukupi untuk buyback (${formatRupiah(buyback)}).`, true);
+        return false;
+      }
+
+      houseActionPending = true;
+      try {
+        const debited = await addCityTreasuryAtomic(-buyback);
+        if (!debited) {
+          showToast(`Kas Kota saat ini belum mencukupi untuk buyback (${formatRupiah(buyback)}).`, true);
+          return false;
+        }
+
+        if (isOnlineConnected && fbApi && fbDb) {
+          const hRef = fbApi.ref(fbDb, `houses/${houseId}`);
+          const txRes = await fbApi.runTransaction(hRef, (curr) => {
+            if (!curr || typeof curr !== 'object' || curr.ownerUid !== myPlayerId) return;
+            return {
+              ...curr,
+              ownerUid: null,
+              ownerName: '',
+              purchasedAt: 0
+            };
+          });
+          if (!txRes.committed) {
+            await addCityTreasuryAtomic(buyback);
+            showToast('Gagal melepaskan kepemilikan rumah di Firebase.', true);
+            return false;
+          }
+        }
+
+        const freedHouse = {
+          ...house,
+          ownerUid: null,
+          ownerName: '',
+          purchasedAt: 0
+        };
+        housesMap.set(houseId, freedHouse);
+        saveLocalHousesState();
+        updateHouseStatusVisuals(houseId);
+
+        rpState.cash += buyback;
+        houseConfirmSellId = null;
+        saveRpState(true);
+        updateRpHud(true);
+
+        pushHousingCityAnnouncement(
+          `🏡 ${rpState.playerName} menjual kembali ${house.name} ke Pemerintah Kota (Buyback ${formatRupiah(buyback)}). Unit kini tersedia kembali!`,
+          'Dinas Perumahan Priangan Baru'
+        );
+        showToast(`${house.name} berhasil dijual kembali ke kota seharga ${formatRupiah(buyback)}!`);
+
+        if (activeModal === 'house') renderHouseModal(houseId);
+        if (activeModal === 'balaikota') renderBalaiKotaModal();
+        if (activeModal === 'job_menu') renderJobMenuModal();
+        if (activeModal === 'admin') renderAdminPanel();
+        return true;
+      } catch {
+        showToast('Terjadi kendala saat menjual kembali rumah.', true);
+        return false;
+      } finally {
+        houseActionPending = false;
+      }
+    }
+
+    function renderHouseModal(focusHouseId = null) {
+      if (!houseListEl) return;
+      const allHouses = getHousesSortedList();
+      if (focusHouseId && housesMap.has(focusHouseId)) {
+        activeHouseModalFocusId = focusHouseId;
+      } else if (!activeHouseModalFocusId || !housesMap.has(activeHouseModalFocusId)) {
+        const myFirst = allHouses.find((h) => h.ownerUid && h.ownerUid === myPlayerId);
+        const firstFree = allHouses.find((h) => !h.ownerUid);
+        activeHouseModalFocusId = myFirst?.id || firstFree?.id || allHouses[0]?.id || null;
+      }
+
+      if (houseCashTextEl) houseCashTextEl.textContent = formatRupiah(rpState.cash);
+      if (houseTreasuryTextEl) houseTreasuryTextEl.textContent = formatRupiah(getCityTreasuryBalance());
+      const vacantCount = countVacantHouses();
+      if (houseVacantTextEl) houseVacantTextEl.textContent = `${vacantCount} / ${allHouses.length} Unit`;
+
+      if (houseDetailCardEl) {
+        houseDetailCardEl.innerHTML = '';
+        const focusHouse = activeHouseModalFocusId ? housesMap.get(activeHouseModalFocusId) : null;
+        if (focusHouse) {
+          const isMine = Boolean(focusHouse.ownerUid && myPlayerId && focusHouse.ownerUid === myPlayerId);
+          const isOwned = Boolean(focusHouse.ownerUid);
+
+          const card = document.createElement('div');
+          card.className = 'jm-role-banner';
+          card.style.marginBottom = '10px';
+
+          const info = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'jm-role-title';
+          title.textContent = `🏡 ${focusHouse.name}`;
+
+          const sub = document.createElement('div');
+          sub.className = 'jm-role-sub';
+          const buybackPrice = Math.round(Number(focusHouse.price || 150000) * 0.70);
+          sub.textContent = isMine
+            ? `Status: Milik Anda · Lokasi: ${focusHouse.zoneName} · Buyback Kota: ${formatRupiah(buybackPrice)} (70%)`
+            : isOwned
+              ? `Status: Dimiliki ${focusHouse.ownerName || 'Warga'} · Lokasi: ${focusHouse.zoneName} · Harga: ${formatRupiah(focusHouse.price)}`
+              : `Status: Tersedia untuk Dibeli · Lokasi: ${focusHouse.zoneName} · Harga: ${formatRupiah(focusHouse.price)} (100% masuk Kas Kota)`;
+          info.append(title, sub);
+
+          const actions = document.createElement('div');
+          actions.style.display = 'flex';
+          actions.style.gap = '6px';
+          actions.style.flexWrap = 'wrap';
+
+          if (!isOwned) {
+            const buyBtn = document.createElement('button');
+            buyBtn.type = 'button';
+            buyBtn.className = rpState.cash >= focusHouse.price ? 'btn-gold' : 'btn-secondary';
+            buyBtn.disabled = rpState.cash < focusHouse.price || houseActionPending;
+            buyBtn.textContent = rpState.cash >= focusHouse.price
+              ? `🏠 Beli Rumah (${formatRupiah(focusHouse.price)})`
+              : `Uang Kurang (${formatRupiah(focusHouse.price)})`;
+            buyBtn.addEventListener('click', () => buyHouseUnit(focusHouse.id));
+            actions.appendChild(buyBtn);
+          } else if (isMine) {
+            const wardBtn = document.createElement('button');
+            wardBtn.type = 'button';
+            wardBtn.className = 'btn-primary';
+            wardBtn.textContent = '👔 Buka Lemari Pakaian';
+            wardBtn.addEventListener('click', () => {
+              openModal('wardrobe', { label: `Lemari ${focusHouse.name}`, houseId: focusHouse.id });
+            });
+            actions.appendChild(wardBtn);
+
+            if (houseConfirmSellId === focusHouse.id) {
+              const confirmSellBtn = document.createElement('button');
+              confirmSellBtn.type = 'button';
+              confirmSellBtn.className = 'btn-danger';
+              confirmSellBtn.disabled = houseActionPending;
+              confirmSellBtn.textContent = `Konfirmasi Jual (${formatRupiah(buybackPrice)})`;
+              confirmSellBtn.addEventListener('click', () => sellHouseUnit(focusHouse.id));
+
+              const cancelSellBtn = document.createElement('button');
+              cancelSellBtn.type = 'button';
+              cancelSellBtn.className = 'btn-secondary';
+              cancelSellBtn.textContent = 'Batal';
+              cancelSellBtn.addEventListener('click', () => {
+                houseConfirmSellId = null;
+                renderHouseModal(focusHouse.id);
+              });
+              actions.append(confirmSellBtn, cancelSellBtn);
+            } else {
+              const sellBtn = document.createElement('button');
+              sellBtn.type = 'button';
+              sellBtn.className = 'btn-danger';
+              sellBtn.textContent = `💸 Jual ke Kota (${formatRupiah(buybackPrice)})`;
+              sellBtn.addEventListener('click', () => {
+                houseConfirmSellId = focusHouse.id;
+                renderHouseModal(focusHouse.id);
+              });
+              actions.appendChild(sellBtn);
+            }
+          }
+
+          const gpsBtn = document.createElement('button');
+          gpsBtn.type = 'button';
+          gpsBtn.className = 'btn-secondary';
+          gpsBtn.textContent = '📍 Arahkan GPS';
+          gpsBtn.addEventListener('click', () => {
+            const front = localToWorldXZ(focusHouse.x, focusHouse.z, Number(focusHouse.rotY || 0), 0, 9.3);
+            navGuide = {
+              x: front.x,
+              z: front.z,
+              label: focusHouse.name,
+              colorHex: isMine ? 0xfacc15 : (isOwned ? 0x38bdf8 : 0x22c55e),
+              arrivalText: `🏡 Anda tiba di depan ${focusHouse.name}!`
+            };
+            closeModal();
+            showToast(`GPS diarahkan ke ${focusHouse.name}!`);
+          });
+          actions.appendChild(gpsBtn);
+
+          card.append(info, actions);
+          houseDetailCardEl.appendChild(card);
+        }
+      }
+
+      houseListEl.innerHTML = '';
+      const grouped = new Map();
+      allHouses.forEach((h) => {
+        const zName = h.zoneName || 'Kawasan Perumahan';
+        if (!grouped.has(zName)) grouped.set(zName, []);
+        grouped.get(zName).push(h);
+      });
+
+      grouped.forEach((units, zoneName) => {
+        const sec = document.createElement('div');
+        sec.className = 'jm-section';
+        const head = document.createElement('div');
+        head.className = 'jm-section-head';
+        const zTitle = document.createElement('div');
+        zTitle.className = 'jm-section-title';
+        zTitle.textContent = `🏘️ ${zoneName}`;
+        const freeInZone = units.filter((u) => !u.ownerUid).length;
+        const zMeta = document.createElement('div');
+        zMeta.className = 'jm-section-meta';
+        zMeta.textContent = `${freeInZone} / ${units.length} Tersedia`;
+        head.append(zTitle, zMeta);
+        sec.appendChild(head);
+
+        units.forEach((h) => {
+          const isMine = Boolean(h.ownerUid && myPlayerId && h.ownerUid === myPlayerId);
+          const isOwned = Boolean(h.ownerUid);
+          const row = document.createElement('div');
+          row.className = 'menu-row';
+          if (h.id === activeHouseModalFocusId) {
+            row.style.borderColor = 'rgba(250, 204, 21, 0.55)';
+            row.style.background = 'rgba(250, 204, 21, 0.08)';
+          }
+
+          const info = document.createElement('div');
+          info.className = 'menu-info';
+          const nm = document.createElement('div');
+          nm.className = 'menu-name';
+          nm.textContent = `${isMine ? '⭐ ' : isOwned ? '🔒 ' : '🟢 '}${h.name}`;
+          const eff = document.createElement('div');
+          eff.className = 'menu-effect';
+          eff.textContent = isMine
+            ? `Milik Anda · Harga Beli ${formatRupiah(h.price)}`
+            : isOwned
+              ? `Milik ${h.ownerName || 'Warga'} · Harga ${formatRupiah(h.price)}`
+              : `Tersedia · Harga ${formatRupiah(h.price)}`;
+          info.append(nm, eff);
+
+          const acts = document.createElement('div');
+          acts.className = 'menu-action';
+
+          const selectBtn = document.createElement('button');
+          selectBtn.type = 'button';
+          selectBtn.className = h.id === activeHouseModalFocusId ? 'btn-gold' : 'btn-secondary';
+          selectBtn.textContent = h.id === activeHouseModalFocusId ? 'Dipilih' : 'Detail';
+          selectBtn.addEventListener('click', () => {
+            houseConfirmSellId = null;
+            renderHouseModal(h.id);
+          });
+          acts.appendChild(selectBtn);
+
+          if (!isOwned) {
+            const qBuyBtn = document.createElement('button');
+            qBuyBtn.type = 'button';
+            qBuyBtn.className = rpState.cash >= h.price ? 'btn-primary' : 'btn-secondary';
+            qBuyBtn.disabled = rpState.cash < h.price || houseActionPending;
+            qBuyBtn.textContent = 'Beli';
+            qBuyBtn.addEventListener('click', () => buyHouseUnit(h.id));
+            acts.appendChild(qBuyBtn);
+          }
+
+          const qGpsBtn = document.createElement('button');
+          qGpsBtn.type = 'button';
+          qGpsBtn.className = 'btn-secondary';
+          qGpsBtn.textContent = 'GPS';
+          qGpsBtn.addEventListener('click', () => {
+            const front = localToWorldXZ(h.x, h.z, Number(h.rotY || 0), 0, 9.3);
+            navGuide = {
+              x: front.x,
+              z: front.z,
+              label: h.name,
+              colorHex: isMine ? 0xfacc15 : (isOwned ? 0x38bdf8 : 0x22c55e),
+              arrivalText: `🏡 Anda tiba di depan ${h.name}!`
+            };
+            closeModal();
+            showToast(`GPS diarahkan ke ${h.name}!`);
+          });
+          acts.appendChild(qGpsBtn);
+
+          row.append(info, acts);
+          sec.appendChild(row);
+        });
+        houseListEl.appendChild(sec);
+      });
     }
 
     function addBusinessTreasury(bizId, delta) {
@@ -15943,7 +16940,8 @@
       fbApi.get(cityConfigRef).then((snap) => {
         if (!snap.exists()) {
           fbApi.set(cityConfigRef, {
-            totalHousingBlocks: cityConfig.totalHousingBlocks
+            totalHousingBlocks: cityConfig.totalHousingBlocks,
+            totalHouseUnits: Math.max(6, cityConfig.totalHouseUnits, housesMap.size)
           }).catch(() => {});
         }
       }).catch(() => {});
@@ -15952,12 +16950,73 @@
         const val = snap.val();
         if (!val || typeof val !== 'object') return;
         const nextH = Math.max(2, Math.round(Number(val.totalHousingBlocks ?? 2)));
+        const nextUnits = Math.max(6, Math.round(Number(val.totalHouseUnits ?? cityConfig.totalHouseUnits ?? 6)));
+        let changed = false;
         if (nextH !== cityConfig.totalHousingBlocks) {
           cityConfig.totalHousingBlocks = nextH;
+          changed = true;
+        }
+        if (nextUnits !== cityConfig.totalHouseUnits) {
+          cityConfig.totalHouseUnits = nextUnits;
+          ensureInitialHousesSeeded(nextUnits);
+          saveLocalHousesState();
+          changed = true;
+        }
+        if (changed) {
           saveLocalExpansionState();
           rebuildDynamicWorld();
         }
         if (activeModal === 'tata_ruang') renderTataRuangModal();
+        if (activeModal === 'house') renderHouseModal(activeHouseModalFocusId);
+        if (activeModal === 'balaikota') renderBalaiKotaModal();
+        if (activeModal === 'job_menu') renderJobMenuModal();
+        if (activeModal === 'admin') renderAdminPanel();
+      }, handleDbError);
+
+      let lastHousesSnapshotKey = '';
+      const housesRef = fbApi.ref(fbDb, 'houses');
+      fbApi.get(housesRef).then((snap) => {
+        if (!snap.exists()) {
+          const seedObj = {};
+          const seedTotal = Math.max(6, Number(cityConfig.totalHouseUnits || 6));
+          for (let i = 0; i < seedTotal; i++) {
+            const rec = buildDefaultHouseRecord(i);
+            seedObj[rec.id] = rec;
+          }
+          fbApi.set(housesRef, seedObj).catch(() => {});
+        }
+      }).catch(() => {});
+
+      fbApi.onValue(housesRef, (snap) => {
+        const val = snap.val();
+        if (!val || typeof val !== 'object') return;
+        const nextKey = JSON.stringify(val);
+        if (nextKey === lastHousesSnapshotKey) return;
+        lastHousesSnapshotKey = nextKey;
+
+        const prevSize = housesMap.size;
+        housesMap.clear();
+        Object.entries(val).forEach(([k, raw]) => {
+          if (!raw || typeof raw !== 'object') return;
+          const m = /^rumah_(\d+)$/.exec(k);
+          const idx = Number.isFinite(Number(raw.index)) ? Number(raw.index) : (m ? Number(m[1]) - 1 : 0);
+          housesMap.set(k, buildDefaultHouseRecord(idx, { ...raw, id: k }));
+        });
+        ensureInitialHousesSeeded(Math.max(6, Number(cityConfig.totalHouseUnits || 6), housesMap.size));
+        cityConfig.totalHouseUnits = Math.max(6, housesMap.size);
+        saveLocalHousesState();
+        saveLocalExpansionState();
+
+        if (housesMap.size !== prevSize || houseStatusRefsMap.size !== housesMap.size) {
+          rebuildDynamicWorld();
+        } else {
+          updateHouseStatusVisuals();
+        }
+
+        if (activeModal === 'house') renderHouseModal(activeHouseModalFocusId);
+        if (activeModal === 'balaikota') renderBalaiKotaModal();
+        if (activeModal === 'job_menu') renderJobMenuModal();
+        if (activeModal === 'admin') renderAdminPanel();
       }, handleDbError);
 
       let lastUrbanPlotsJson = '';
@@ -17567,6 +18626,43 @@
       grantSec.appendChild(grantForm);
       balaikotaModalBodyEl.appendChild(grantSec);
 
+      // 4B-BIS. Pemekaran Kawasan Perumahan Tanpa Batas (Biaya APBD Rp 100.000 per +2 Unit)
+      const houseExpSec = document.createElement('div');
+      houseExpSec.className = 'admin-section';
+      const houseExpTitle = document.createElement('div');
+      houseExpTitle.className = 'admin-section-title';
+      houseExpTitle.textContent = '🏗️ Pemekaran Kawasan Perumahan Tanpa Batas (Kawasan Hunian Selatan)';
+      houseExpSec.appendChild(houseExpTitle);
+
+      const houseExpInfo = document.createElement('div');
+      houseExpInfo.className = 'menu-effect';
+      houseExpInfo.style.marginBottom = '8px';
+      const totalH = getHousesSortedList().length;
+      const freeH = countVacantHouses();
+      houseExpInfo.textContent = `Total Unit Terbangun: ${totalH} Rumah · Tersedia: ${freeH} Unit · Pemekaran otomatis +4 unit aktif saat stok rumah habis (100% hasil penjualan masuk Kas Kota).`;
+      houseExpSec.appendChild(houseExpInfo);
+
+      const houseExpBtns = document.createElement('div');
+      houseExpBtns.className = 'policy-seg-grid two-col';
+      const bkExpandBtn = document.createElement('button');
+      bkExpandBtn.type = 'button';
+      bkExpandBtn.className = getCityTreasuryBalance() >= HOUSING_PAIR_BUILD_COST ? 'btn-gold' : 'btn-secondary';
+      bkExpandBtn.disabled = getCityTreasuryBalance() < HOUSING_PAIR_BUILD_COST;
+      bkExpandBtn.textContent = `🏗️ Mekarkan Kawasan Perumahan (+2 Unit Baru · ${formatRupiah(HOUSING_PAIR_BUILD_COST)})`;
+      bkExpandBtn.addEventListener('click', async () => {
+        bkExpandBtn.disabled = true;
+        await expandHousingUnits(2, { mode: 'manual', freeForAdmin: false });
+        bkExpandBtn.disabled = false;
+      });
+      const bkViewHousesBtn = document.createElement('button');
+      bkViewHousesBtn.type = 'button';
+      bkViewHousesBtn.className = 'btn-primary';
+      bkViewHousesBtn.textContent = '🏠 Buka Daftar Semua Unit Rumah';
+      bkViewHousesBtn.addEventListener('click', () => openModal('house'));
+      houseExpBtns.append(bkExpandBtn, bkViewHousesBtn);
+      houseExpSec.appendChild(houseExpBtns);
+      balaikotaModalBodyEl.appendChild(houseExpSec);
+
       // 4C. Pelantikan Kepala Bidang Pemerintahan (4 Bidang Resmi termasuk Bidang Keuangan)
       const deptSec = document.createElement('div');
       deptSec.className = 'admin-section';
@@ -17937,6 +19033,13 @@
         row.appendChild(actions);
         adminPlayerListEl.appendChild(row);
       });
+
+      if (adminHousingStatsTextEl) {
+        const sortedH = getHousesSortedList();
+        const vacantH = countVacantHouses();
+        const latestH = sortedH[sortedH.length - 1];
+        adminHousingStatsTextEl.textContent = `${sortedH.length} Total Unit (${vacantH} Tersedia · Terbaru: ${latestH ? latestH.zoneName : 'Priangan Indah'})`;
+      }
     }
 
     adminMoneyFormEl.addEventListener('submit', (e) => {
@@ -18082,6 +19185,27 @@
       applyAdminUiState();
       showToast(isFlyMode ? 'Mode Terbang / Noclip AKTIF!' : 'Mode Terbang dimatikan.');
     });
+
+    if (adminExpandHousingBtn) {
+      adminExpandHousingBtn.addEventListener('click', async () => {
+        if (!isAdmin) return;
+        adminExpandHousingBtn.disabled = true;
+        await expandHousingUnits(2, { mode: 'manual', freeForAdmin: true });
+        adminExpandHousingBtn.disabled = false;
+      });
+    }
+
+    if (adminTpLatestHouseBtn) {
+      adminTpLatestHouseBtn.addEventListener('click', () => {
+        if (!isAdmin) return;
+        const sortedH = getHousesSortedList();
+        const latest = sortedH[sortedH.length - 1];
+        if (!latest) return;
+        const front = localToWorldXZ(latest.x, latest.z, Number(latest.rotY || 0), 0, 9.6);
+        teleportLocalPlayerTo(front.x, 0.16, front.z, latest.name);
+        closeModal();
+      });
+    }
 
     // Sistem Autentikasi Akun Permanen (Google & Email/Password + users/{uid})
     function setLoginError(msg) {
@@ -18392,6 +19516,7 @@
 
       updateCharacterAppearance(player, rpState);
       updateCharacterCarryProp(player, 'none', false);
+      updateHouseStatusVisuals();
       lastSyncedUserProfile = buildUserProfilePayload();
       saveRpState(false);
       updateRpHud(true);
@@ -19582,6 +20707,14 @@
       });
     }
 
+    if (qbtnHouseEl) {
+      qbtnHouseEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (activeModal === 'house') closeModal();
+        else if (!activeModal) openModal('house');
+      });
+    }
+
     if (qbtnGpsEl) {
       qbtnGpsEl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -20713,6 +21846,8 @@
             ? 'Pengepul [E]'
             : closest.type === 'vehicle'
             ? 'Showroom & Garasi [E]'
+            : closest.type === 'house'
+            ? 'Info & Beli Rumah [E]'
             : 'Interaksi [E]';
           if (touchBtnInteract.textContent !== nextInteractLabel) {
             touchBtnInteract.textContent = nextInteractLabel;
