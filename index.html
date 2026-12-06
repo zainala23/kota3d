@@ -17,8 +17,10 @@
     }
 
     html, body {
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      width: 100dvw;
+      height: 100vh;
+      height: 100dvh;
       overflow: hidden;
       background-color: #9ad3f5;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -29,24 +31,38 @@
       overscroll-behavior: none;
     }
 
+    html:fullscreen,
+    html:-webkit-full-screen,
+    body:fullscreen,
+    body:-webkit-full-screen {
+      width: 100vw;
+      width: 100dvw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #9ad3f5;
+    }
+
     #game-canvas {
       display: block;
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      width: 100dvw;
+      height: 100vh;
+      height: 100dvh;
       outline: none;
       cursor: crosshair;
       touch-action: none;
     }
 
-    /* Top-Left Quick Action Bar (Ikon Mikro 34x34px) */
+    /* Top-Left Compact Menu Toggle & Dropdown Drawer */
     .hud-quick-bar {
       position: fixed;
-      top: 14px;
-      left: 14px;
-      z-index: 26;
+      top: 10px;
+      left: 10px;
+      z-index: 32;
       display: none;
-      align-items: center;
-      flex-wrap: wrap;
+      flex-direction: column;
+      align-items: flex-start;
       gap: 6px;
     }
 
@@ -54,30 +70,105 @@
       display: flex;
     }
 
-    .qbtn {
-      width: 34px;
+    .hud-menu-toggle {
       height: 34px;
-      padding: 0;
-      border-radius: 9px;
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      color: #e2e8f0;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 6px;
       cursor: pointer;
       touch-action: manipulation;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .hud-menu-toggle:hover,
+    body.is-menu-open .hud-menu-toggle {
+      background: rgba(15, 23, 42, 0.88);
+      border-color: rgba(125, 211, 252, 0.55);
+      color: #ffffff;
+    }
+
+    .hud-menu-toggle:active {
+      transform: scale(0.95);
+    }
+
+    .hud-menu-toggle.is-mic-live {
+      border-color: rgba(52, 211, 153, 0.72);
+      color: #a7f3d0;
+    }
+
+    .hud-menu-drawer {
+      display: none;
+      width: min(286px, calc(100vw - 20px));
+      max-height: calc(100dvh - 64px);
+      overflow-y: auto;
+      padding: 8px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 14px 32px rgba(2, 6, 23, 0.55);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      touch-action: pan-y;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    body.is-menu-open .hud-menu-drawer {
+      display: grid;
+    }
+
+    .qbtn {
+      width: 100%;
+      min-height: 34px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 6px;
+      cursor: pointer;
+      touch-action: manipulation;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
       transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease, opacity 0.2s ease;
     }
 
+    .qbtn svg {
+      flex-shrink: 0;
+    }
+
+    .qbtn-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .qbtn:hover {
-      background: rgba(30, 41, 59, 0.88);
-      border-color: rgba(255, 255, 255, 0.34);
+      background: rgba(51, 65, 85, 0.92);
+      border-color: rgba(255, 255, 255, 0.3);
       color: #ffffff;
     }
 
     .qbtn:active {
-      transform: scale(0.93);
+      transform: scale(0.97);
     }
 
     .qbtn.is-active {
@@ -87,7 +178,7 @@
     }
 
     .qbtn.is-muted {
-      opacity: 0.58;
+      opacity: 0.62;
     }
 
     .qbtn.is-admin-qbtn {
@@ -97,17 +188,18 @@
     }
 
     .qbtn-mode-hp {
-      height: 34px;
-      padding: 0 10px;
-      border-radius: 9px;
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      width: 100%;
+      min-height: 34px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       color: #e2e8f0;
       font-size: 11.5px;
       font-weight: 700;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       gap: 5px;
       cursor: pointer;
       touch-action: manipulation;
@@ -116,13 +208,13 @@
     }
 
     .qbtn-mode-hp:hover {
-      background: rgba(30, 41, 59, 0.88);
-      border-color: rgba(255, 255, 255, 0.34);
+      background: rgba(51, 65, 85, 0.92);
+      border-color: rgba(255, 255, 255, 0.3);
       color: #ffffff;
     }
 
     .qbtn-mode-hp:active {
-      transform: scale(0.95);
+      transform: scale(0.97);
     }
 
     .qbtn-mode-hp.is-active {
@@ -132,17 +224,18 @@
     }
 
     .qbtn-voice {
-      height: 34px;
-      padding: 0 10px;
-      border-radius: 9px;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      width: 100%;
+      min-height: 34px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       color: #cbd5e1;
       font-size: 11.5px;
       font-weight: 700;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       gap: 5px;
       cursor: pointer;
       touch-action: manipulation;
@@ -151,13 +244,13 @@
     }
 
     .qbtn-voice:hover {
-      background: rgba(30, 41, 59, 0.9);
-      border-color: rgba(255, 255, 255, 0.34);
+      background: rgba(51, 65, 85, 0.92);
+      border-color: rgba(255, 255, 255, 0.3);
       color: #ffffff;
     }
 
     .qbtn-voice:active {
-      transform: scale(0.95);
+      transform: scale(0.97);
     }
 
     .qbtn-voice.is-mic-on {
@@ -178,24 +271,44 @@
       color: #fecaca;
     }
 
-    /* Mode Bersih / Hide All HUD [H] */
+    /* Sembunyikan HUD tidak penting saat Modal aktif, Menu dibuka, atau Mode Bersih [H] */
+    body.has-active-modal .hud-rp,
+    body.has-active-modal .hud-quick-bar,
+    body.has-active-modal .chat-box,
+    body.has-active-modal .hud-br-stack,
+    body.has-active-modal .hud-tc-stack,
+    body.has-active-modal .pointer-hint,
+    body.has-active-modal .interact-prompt,
+    body.has-active-modal .ann-banner {
+      display: none !important;
+    }
+
+    body.is-menu-open .hud-rp,
+    body.is-menu-open .chat-box,
+    body.is-menu-open .hud-br-stack,
+    body.is-menu-open .hud-tc-stack,
+    body.is-menu-open .pointer-hint,
+    body.is-menu-open .interact-prompt {
+      opacity: 0;
+      pointer-events: none !important;
+    }
+
     body.is-hud-hidden .hud-rp,
     body.is-hud-hidden .chat-box,
     body.is-hud-hidden .hud-br-stack,
     body.is-hud-hidden .hud-tc-stack,
     body.is-hud-hidden .pointer-hint,
     body.is-hud-hidden .portrait-hint,
-    body.is-hud-hidden .touch-controls-layer,
-    body.is-hud-hidden .hud-quick-bar > *:not(#qbtn-hide-hud) {
+    body.is-hud-hidden .touch-controls-layer {
       display: none !important;
     }
 
-    body.is-hud-hidden #qbtn-hide-hud {
-      opacity: 0.42;
-      background: rgba(15, 23, 42, 0.4);
+    body.is-hud-hidden:not(.is-menu-open) .hud-menu-toggle {
+      opacity: 0.36;
+      background: rgba(0, 0, 0, 0.32);
     }
 
-    body.is-hud-hidden #qbtn-hide-hud:hover {
+    body.is-hud-hidden:not(.is-menu-open) .hud-menu-toggle:hover {
       opacity: 1;
       background: rgba(15, 23, 42, 0.85);
     }
@@ -263,40 +376,97 @@
     }
 
     /* =====================================================================
-       HUD ROLEPLAY MINIMALIS (POJOK KANAN ATAS)
+       HUD ROLEPLAY RINGKAS & SEMI-TRANSPARAN (POJOK KANAN ATAS)
        ===================================================================== */
     .hud-rp {
       position: fixed;
-      top: 14px;
-      right: 14px;
+      top: 10px;
+      right: 10px;
       z-index: 20;
-      width: 224px;
-      max-width: 230px;
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 10px;
-      padding: 8px 10px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.22);
+      width: auto;
+      min-width: 176px;
+      max-width: 214px;
+      background: rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9px;
+      padding: 6px 9px;
+      font-size: 11px;
+      line-height: 1.25;
+      color: #f8fafc;
+      pointer-events: none;
+    }
+
+    .hud-identity-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .hud-player-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .hud-role-pill {
+      display: inline-block;
+      max-width: 48%;
+      font-size: 10px;
+      font-weight: 700;
+      color: #86efac;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+    }
+
+    .hud-role-pill.is-duty {
+      color: #34d399;
+    }
+
+    .hud-role-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 3px;
+    }
+
+    .hud-role-rank {
+      font-size: 10px;
+      font-weight: 600;
+      color: rgba(253, 224, 71, 0.92);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .stat-mini-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
+      gap: 6px;
     }
 
     .stat-mini-item {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
 
     .stat-mini-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 3px;
-      font-size: 10.5px;
+      gap: 2px;
+      font-size: 9.5px;
       line-height: 1.1;
     }
 
@@ -310,21 +480,21 @@
       color: #f8fafc;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
-      text-shadow: 0 1px 2px rgba(2, 6, 23, 0.7);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
     }
 
     .stat-track {
       width: 100%;
-      height: 5px;
-      border-radius: 3px;
-      background: rgba(255, 255, 255, 0.14);
+      height: 3.5px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.16);
       overflow: hidden;
     }
 
     .stat-fill {
       height: 100%;
       width: 100%;
-      border-radius: 3px;
+      border-radius: 2px;
       transition: width 0.22s ease, background-color 0.22s ease;
     }
 
@@ -346,38 +516,38 @@
     }
 
     .money-divider {
-      margin: 6px 0 5px;
+      margin: 4px 0;
       border: 0;
       border-top: 1px solid rgba(255, 255, 255, 0.12);
     }
 
     .money-compact-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
+      display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
 
     .money-cell {
       display: flex;
-      flex-direction: column;
-      gap: 1px;
+      align-items: baseline;
+      gap: 3px;
       min-width: 0;
     }
 
     .money-cell.is-bank {
-      text-align: right;
+      justify-content: flex-end;
     }
 
     .money-label {
-      color: #94a3b8;
-      font-size: 9.5px;
+      color: rgba(203, 213, 225, 0.78);
+      font-size: 9px;
       font-weight: 600;
       line-height: 1.1;
     }
 
     .money-amount {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       color: #fde047;
@@ -391,62 +561,16 @@
       color: #7dd3fc;
     }
 
-    .hud-role-row {
-      margin-top: 5px;
-      padding-top: 5px;
-      border-top: 1px solid rgba(255, 255, 255, 0.11);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
-
-    .hud-role-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      max-width: 56%;
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 10.5px;
-      font-weight: 700;
-      color: #86efac;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .hud-role-pill.is-duty {
-      background: rgba(16, 185, 129, 0.24);
-      border-color: rgba(52, 211, 153, 0.72);
-      color: #6ee7b7;
-    }
-
-    .hud-role-rank {
-      max-width: 42%;
-      font-size: 10.5px;
-      font-weight: 700;
-      color: #fde047;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: right;
-    }
-
     .hud-duty-chip {
       display: none;
-      margin-top: 5px;
-      padding: 3px 7px;
-      border-radius: 5px;
-      font-size: 10px;
+      margin-top: 3px;
+      font-size: 9.5px;
       font-weight: 700;
-      text-align: center;
-      letter-spacing: 0.02em;
-      background: rgba(16, 185, 129, 0.22);
-      border: 1px solid rgba(52, 211, 153, 0.55);
+      text-align: right;
       color: #6ee7b7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .hud-duty-chip.is-visible {
@@ -454,15 +578,11 @@
     }
 
     .hud-duty-chip.is-alert {
-      background: rgba(185, 28, 28, 0.35);
-      border-color: rgba(248, 113, 113, 0.7);
-      color: #fecaca;
+      color: #fca5a5;
     }
 
     .hud-duty-chip.is-cuffed {
-      background: rgba(30, 64, 175, 0.38);
-      border-color: rgba(96, 165, 250, 0.75);
-      color: #bfdbfe;
+      color: #93c5fd;
     }
 
     /* =====================================================================
@@ -505,7 +625,7 @@
       top: 16px;
       left: 50%;
       transform: translateX(-50%);
-      z-index: 45;
+      z-index: 10020;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -531,66 +651,80 @@
     }
 
     /* =====================================================================
-       MODAL TOKO GEROBAK & ATM
+       MODAL TOKO GEROBAK, ADMIN PANEL & SEMUA MODAL OVERLAY
        ===================================================================== */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 40;
-      background: rgba(15, 23, 42, 0.58);
+      z-index: 9999;
+      background: rgba(15, 23, 42, 0.62);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 12px;
+      overflow: hidden;
     }
 
     .modal-backdrop.is-open {
       display: flex;
     }
 
-    .modal-card {
+    .modal-card,
+    .modal-content {
+      position: relative;
       width: 100%;
-      max-width: 460px;
+      max-width: 560px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      overflow-x: hidden;
       background: #0f172a;
       border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 12px;
-      padding: 20px;
+      padding: 0 18px 18px;
       box-shadow: 0 18px 42px rgba(2, 6, 23, 0.55);
       color: #f8fafc;
     }
 
     .modal-head {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #0f172a;
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding-bottom: 12px;
+      padding: 14px 0 11px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
 
     .modal-title {
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 700;
       color: #ffffff;
+      line-height: 1.25;
     }
 
     .modal-desc {
-      margin-top: 3px;
-      font-size: 12.5px;
+      margin-top: 2px;
+      font-size: 12px;
       color: #cbd5e1;
+      line-height: 1.35;
     }
 
     .modal-close {
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       color: #f8fafc;
-      font-size: 12px;
-      font-weight: 600;
-      min-height: 40px;
-      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      min-width: 34px;
+      min-height: 34px;
+      padding: 6px 11px;
       border-radius: 8px;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -598,7 +732,8 @@
     }
 
     .modal-close:hover {
-      background: rgba(255, 255, 255, 0.2);
+      background: rgba(239, 68, 68, 0.35);
+      border-color: rgba(248, 113, 113, 0.65);
     }
 
     .modal-balance-bar {
@@ -839,7 +974,7 @@
     }
 
     .modal-card.wide {
-      max-width: 620px;
+      max-width: 560px;
     }
 
     .scroll-list {
@@ -954,12 +1089,12 @@
     .login-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 60;
+      z-index: 10010;
       background: rgba(2, 6, 23, 0.78);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 12px;
     }
 
     .login-backdrop.is-open {
@@ -969,10 +1104,12 @@
     .login-card {
       width: 100%;
       max-width: 440px;
+      max-height: 88dvh;
+      overflow-y: auto;
       background: #0f172a;
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 14px;
-      padding: 24px;
+      padding: 20px;
       box-shadow: 0 24px 54px rgba(2, 6, 23, 0.7);
       color: #f8fafc;
     }
@@ -1325,7 +1462,7 @@
       #fashion-modal.is-open,
       #wardrobe-modal.is-open {
         justify-content: flex-end;
-        padding-right: 28px;
+        padding: 12px 24px 12px 12px;
         background: rgba(2, 6, 23, 0.3);
       }
     }
@@ -1525,12 +1662,12 @@
     .player-list-overlay {
       position: fixed;
       inset: 0;
-      z-index: 48;
-      background: rgba(15, 23, 42, 0.45);
+      z-index: 9995;
+      background: rgba(15, 23, 42, 0.55);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 12px;
       pointer-events: none;
     }
 
@@ -1540,12 +1677,16 @@
     }
 
     .player-list-card {
+      position: relative;
       width: 100%;
-      max-width: 480px;
-      background: rgba(15, 23, 42, 0.95);
+      max-width: 560px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      overflow-x: hidden;
+      background: rgba(15, 23, 42, 0.96);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 12px;
-      padding: 18px;
+      padding: 0 18px 18px;
       box-shadow: 0 20px 44px rgba(2, 6, 23, 0.6);
       color: #f8fafc;
       pointer-events: auto;
@@ -2294,54 +2435,31 @@
     body.is-touch-mode .hud-quick-bar {
       top: 10px;
       left: 10px;
-      gap: 5px;
-      max-width: calc(100vw - 210px);
-    }
-
-    body.is-touch-mode .qbtn {
-      width: 36px;
-      height: 36px;
-    }
-
-    body.is-touch-mode .qbtn-mode-hp,
-    body.is-touch-mode .qbtn-voice {
-      height: 36px;
-      padding: 0 9px;
-      font-size: 11px;
+      gap: 6px;
     }
 
     body.is-touch-mode .hud-rp {
       top: 10px;
       right: 10px;
-      width: 188px;
-      max-width: 192px;
-      padding: 7px 8px;
+      min-width: 162px;
+      max-width: 196px;
+      padding: 5px 8px;
     }
 
     body.is-touch-mode .stat-mini-grid {
-      gap: 5px;
+      gap: 4px;
     }
 
     body.is-touch-mode .stat-mini-head {
-      font-size: 9.5px;
+      font-size: 9px;
     }
 
     body.is-touch-mode .money-amount {
       font-size: 10px;
     }
 
-    body.is-touch-mode .hud-role-row {
-      margin-top: 4px;
-      padding-top: 4px;
-    }
-
-    body.is-touch-mode .hud-role-pill,
-    body.is-touch-mode .hud-role-rank {
-      font-size: 9.5px;
-    }
-
     body.is-touch-mode .hud-br-stack {
-      top: 102px;
+      top: 96px;
       bottom: auto;
       right: 10px;
       gap: 4px;
@@ -2942,14 +3060,20 @@
       .modal-backdrop,
       .login-backdrop,
       .player-list-overlay {
-        padding: 10px;
+        padding: 12px;
       }
 
       .modal-card,
       .modal-card.wide,
-      .player-list-card,
+      .modal-content,
+      .player-list-card {
+        max-height: 88dvh;
+        overflow-y: auto;
+        padding: 0 14px 14px;
+      }
+
       .login-card {
-        max-height: 92vh;
+        max-height: 88dvh;
         overflow-y: auto;
         padding: 14px;
       }
@@ -3271,12 +3395,12 @@
     .offer-popup {
       position: fixed;
       inset: 0;
-      z-index: 64;
+      z-index: 10005;
       background: rgba(2, 6, 23, 0.56);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 18px;
+      padding: 12px;
       pointer-events: auto;
     }
 
@@ -3328,55 +3452,65 @@
 <body>
   <canvas id="game-canvas" aria-label="Dunia 3D Kota Priangan Baru"></canvas>
 
-  <!-- Bilah Ikon Mikro Pojok Kiri Atas (PC & HP) -->
-  <nav class="hud-quick-bar" id="hud-quick-bar" aria-label="Menu Cepat">
-    <button type="button" class="qbtn-voice" id="qbtn-voice" title="Proximity Voice Chat [V] — Klik atau tahan V untuk bicara" aria-pressed="false">🔇 Mic Off</button>
-    <button type="button" class="qbtn-mode-hp" id="qbtn-touch-mode" title="Aktifkan / Matikan Mode HP (Layar Sentuh)" aria-pressed="false">Mode HP</button>
-    <button type="button" class="qbtn" id="qbtn-settings" title="Pengaturan [P / Esc]" aria-label="Pengaturan">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-    </button>
-    <button type="button" class="qbtn" id="qbtn-org" title="Organisasi & Instansi [O]" aria-label="Organisasi & Instansi">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M3 21h18" />
-        <path d="M5 21V7l8-4v18" />
-        <path d="M19 21V11l-6-4" />
-        <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
-      </svg>
-    </button>
-    <button type="button" class="qbtn" id="qbtn-players" title="Warga Online [Tab]" aria-label="Warga Online">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-        <circle cx="9" cy="7" r="4" />
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-      </svg>
-    </button>
-    <button type="button" class="qbtn" id="qbtn-chat" title="Tampilkan / Sembunyikan Chat [T]" aria-label="Toggle Chat">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-      </svg>
-    </button>
-    <button type="button" class="qbtn" id="qbtn-hide-hud" title="Mode Bersih / Sembunyikan HUD [H]" aria-label="Sembunyikan HUD">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    </button>
-    <button type="button" class="qbtn qbtn-inv" id="qbtn-inventory" title="Tas Warga [B]" aria-label="Tas Warga">🎒</button>
-    <button type="button" class="qbtn qbtn-job" id="qbtn-job-menu" title="Menu Kerja &amp; Layanan [J]" aria-label="Menu Kerja">💼</button>
-    <button type="button" class="qbtn" id="qbtn-vehicle" title="Garasi &amp; Kendaraan [G]" aria-label="Garasi Kendaraan">🚗</button>
-    <button type="button" class="qbtn" id="qbtn-house" title="Rumah Pribadi &amp; Properti Kota" aria-label="Rumah Pribadi">🏠</button>
-    <button type="button" class="qbtn" id="qbtn-transfer" title="Transfer Uang Antar-Warga [K]" aria-label="Transfer Uang">💸</button>
-    <button type="button" class="qbtn" id="qbtn-gps" title="Navigasi Lokasi (GPS) [M]" aria-label="Navigasi Lokasi GPS">📍</button>
-    <button type="button" class="qbtn tata-ruang-only-ui" id="qbtn-tata-ruang" title="Tata Ruang &amp; Pemekaran Kota [Y]" aria-label="Tata Ruang Kota">🏗️</button>
-    <button type="button" class="qbtn is-admin-qbtn admin-only-ui" id="qbtn-admin" title="Panel Admin [F2]" aria-label="Panel Admin">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-      </svg>
-    </button>
+  <!-- Tombol Menu Utama Kompak Pojok Kiri Atas & Laci Menu (PC & HP) -->
+  <nav class="hud-quick-bar" id="hud-quick-bar" aria-label="Menu Kota">
+    <button type="button" class="hud-menu-toggle" id="hud-menu-toggle" aria-expanded="false" aria-controls="hud-menu-drawer" title="Buka Menu Kota">☰ Menu</button>
+    <div class="hud-menu-drawer" id="hud-menu-drawer" role="menu">
+      <button type="button" class="qbtn qbtn-inv" id="qbtn-inventory" title="Tas Warga [B]" aria-label="Tas Warga"><span>🎒</span><span class="qbtn-label">Tas [B]</span></button>
+      <button type="button" class="qbtn qbtn-job" id="qbtn-job-menu" title="Menu Kerja &amp; Layanan [J]" aria-label="Menu Kerja"><span>💼</span><span class="qbtn-label">Kerja [J]</span></button>
+      <button type="button" class="qbtn" id="qbtn-gps" title="Navigasi Lokasi (GPS) [M]" aria-label="Navigasi Lokasi GPS"><span>📍</span><span class="qbtn-label">GPS [M]</span></button>
+      <button type="button" class="qbtn" id="qbtn-org" title="Organisasi & Instansi [O]" aria-label="Organisasi & Instansi">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 21h18" />
+          <path d="M5 21V7l8-4v18" />
+          <path d="M19 21V11l-6-4" />
+          <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+        </svg>
+        <span class="qbtn-label">Instansi [O]</span>
+      </button>
+      <button type="button" class="qbtn" id="qbtn-transfer" title="Transfer Uang Antar-Warga [K]" aria-label="Transfer Uang"><span>💸</span><span class="qbtn-label">Transfer [K]</span></button>
+      <button type="button" class="qbtn" id="qbtn-vehicle" title="Garasi &amp; Kendaraan [G]" aria-label="Garasi Kendaraan"><span>🚗</span><span class="qbtn-label">Garasi [G]</span></button>
+      <button type="button" class="qbtn" id="qbtn-house" title="Rumah Pribadi &amp; Properti Kota" aria-label="Rumah Pribadi"><span>🏠</span><span class="qbtn-label">Rumah</span></button>
+      <button type="button" class="qbtn" id="qbtn-players" title="Warga Online [Tab]" aria-label="Warga Online">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        <span class="qbtn-label">Warga [Tab]</span>
+      </button>
+      <button type="button" class="qbtn-voice" id="qbtn-voice" title="Proximity Voice Chat [V] — Klik atau tahan V untuk bicara" aria-pressed="false">🔇 Mic Off</button>
+      <button type="button" class="qbtn" id="qbtn-chat" title="Tampilkan / Sembunyikan Chat [T]" aria-label="Toggle Chat">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+        <span class="qbtn-label">Chat [T]</span>
+      </button>
+      <button type="button" class="qbtn-mode-hp" id="qbtn-touch-mode" title="Aktifkan / Matikan Mode HP (Layar Sentuh)" aria-pressed="false">Mode HP</button>
+      <button type="button" class="qbtn" id="qbtn-fullscreen" title="Masuk Layar Penuh (Fullscreen)" aria-label="Toggle Layar Penuh" aria-pressed="false">⛶ Layar Penuh</button>
+      <button type="button" class="qbtn" id="qbtn-hide-hud" title="Mode Bersih / Sembunyikan HUD [H]" aria-label="Sembunyikan HUD">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <span class="qbtn-label">Sembunyi HUD</span>
+      </button>
+      <button type="button" class="qbtn" id="qbtn-settings" title="Pengaturan [P / Esc]" aria-label="Pengaturan">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        <span class="qbtn-label">Pengaturan [P]</span>
+      </button>
+      <button type="button" class="qbtn tata-ruang-only-ui" id="qbtn-tata-ruang" title="Tata Ruang &amp; Pemekaran Kota [Y]" aria-label="Tata Ruang Kota"><span>🏗️</span><span class="qbtn-label">Tata Ruang</span></button>
+      <button type="button" class="qbtn is-admin-qbtn admin-only-ui" id="qbtn-admin" title="Panel Admin [F2]" aria-label="Panel Admin">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+        <span class="qbtn-label">Admin [F2]</span>
+      </button>
+    </div>
   </nav>
 
   <!-- Pengingat Orientasi Landscape untuk HP Tegak (Portrait) -->
@@ -3442,8 +3576,13 @@
     <div class="hud-policy-banner" id="hud-policy-banner" role="status"></div>
   </div>
 
-  <!-- HUD Status Warga Priangan Baru Minimalis (Pojok Kanan Atas) -->
+  <!-- HUD Status Warga Priangan Baru Ringkas & Semi-Transparan (Pojok Kanan Atas) -->
   <aside class="hud-rp" aria-label="Status Warga Priangan Baru">
+    <div class="hud-identity-row">
+      <span class="hud-player-name" id="hud-name-text">Warga</span>
+      <span class="hud-role-pill" id="hud-job-text">Warga</span>
+    </div>
+
     <div class="stat-mini-grid">
       <div class="stat-mini-item" title="Kesehatan (HP)">
         <div class="stat-mini-head">
@@ -3480,20 +3619,19 @@
 
     <div class="money-compact-grid">
       <div class="money-cell">
-        <span class="money-label">Tunai</span>
+        <span class="money-label">Rp</span>
         <span class="money-amount" id="hud-cash-text">Rp 50.000</span>
       </div>
       <div class="money-cell is-bank">
-        <span class="money-label">Bank</span>
+        <span class="money-label">ATM</span>
         <span class="money-amount bank" id="hud-bank-text">Rp 250.000</span>
       </div>
     </div>
 
     <div class="hud-role-row">
-      <span class="hud-role-pill" id="hud-job-text">Warga</span>
       <span class="hud-role-rank" id="hud-org-text">Warga Biasa</span>
+      <span class="hud-duty-chip" id="hud-duty-chip">ON DUTY</span>
     </div>
-    <div class="hud-duty-chip" id="hud-duty-chip">ON DUTY</div>
   </aside>
 
   <div class="ann-banner" id="ann-banner" role="alert" aria-live="assertive">
@@ -3544,7 +3682,7 @@
         </div>
         <div style="display: flex; gap: 6px; align-items: center;">
           <button type="button" class="btn-gold" id="player-list-transfer-btn" style="padding: 6px 10px; font-size: 12px;">💸 Transfer Uang</button>
-          <button type="button" class="modal-close" id="player-list-close-btn">Tutup [TAB]</button>
+          <button type="button" class="modal-close" id="player-list-close-btn" title="Tutup [TAB]" aria-label="Tutup daftar warga">✕</button>
         </div>
       </div>
       <div class="menu-list scroll-list" id="player-list-body" style="max-height: 56vh;"></div>
@@ -3673,7 +3811,7 @@
           <h2 class="modal-title" id="shop-modal-title">Jajanan Kaki Lima Priangan Baru</h2>
           <p class="modal-desc">Beli makanan atau minuman langsung masuk ke Tas Warga [B], lalu gunakan kapan saja.</p>
         </div>
-        <button type="button" class="modal-close" id="shop-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="shop-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span>Uang Tunai: <strong class="money-amount" id="shop-cash-text">Rp 50.000</strong></span>
@@ -3691,7 +3829,7 @@
           <h2 class="modal-title" id="inventory-modal-title">🎒 Tas Warga Priangan Baru</h2>
           <p class="modal-desc">Simpan barang bawaan &amp; alat kerja Anda (tersimpan otomatis di akun).</p>
         </div>
-        <button type="button" class="modal-close" id="inventory-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="inventory-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span>Kapasitas Tas: <strong id="inventory-slots-text" style="color: #fde047;">0 / 12 Slot</strong></span>
@@ -3731,7 +3869,7 @@
           <h2 class="modal-title" id="warung-modal-title">🏪 Warung Priangan Baru</h2>
           <p class="modal-desc">Beli minuman, makanan, serta perlengkapan kerja RP langsung masuk ke Tas Warga.</p>
         </div>
-        <button type="button" class="modal-close" id="warung-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="warung-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span>Uang Tunai: <strong class="money-amount" id="warung-cash-text">Rp 50.000</strong></span>
@@ -3749,7 +3887,7 @@
           <h2 class="modal-title" id="job-menu-title">💼 Menu Aksi Pekerjaan</h2>
           <p class="modal-desc" id="job-menu-desc">Ambil stok dari Loker Kantor dan tawarkan layanan langsung ke warga terdekat (&lt; 4 meter).</p>
         </div>
-        <button type="button" class="modal-close" id="job-menu-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="job-menu-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span>Tunai Anda: <strong class="money-amount" id="job-menu-cash-text">Rp 50.000</strong></span>
@@ -3767,7 +3905,7 @@
           <h2 class="modal-title" id="self-service-title">🏧 Loket Layanan Mandiri</h2>
           <p class="modal-desc" id="self-service-desc">Layanan otomatis kantor saat petugas sedang offline.</p>
         </div>
-        <button type="button" class="modal-close" id="self-service-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="self-service-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span>Uang Tunai: <strong class="money-amount" id="self-service-cash-text">Rp 50.000</strong></span>
@@ -3795,7 +3933,7 @@
   </div>
 
   <!-- Pop-up Konfirmasi Mengundurkan Diri (Resign) -->
-  <div class="offer-popup" id="resign-confirm-modal" style="z-index: 72;" role="dialog" aria-modal="true" aria-labelledby="resign-confirm-title">
+  <div class="offer-popup" id="resign-confirm-modal" style="z-index: 10008;" role="dialog" aria-modal="true" aria-labelledby="resign-confirm-title">
     <div class="offer-popup-card" style="border-color: rgba(248, 113, 113, 0.7);">
       <div class="offer-popup-head" id="resign-confirm-title" style="color: #fca5a5;">⚠️ Konfirmasi Mengundurkan Diri</div>
       <div class="offer-popup-msg" id="resign-confirm-msg">Apakah Anda yakin ingin mengundurkan diri?</div>
@@ -3814,7 +3952,7 @@
           <h2 class="modal-title" id="atm-modal-title">Mesin ATM Asia Afrika</h2>
           <p class="modal-desc">Kelola uang tunai dan saldo bank Anda secara instan.</p>
         </div>
-        <button type="button" class="modal-close" id="atm-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="atm-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <div>
@@ -3860,7 +3998,7 @@
           <h2 class="modal-title" id="transfer-modal-title">💸 Transfer Uang Antar-Warga</h2>
           <p class="modal-desc">Kirim uang tunai langsung ke warga terdekat (&lt; 4 meter) atau jarak jauh via daftar warga online.</p>
         </div>
-        <button type="button" class="modal-close" id="transfer-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="transfer-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span>Uang Tunai Anda: <strong class="money-amount" id="transfer-cash-text">Rp 50.000</strong></span>
@@ -3911,7 +4049,7 @@
           <h2 class="modal-title" id="police-rp-title">Tindakan Petugas Keamanan</h2>
           <p class="modal-desc" id="police-rp-target-desc">Target Warga di Jarak Dekat</p>
         </div>
-        <button type="button" class="modal-close" id="police-rp-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="police-rp-close-btn">✕</button>
       </div>
       <div class="ktp-card" id="police-rp-ktp-box">
         <div class="ktp-row"><span class="ktp-label">Nama Warga</span><span class="ktp-val" id="ktp-name">-</span></div>
@@ -3938,7 +4076,7 @@
           <h2 class="modal-title" id="job-center-title">Bursa Kerja Priangan Baru</h2>
           <p class="modal-desc">4 Kategori Pekerjaan · Bebas, Instansi Publik, Bisnis Komunitas &amp; Sisi Gelap.</p>
         </div>
-        <button type="button" class="modal-close" id="job-center-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="job-center-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span class="money-label">Profesi Aktif Saat Ini</span>
@@ -3956,7 +4094,7 @@
           <h2 class="modal-title" id="admin-modal-title">Admin Control Panel · Kota Priangan Baru</h2>
           <p class="modal-desc">Gunakan perintah /ann [pesan] di chat untuk pengumuman server.</p>
         </div>
-        <button type="button" class="modal-close" id="admin-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="admin-close-btn">✕</button>
       </div>
 
       <div class="admin-section">
@@ -4063,7 +4201,7 @@
           <h2 class="modal-title" id="org-modal-title">Organisasi &amp; Instansi Priangan Baru</h2>
           <p class="modal-desc" id="org-modal-desc">Hierarki pemerintahan kota, juragan bisnis, dan warga.</p>
         </div>
-        <button type="button" class="modal-close" id="org-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="org-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar">
         <span class="money-label" id="org-self-summary">Status: Warga Biasa</span>
@@ -4081,7 +4219,7 @@
           <h2 class="modal-title" id="balaikota-modal-title">Balai Kota Priangan Baru · Tata Kelola &amp; Kebijakan</h2>
           <p class="modal-desc" id="balaikota-modal-desc">Kebijakan fiskal, program prioritas, ketertiban kota &amp; papan transparansi publik.</p>
         </div>
-        <button type="button" class="modal-close" id="balaikota-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="balaikota-close-btn">✕</button>
       </div>
       <div class="policy-tabs" id="bk-tabs" role="tablist" aria-label="Menu Balai Kota">
         <button type="button" class="settings-tab-btn is-active" data-bk-tab="govern" role="tab" aria-selected="true">🏛️ Tata Kelola Wali Kota</button>
@@ -4113,7 +4251,7 @@
           <h2 class="modal-title" id="invite-modal-title">Tawaran Bergabung Instansi</h2>
           <p class="modal-desc">Konfirmasi perekrutan jabatan baru di Kota Priangan Baru.</p>
         </div>
-        <button type="button" class="modal-close" id="invite-close-btn">Tolak</button>
+        <button type="button" class="modal-close" id="invite-close-btn" title="Tolak" aria-label="Tolak tawaran">✕</button>
       </div>
       <div class="modal-balance-bar" style="margin-top: 14px;">
         <span id="invite-message-text" style="color: #f8fafc; line-height: 1.45;"></span>
@@ -4133,7 +4271,7 @@
           <h2 class="modal-title" id="pengepul-modal-title">Pengepul Hasil Ikan &amp; Tambang</h2>
           <p class="modal-desc">Jual ikan hasil pancingan dan batu/bijih tambang dari Tas Warga [B] menjadi uang tunai.</p>
         </div>
-        <button type="button" class="modal-close" id="pengepul-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="pengepul-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid">
         <div class="modal-stat-box">
@@ -4160,7 +4298,7 @@
           <h2 class="modal-title" id="vehicle-modal-title">Showroom &amp; Garasi Kendaraan</h2>
           <p class="modal-desc" id="vehicle-modal-desc">Pilih kendaraan milik Anda yang siap dikendarai atau beli langsung dari Dealer Otomotif.</p>
         </div>
-        <button type="button" class="modal-close" id="vehicle-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="vehicle-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid">
         <div class="modal-stat-box">
@@ -4184,7 +4322,7 @@
           <h2 class="modal-title" id="gps-modal-title">📍 Navigasi Lokasi (GPS Kota Priangan Baru)</h2>
           <p class="modal-desc">Pilih bangunan atau zona kerja di bawah ini untuk memunculkan penunjuk arah 3D &amp; jarak meter secara langsung.</p>
         </div>
-        <button type="button" class="modal-close" id="gps-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="gps-close-btn">✕</button>
       </div>
       <div class="modal-balance-bar" style="margin-top: 12px; gap: 10px; flex-wrap: wrap;">
         <span class="money-label" id="gps-active-text">GPS Saat Ini: Tidak ada tujuan aktif</span>
@@ -4202,7 +4340,7 @@
           <h2 class="modal-title" id="public-info-modal-title">📰 Papan Informasi Publik Kota Priangan Baru</h2>
           <p class="modal-desc">Transparansi Kebijakan Wali Kota, Saldo Kas Kota &amp; Siaran Berita Jurnalis terkini.</p>
         </div>
-        <button type="button" class="modal-close" id="public-info-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="public-info-close-btn">✕</button>
       </div>
       <div class="scroll-list" id="public-info-body" style="max-height: 62vh; margin-top: 12px;"></div>
     </div>
@@ -4216,7 +4354,7 @@
           <h2 class="modal-title" id="house-modal-title">🏡 Properti &amp; Rumah Pribadi Kota Priangan Baru</h2>
           <p class="modal-desc">100% dana pembelian rumah langsung masuk ke Kas Kota (cityTreasury) untuk pembangunan &amp; layanan warga.</p>
         </div>
-        <button type="button" class="modal-close" id="house-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="house-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid" style="grid-template-columns: repeat(3, 1fr);">
         <div class="modal-stat-box">
@@ -4245,7 +4383,7 @@
           <h2 class="modal-title" id="angkot-modal-title">Halte Angkot Priangan Baru · Rute Cepat</h2>
           <p class="modal-desc" id="angkot-modal-desc">Pilih halte tujuan untuk berpindah cepat antar kawasan Kota Priangan Baru.</p>
         </div>
-        <button type="button" class="modal-close" id="angkot-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="angkot-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid">
         <div class="modal-stat-box">
@@ -4269,7 +4407,7 @@
           <h2 class="modal-title" id="tata-ruang-modal-title">Dinas Tata Ruang &amp; Pemekaran Kota Priangan Baru</h2>
           <p class="modal-desc">Buka blok perumahan baru dan aktifkan mode pembangunan kavling warga.</p>
         </div>
-        <button type="button" class="modal-close" id="tata-ruang-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="tata-ruang-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid" style="grid-template-columns: repeat(3, 1fr);">
         <div class="modal-stat-box">
@@ -4303,7 +4441,7 @@
           <h2 class="modal-title" id="plot-modal-title">Tata Ruang Kavling</h2>
           <p class="modal-desc" id="plot-modal-desc">Pilih bangunan untuk dibangun di kavling ini.</p>
         </div>
-        <button type="button" class="modal-close" id="plot-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="plot-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid">
         <div class="modal-stat-box">
@@ -4327,7 +4465,7 @@
           <h2 class="modal-title" id="fashion-modal-title">Butik &amp; Distro Priangan Baru</h2>
           <p class="modal-desc">Coba preview pakaian pada karakter Anda sebelum membeli. Pajak transaksi masuk ke Kas Pemkot.</p>
         </div>
-        <button type="button" class="modal-close" id="fashion-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="fashion-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid">
         <div class="modal-stat-box">
@@ -4372,7 +4510,7 @@
           <h2 class="modal-title" id="wardrobe-modal-title">Lemari Pakaian Pribadi</h2>
           <p class="modal-desc" id="wardrobe-modal-desc">Ganti pakaian, bawahan, topi, atau warna kain yang sudah Anda miliki secara gratis.</p>
         </div>
-        <button type="button" class="modal-close" id="wardrobe-close-btn">Tutup [ESC]</button>
+        <button type="button" class="modal-close" id="wardrobe-close-btn">✕</button>
       </div>
       <div class="modal-stat-grid">
         <div class="modal-stat-box">
@@ -4413,7 +4551,7 @@
           <h2 class="modal-title" id="settings-modal-title">Pengaturan Kota Priangan Baru RP</h2>
           <p class="modal-desc">Setelan tersimpan otomatis di peramban dan langsung diterapkan ke game.</p>
         </div>
-        <button type="button" class="modal-close" id="settings-close-btn">Tutup</button>
+        <button type="button" class="modal-close" id="settings-close-btn" title="Tutup [ESC]" aria-label="Tutup pengaturan">✕</button>
       </div>
 
       <div class="settings-tabs" role="tablist" aria-label="Kategori Pengaturan">
@@ -4452,6 +4590,16 @@
               <div class="settings-group-desc">Menyembunyikan atau menampilkan papan nama di atas kepala warga lain.</div>
             </div>
             <button type="button" class="settings-switch-btn is-on" id="settings-nametag-toggle" aria-pressed="true">ON</button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-toggle-row">
+            <div>
+              <div class="settings-group-title">Mode Layar Penuh (Fullscreen)</div>
+              <div class="settings-group-desc">Perluas tampilan ke seluruh layar (otomatis kunci lanskap pada Mode HP).</div>
+            </div>
+            <button type="button" class="settings-switch-btn" id="settings-fullscreen-toggle" aria-pressed="false">⛶ Fullscreen</button>
           </div>
         </div>
       </div>
@@ -10566,6 +10714,7 @@
     }
 
     // Referensi DOM HUD & Modal
+    const hudNameText = document.getElementById('hud-name-text');
     const hudHpText = document.getElementById('hud-hp-text');
     const hudHpBar = document.getElementById('hud-hp-bar');
     const hudHungerText = document.getElementById('hud-hunger-text');
@@ -10578,6 +10727,9 @@
     const hudOrgText = document.getElementById('hud-org-text');
     const vehicleBadgeEl = document.getElementById('vehicle-badge');
 
+    const hudQuickBarEl = document.getElementById('hud-quick-bar');
+    const hudMenuToggleEl = document.getElementById('hud-menu-toggle');
+    const hudMenuDrawerEl = document.getElementById('hud-menu-drawer');
     const qbtnSettingsEl = document.getElementById('qbtn-settings');
     const qbtnOrgEl = document.getElementById('qbtn-org');
     const qbtnPlayersEl = document.getElementById('qbtn-players');
@@ -10811,17 +10963,24 @@
     let lastRenderedBank = -1;
     let lastRenderedJob = '__init__';
     let lastRenderedOrg = '__init__';
+    let lastRenderedPlayerName = '__init__';
 
     function updateRpHud(force = false) {
       const hpInt = Math.ceil(rpState.hp);
       const hungerInt = Math.round(rpState.hunger);
       const thirstInt = Math.round(rpState.thirst);
+      const playerNameLabel = String(rpState.playerName || 'Warga').trim() || 'Warga';
       const activeJobTitle = rpState.activeJobId && JOB_MAP[rpState.activeJobId]
         ? JOB_MAP[rpState.activeJobId].shortTitle
         : 'Warga';
       const orgLabel = rpState.rankLevel >= 1 && rpState.rankTitle
         ? rpState.rankTitle
         : 'Warga Biasa';
+
+      if (hudNameText && (force || playerNameLabel !== lastRenderedPlayerName)) {
+        lastRenderedPlayerName = playerNameLabel;
+        hudNameText.textContent = playerNameLabel;
+      }
 
       if (force || hpInt !== lastRenderedHp) {
         lastRenderedHp = hpInt;
@@ -11516,10 +11675,12 @@
     const trExpandHousingBtn = document.getElementById('tr-expand-housing-btn');
     const trTpHousingBtn = document.getElementById('tr-tp-housing-btn');
 
+    const qbtnFullscreenEl = document.getElementById('qbtn-fullscreen');
     const settingsModalEl = document.getElementById('settings-modal');
     const settingsCloseBtn = document.getElementById('settings-close-btn');
     const settingsFpsToggleBtn = document.getElementById('settings-fps-toggle');
     const settingsNametagToggleBtn = document.getElementById('settings-nametag-toggle');
+    const settingsFullscreenToggleBtn = document.getElementById('settings-fullscreen-toggle');
     const settingsSensRangeEl = document.getElementById('settings-sens-range');
     const settingsSensValEl = document.getElementById('settings-sens-val');
     const settingsAccEmailEl = document.getElementById('settings-acc-email');
@@ -11580,6 +11741,7 @@
       const resolvedModal = type === 'urban_plot'
         ? 'plot'
         : (type === 'self_service_kiosk' ? 'self_service' : type);
+      if (typeof closeHudMenuDrawer === 'function') closeHudMenuDrawer();
       activeModal = resolvedModal;
       document.body.classList.add('has-active-modal');
       isTabOpen = false;
@@ -13851,26 +14013,31 @@
     const incomingSignalState = new Map();
 
     function updateVoiceHudButton() {
-      if (!qbtnVoiceEl) return;
-      qbtnVoiceEl.classList.remove('is-mic-on', 'is-speaking', 'is-denied');
-      if (voicePermissionPending) {
-        qbtnVoiceEl.textContent = '⏳ Izin Mic...';
-        qbtnVoiceEl.setAttribute('aria-pressed', 'false');
-        return;
-      }
-      if (localVoiceEnabled) {
-        qbtnVoiceEl.setAttribute('aria-pressed', 'true');
-        qbtnVoiceEl.classList.add('is-mic-on');
-        if (localIsSpeaking) {
-          qbtnVoiceEl.classList.add('is-speaking');
-          qbtnVoiceEl.textContent = '🔊 Bicara';
+      if (qbtnVoiceEl) {
+        qbtnVoiceEl.classList.remove('is-mic-on', 'is-speaking', 'is-denied');
+        if (voicePermissionPending) {
+          qbtnVoiceEl.textContent = '⏳ Izin Mic...';
+          qbtnVoiceEl.setAttribute('aria-pressed', 'false');
+        } else if (localVoiceEnabled) {
+          qbtnVoiceEl.setAttribute('aria-pressed', 'true');
+          qbtnVoiceEl.classList.add('is-mic-on');
+          if (localIsSpeaking) {
+            qbtnVoiceEl.classList.add('is-speaking');
+            qbtnVoiceEl.textContent = '🔊 Bicara';
+          } else {
+            qbtnVoiceEl.textContent = '🎙️ Mic On';
+          }
         } else {
-          qbtnVoiceEl.textContent = '🎙️ Mic On';
+          qbtnVoiceEl.setAttribute('aria-pressed', 'false');
+          if (voicePermissionDenied) qbtnVoiceEl.classList.add('is-denied');
+          qbtnVoiceEl.textContent = '🔇 Mic Off';
         }
-      } else {
-        qbtnVoiceEl.setAttribute('aria-pressed', 'false');
-        if (voicePermissionDenied) qbtnVoiceEl.classList.add('is-denied');
-        qbtnVoiceEl.textContent = '🔇 Mic Off';
+      }
+      if (hudMenuToggleEl) {
+        hudMenuToggleEl.classList.toggle('is-mic-live', Boolean(localVoiceEnabled));
+        hudMenuToggleEl.textContent = localVoiceEnabled
+          ? (localIsSpeaking ? '☰ Menu · 🔊' : '☰ Menu · 🎙️')
+          : '☰ Menu';
       }
     }
     updateVoiceHudButton();
@@ -21297,6 +21464,7 @@
         return;
       }
 
+      enterFullscreen();
       isLoginBusy = true;
       setAuthButtonsDisabled(true);
       setLoginStatusNote('Membuka jendela masuk Akun Google...');
@@ -21337,6 +21505,7 @@
         return;
       }
 
+      enterFullscreen();
       isLoginBusy = true;
       setAuthButtonsDisabled(true);
       setLoginStatusNote(mode === 'register' ? 'Mendaftarkan akun baru...' : 'Memverifikasi akun...');
@@ -21378,6 +21547,8 @@
         setLoginError('Nama Karakter RP minimal 2 huruf.');
         return;
       }
+
+      enterFullscreen();
 
       isLoginBusy = true;
       setAuthButtonsDisabled(true);
@@ -22134,10 +22305,95 @@
       }
     }
 
+    function getFullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+    }
+
+    function lockLandscapeIfTouch() {
+      if (!isMobileTouchMode && !isTouchHardware) return;
+      try {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      } catch {
+        // Abaikan jika browser/perangkat tidak mendukung lock orientasi
+      }
+    }
+
+    function updateFullscreenUI() {
+      const isFs = Boolean(getFullscreenElement());
+      if (qbtnFullscreenEl) {
+        qbtnFullscreenEl.textContent = isFs ? '🗗 Keluar Fullscreen' : '⛶ Layar Penuh';
+        qbtnFullscreenEl.classList.toggle('is-active', isFs);
+        qbtnFullscreenEl.setAttribute('aria-pressed', String(isFs));
+        qbtnFullscreenEl.title = isFs ? 'Keluar dari Layar Penuh' : 'Masuk Layar Penuh (Fullscreen)';
+      }
+      if (settingsFullscreenToggleBtn) {
+        settingsFullscreenToggleBtn.textContent = isFs ? '🗗 Keluar' : '⛶ Fullscreen';
+        settingsFullscreenToggleBtn.classList.toggle('is-on', isFs);
+        settingsFullscreenToggleBtn.setAttribute('aria-pressed', String(isFs));
+      }
+    }
+
+    function enterFullscreen() {
+      try {
+        if (!getFullscreenElement()) {
+          const el = document.documentElement;
+          const req =
+            el.requestFullscreen ||
+            el.webkitRequestFullscreen ||
+            el.mozRequestFullScreen ||
+            el.msRequestFullscreen;
+          if (typeof req === 'function') {
+            const res = req.call(el);
+            if (res && typeof res.then === 'function') {
+              res.then(() => {
+                lockLandscapeIfTouch();
+                updateFullscreenUI();
+                syncViewportAndRendererSize();
+              }).catch(() => {});
+            }
+          }
+        }
+      } catch {
+        // Abaikan jika peramban membatasi fullscreen otomatis
+      }
+      lockLandscapeIfTouch();
+      updateFullscreenUI();
+    }
+
+    function exitFullscreen() {
+      try {
+        const exitFn =
+          document.exitFullscreen ||
+          document.webkitExitFullscreen ||
+          document.mozCancelFullScreen ||
+          document.msExitFullscreen;
+        if (typeof exitFn === 'function') {
+          const res = exitFn.call(document);
+          if (res && typeof res.catch === 'function') res.catch(() => {});
+        }
+      } catch {
+        // Abaikan
+      }
+    }
+
+    function toggleFullscreen() {
+      if (getFullscreenElement()) {
+        exitFullscreen();
+      } else {
+        enterFullscreen();
+      }
+    }
+
     function toggleHudVisibility(forceState = null) {
       isHudHidden = forceState === null ? !isHudHidden : Boolean(forceState);
       document.body.classList.toggle('is-hud-hidden', isHudHidden);
       qbtnHideHudEl.classList.toggle('is-active', isHudHidden);
+      const labelEl = qbtnHideHudEl.querySelector('.qbtn-label');
+      if (labelEl) {
+        labelEl.textContent = isHudHidden ? 'Tampilkan HUD' : 'Sembunyi HUD';
+      }
     }
 
     function renderSettingsModal() {
@@ -22151,6 +22407,8 @@
       settingsNametagToggleBtn.classList.toggle('is-on', gameSettings.showNametags);
       settingsNametagToggleBtn.textContent = gameSettings.showNametags ? 'ON' : 'OFF';
       settingsNametagToggleBtn.setAttribute('aria-pressed', String(gameSettings.showNametags));
+
+      updateFullscreenUI();
 
       settingsSensRangeEl.value = String(gameSettings.sensitivity);
       settingsSensValEl.textContent = `${gameSettings.sensitivity.toFixed(1)}x`;
@@ -22204,6 +22462,7 @@
     }
 
     applyGameSettings();
+    updateFullscreenUI();
     updateCityPolicyHudBanner();
     updatePublicInfoBoardCanvas();
 
@@ -22241,6 +22500,19 @@
       gameSettings.showNametags = !gameSettings.showNametags;
       applyGameSettings();
     });
+
+    if (settingsFullscreenToggleBtn) {
+      settingsFullscreenToggleBtn.addEventListener('click', () => {
+        toggleFullscreen();
+      });
+    }
+
+    if (qbtnFullscreenEl) {
+      qbtnFullscreenEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFullscreen();
+      });
+    }
 
     settingsSensRangeEl.addEventListener('input', () => {
       gameSettings.sensitivity = Math.min(2.5, Math.max(0.2, Number(settingsSensRangeEl.value) || 1.0));
@@ -22319,7 +22591,43 @@
       });
     }
 
-    // Bilah Ikon Mikro Pojok Kiri Atas
+    let isHudMenuOpen = false;
+    function setHudMenuOpen(nextOpen) {
+      isHudMenuOpen = Boolean(nextOpen);
+      document.body.classList.toggle('is-menu-open', isHudMenuOpen);
+      if (hudMenuToggleEl) {
+        hudMenuToggleEl.setAttribute('aria-expanded', String(isHudMenuOpen));
+      }
+    }
+
+    function closeHudMenuDrawer() {
+      if (isHudMenuOpen) setHudMenuOpen(false);
+    }
+
+    if (hudMenuToggleEl) {
+      hudMenuToggleEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (activeModal) return;
+        setHudMenuOpen(!isHudMenuOpen);
+      });
+    }
+
+    if (hudMenuDrawerEl) {
+      hudMenuDrawerEl.addEventListener('click', (e) => {
+        const clickedItem = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (clickedItem) {
+          window.setTimeout(() => closeHudMenuDrawer(), 0);
+        }
+      });
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!isHudMenuOpen) return;
+      if (hudQuickBarEl && e.target && hudQuickBarEl.contains(e.target)) return;
+      closeHudMenuDrawer();
+    });
+
+    // Bilah Menu Kota Pojok Kiri Atas
     qbtnSettingsEl.addEventListener('click', (e) => {
       e.stopPropagation();
       if (activeModal === 'settings') closeModal();
@@ -22608,6 +22916,8 @@
       if (e.code === 'Escape') {
         if (resignConfirmModalEl && resignConfirmModalEl.classList.contains('is-open')) {
           closeResignConfirmModal();
+        } else if (isHudMenuOpen) {
+          closeHudMenuDrawer();
         } else if (activeModal) {
           closeModal();
         } else if (!isPointerLocked && (performance.now() - lastPointerUnlockAt) > 150 && !e.repeat) {
@@ -22760,6 +23070,7 @@
     });
 
     canvas.addEventListener('click', () => {
+      closeHudMenuDrawer();
       if (isMobileTouchMode || !hasEnteredGame || activeModal || isChatOpen) return;
       if (!isPointerLocked && canvas.requestPointerLock) {
         canvas.requestPointerLock();
@@ -23938,15 +24249,34 @@
     animate();
 
     // =========================================================================
-    // 10. RESPONSIVE VIEWPORT RESIZE
+    // 10. RESPONSIVE VIEWPORT RESIZE & FULLSCREEN SYNC
     // =========================================================================
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
+    function syncViewportAndRendererSize() {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
       updateRendererPixelRatio();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setSize(w, h);
       updateOrientationClass();
+    }
+
+    function handleFullscreenStateChange() {
+      updateFullscreenUI();
+      if (getFullscreenElement()) {
+        lockLandscapeIfTouch();
+      }
+      syncViewportAndRendererSize();
+      window.requestAnimationFrame(() => syncViewportAndRendererSize());
+    }
+
+    window.addEventListener('resize', syncViewportAndRendererSize);
+    window.addEventListener('orientationchange', () => {
+      syncViewportAndRendererSize();
+      window.setTimeout(syncViewportAndRendererSize, 120);
     });
+    document.addEventListener('fullscreenchange', handleFullscreenStateChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenStateChange);
   </script>
 </body>
 </html>
