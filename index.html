@@ -1328,9 +1328,33 @@
     .chat-msg.ic { color: #f8fafc; }
     .chat-msg.me { color: #f0abfc; font-style: italic; }
     .chat-msg.do { color: #7dd3fc; font-style: italic; }
-    .chat-msg.ooc { color: #cbd5e1; }
+    .chat-msg.ooc,
+    .chat-msg.global { color: #cbd5e1; }
     .chat-msg.sys { color: #fde047; font-size: 11.5px; }
     .chat-msg.ann { color: #fca5a5; font-weight: 700; }
+
+    .chat-channel-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 0 5px;
+      margin-right: 5px;
+      border-radius: 4px;
+      font-style: normal;
+      letter-spacing: 0.02em;
+    }
+
+    .chat-channel-badge.is-ic {
+      background: rgba(16, 185, 129, 0.24);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+    }
+
+    .chat-channel-badge.is-global {
+      background: rgba(59, 130, 246, 0.24);
+      color: #93c5fd;
+      border: 1px solid rgba(96, 165, 250, 0.45);
+    }
 
     .chat-admin-badge {
       display: inline-block;
@@ -1350,12 +1374,60 @@
       display: none;
     }
 
+    .chat-channel-row {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding-top: 6px;
+    }
+
+    .chat-box.is-typing .chat-channel-row {
+      display: flex;
+    }
+
+    .chat-channel-btns {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .chat-channel-btn {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .chat-channel-btn.is-active[data-channel="ic"] {
+      background: rgba(16, 185, 129, 0.28);
+      border-color: #34d399;
+      color: #ecfdf5;
+    }
+
+    .chat-channel-btn.is-active[data-channel="global"] {
+      background: rgba(37, 99, 235, 0.35);
+      border-color: #60a5fa;
+      color: #eff6ff;
+    }
+
+    .chat-channel-meta {
+      font-size: 10px;
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+
     .chat-input-row {
       display: none;
       align-items: center;
       gap: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.14);
-      padding-top: 6px;
+      padding-top: 2px;
     }
 
     .chat-box.is-typing .chat-input-row {
@@ -1417,17 +1489,19 @@
 
     .player-list-overlay.is-open {
       display: flex;
+      pointer-events: auto;
     }
 
     .player-list-card {
       width: 100%;
-      max-width: 440px;
+      max-width: 480px;
       background: rgba(15, 23, 42, 0.95);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 12px;
       padding: 18px;
       box-shadow: 0 20px 44px rgba(2, 6, 23, 0.6);
       color: #f8fafc;
+      pointer-events: auto;
     }
 
     .player-row {
@@ -1440,6 +1514,13 @@
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 7px;
       font-size: 13px;
+    }
+
+    .player-row-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
     }
 
     .player-id-wrap {
@@ -1470,6 +1551,48 @@
       font-weight: 600;
       color: #86efac;
       white-space: nowrap;
+    }
+
+    .transfer-tab-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .transfer-tab-btn {
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(30, 41, 59, 0.85);
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .transfer-tab-btn.is-active {
+      background: rgba(16, 185, 129, 0.25);
+      border-color: #34d399;
+      color: #ecfdf5;
+    }
+
+    .transfer-quick-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .transfer-form-box {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 9px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
     /* Banner Pengumuman Server (/ann) & UI Khusus Admin */
@@ -3197,6 +3320,7 @@
     <button type="button" class="qbtn qbtn-job" id="qbtn-job-menu" title="Menu Kerja &amp; Layanan [J]" aria-label="Menu Kerja">💼</button>
     <button type="button" class="qbtn" id="qbtn-vehicle" title="Garasi &amp; Kendaraan [G]" aria-label="Garasi Kendaraan">🚗</button>
     <button type="button" class="qbtn" id="qbtn-house" title="Rumah Pribadi &amp; Properti Kota" aria-label="Rumah Pribadi">🏠</button>
+    <button type="button" class="qbtn" id="qbtn-transfer" title="Transfer Uang Antar-Warga [K]" aria-label="Transfer Uang">💸</button>
     <button type="button" class="qbtn" id="qbtn-gps" title="Navigasi Lokasi (GPS) [M]" aria-label="Navigasi Lokasi GPS">📍</button>
     <button type="button" class="qbtn tata-ruang-only-ui" id="qbtn-tata-ruang" title="Tata Ruang &amp; Pemekaran Kota [Y]" aria-label="Tata Ruang Kota">🏗️</button>
     <button type="button" class="qbtn is-admin-qbtn admin-only-ui" id="qbtn-admin" title="Panel Admin [F2]" aria-label="Panel Admin">
@@ -3340,6 +3464,13 @@
   <section class="chat-box" id="chat-box" aria-label="Chat Roleplay Priangan Baru">
     <div class="chat-messages" id="chat-messages"></div>
     <div class="chat-hint" id="chat-hint"></div>
+    <div class="chat-channel-row" id="chat-channel-row">
+      <div class="chat-channel-btns">
+        <button type="button" class="chat-channel-btn is-active" id="chat-ch-ic" data-channel="ic">[IC / Ngomong Dekat]</button>
+        <button type="button" class="chat-channel-btn" id="chat-ch-global" data-channel="global">[Warga / Global]</button>
+      </div>
+      <span class="chat-channel-meta" id="chat-channel-meta">Radius &lt; 15m · Bubble 5d</span>
+    </div>
     <form class="chat-input-row" id="chat-form">
       <input
         type="text"
@@ -3347,7 +3478,7 @@
         id="chat-input"
         maxlength="160"
         autocomplete="off"
-        placeholder="Ketik pesan, /me, /do, /ooc..."
+        placeholder="Ngomong dekat (<15m), /me, /do..."
       />
       <button type="submit" class="chat-send-btn">Kirim</button>
       <button type="button" class="chat-close-btn" id="chat-close-btn" title="Tutup [Esc]" aria-label="Tutup chat">✕</button>
@@ -3362,9 +3493,12 @@
           <h2 class="modal-title">Warga Online Kota Priangan Baru</h2>
           <p class="modal-desc" id="player-list-meta">1 Warga di Alun-Alun Priangan Baru</p>
         </div>
-        <button type="button" class="modal-close" id="player-list-close-btn">Tutup [TAB]</button>
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <button type="button" class="btn-gold" id="player-list-transfer-btn" style="padding: 6px 10px; font-size: 12px;">💸 Transfer Uang</button>
+          <button type="button" class="modal-close" id="player-list-close-btn">Tutup [TAB]</button>
+        </div>
       </div>
-      <div class="menu-list" id="player-list-body"></div>
+      <div class="menu-list scroll-list" id="player-list-body" style="max-height: 56vh;"></div>
     </div>
   </div>
 
@@ -3661,6 +3795,62 @@
           <button type="button" class="btn-atm deposit" data-atm-action="deposit" data-amount="100000">Rp 100.000</button>
         </div>
       </div>
+
+      <div class="atm-section">
+        <div class="atm-section-label">Layanan Transfer Antar-Warga (m-Banking)</div>
+        <button type="button" class="btn-gold" id="atm-open-transfer-btn" style="width: 100%; margin-top: 4px;">💸 Transfer Uang Antar-Player</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Transfer Uang Antar-Player (Tatap Muka < 4m & m-Banking Online) -->
+  <div class="modal-backdrop" id="transfer-modal" role="dialog" aria-modal="true" aria-labelledby="transfer-modal-title">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <h2 class="modal-title" id="transfer-modal-title">💸 Transfer Uang Antar-Warga</h2>
+          <p class="modal-desc">Kirim uang tunai langsung ke warga terdekat (&lt; 4 meter) atau jarak jauh via daftar warga online.</p>
+        </div>
+        <button type="button" class="modal-close" id="transfer-close-btn">Tutup [ESC]</button>
+      </div>
+      <div class="modal-balance-bar">
+        <span>Uang Tunai Anda: <strong class="money-amount" id="transfer-cash-text">Rp 50.000</strong></span>
+        <span id="transfer-mode-badge" style="font-size: 11px; color: #7dd3fc;">Transaksi Atomik Real-Time</span>
+      </div>
+
+      <div class="transfer-tab-row" role="tablist">
+        <button type="button" class="transfer-tab-btn is-active" id="transfer-tab-nearby" data-transfer-mode="nearby">🤝 Tatap Muka (&lt; 4m)</button>
+        <button type="button" class="transfer-tab-btn" id="transfer-tab-online" data-transfer-mode="online">📱 Warga Online (m-Banking)</button>
+      </div>
+
+      <div class="menu-list scroll-list" id="transfer-recipient-list" style="max-height: 190px; margin-top: 10px;"></div>
+
+      <form class="transfer-form-box" id="transfer-form">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-size: 12px; color: #cbd5e1;">Penerima Dipilih:</span>
+          <strong id="transfer-selected-label" style="font-size: 13px; color: #fde047;">Belum memilih penerima</strong>
+        </div>
+        <div class="transfer-quick-grid">
+          <button type="button" class="btn-secondary" data-transfer-preset="10000">Rp 10.000</button>
+          <button type="button" class="btn-secondary" data-transfer-preset="25000">Rp 25.000</button>
+          <button type="button" class="btn-secondary" data-transfer-preset="50000">Rp 50.000</button>
+          <button type="button" class="btn-secondary" data-transfer-preset="100000">Rp 100.000</button>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <input
+            type="number"
+            class="login-input"
+            id="transfer-amount-input"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            placeholder="Masukkan nominal bulat (contoh: 15000)"
+            style="flex: 1; min-width: 180px;"
+            required
+          />
+          <button type="submit" class="btn-primary" id="transfer-submit-btn">💸 Kirim Uang</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -4808,6 +4998,7 @@
     const dynChunks = [];
     const dynHalteStops = [];
     const houseStatusRefsMap = new Map();
+    const dynHouseLabelAnchors = [];
     const dynamicWorldGroup = new THREE.Group();
     scene.add(dynamicWorldGroup);
 
@@ -4824,9 +5015,10 @@
     const HOUSING_BLOCK_COST = 150000;
     const HOUSING_PAIR_BUILD_COST = 100000;
 
+    const DEFAULT_HOUSING_UNITS = 100;
     const cityConfig = {
       totalHousingBlocks: 2,
-      totalHouseUnits: 6
+      totalHouseUnits: DEFAULT_HOUSING_UNITS
     };
     const urbanPlotsMap = new Map();
     const housesMap = new Map();
@@ -4855,8 +5047,11 @@
       fenceHalf: new THREE.BoxGeometry(4.7, 0.72, 0.18),
       beaconPost: new THREE.BoxGeometry(0.14, 1.15, 0.14),
       beaconHead: new THREE.BoxGeometry(0.46, 0.34, 0.28),
-      southRoadEW: new THREE.PlaneGeometry(108, 8),
-      southSidewalkWing: new THREE.BoxGeometry(49, 0.14, 18),
+      southRoadEW: new THREE.PlaneGeometry(92, 11),
+      southSidewalkWing: new THREE.BoxGeometry(41, 0.14, 16.5),
+      southSpineEntry: new THREE.PlaneGeometry(10, 33.5),
+      southSpineStep: new THREE.PlaneGeometry(10, 44.0),
+      roadCenterDash: new THREE.BoxGeometry(2.8, 0.014, 0.24),
       lampPole: new THREE.CylinderGeometry(0.08, 0.12, 4.4, 6),
       lampBulb: new THREE.BoxGeometry(0.36, 0.16, 0.36),
       bedFrame: new THREE.BoxGeometry(1.3, 0.38, 2.0),
@@ -4876,7 +5071,10 @@
     }
     let myPlayerId = '';
 
-    const SOUTH_GRID_COL_XS = [-20.0, 20.0, -40.0, 40.0];
+    const CLUSTER_COL_XS = [-35.0, -19.0, 19.0, 35.0]; // Jarak samping 16m, mengapit jalan poros x: -5..5
+    const CLUSTER_BLOCK_START_ROAD_Z = 104.0;
+    const CLUSTER_BLOCK_STEP_Z = 44.0;
+    const CLUSTER_ROW_OFFSET_Z = 16.0; // Jalan komplek selebar 11m (roadZ - 5.5 .. roadZ + 5.5)
 
     function getHousingBlockLabel(blockIdx) {
       let n = Math.max(0, Math.floor(Number(blockIdx) || 0));
@@ -4890,39 +5088,27 @@
 
     function computeHouseLayoutByIndex(idx) {
       const i = Math.max(0, Math.floor(Number(idx) || 0));
-      if (i < 6) {
-        const xs = [64.0, 83.0, 102.0, 64.0, 83.0, 102.0];
-        const prices = [150000, 165000, 180000, 160000, 175000, 195000];
-        const isNorth = i < 3;
-        return {
-          index: i,
-          x: xs[i],
-          z: isNorth ? 27.5 : 57.5,
-          rotY: isNorth ? 0 : Math.PI,
-          zoneName: 'Komplek Priangan Indah',
-          rowIdx: -1,
-          roadZ: 42.5,
-          price: prices[i]
-        };
-      }
-      const extIdx = i - 6;
-      const rowIdx = Math.floor(extIdx / 8);
-      const slotInRow = extIdx % 8;
-      const isSouthSide = slotInRow >= 4;
-      const colSlot = slotInRow % 4;
-      const x = SOUTH_GRID_COL_XS[colSlot];
-      const roadZ = 98.0 + rowIdx * 40.0;
-      const z = isSouthSide ? (roadZ + 14.5) : (roadZ - 14.5);
-      const rotY = isSouthSide ? Math.PI : 0;
-      const blockChar = getHousingBlockLabel(rowIdx);
-      const price = 150000 + (colSlot % 2) * 25000 + (rowIdx % 3) * 15000;
+      const row = Math.floor(i / 8); // 1 Blok Jalan Komplek = 2 baris berhadapan x 4 unit (8 unit)
+      const slotInBlock = i % 8;
+      const isSouthRow = slotInBlock >= 4;
+      const col = slotInBlock % 4;
+      const x = CLUSTER_COL_XS[col];
+      const roadZ = CLUSTER_BLOCK_START_ROAD_Z + row * CLUSTER_BLOCK_STEP_Z;
+      const z = isSouthRow ? (roadZ + CLUSTER_ROW_OFFSET_Z) : (roadZ - CLUSTER_ROW_OFFSET_Z);
+      const rotY = isSouthRow ? Math.PI : 0; // Baris atas hadap Selatan (+Z), baris bawah hadap Utara (-Z)
+      const blockChar = getHousingBlockLabel(row);
+      const unitNo = String(slotInBlock + 1).padStart(2, '0');
+      const price = 150000 + (col % 2) * 25000 + (row % 3) * 15000;
       return {
         index: i,
+        row,
+        col,
         x,
         z,
         rotY,
-        zoneName: `Hunian Selatan Blok ${blockChar}`,
-        rowIdx,
+        zoneName: `Griya Priangan Blok ${blockChar}`,
+        name: `Blok ${blockChar} No. ${unitNo}`,
+        rowIdx: row,
         roadZ,
         price
       };
@@ -4937,16 +5123,14 @@
       return {
         id: overrides.id || `rumah_${i + 1}`,
         index: i,
-        name: typeof overrides.name === 'string' && overrides.name.trim()
-          ? overrides.name.trim()
-          : (i < 6 ? `Rumah Priangan Indah #${i + 1}` : `Rumah ${layout.zoneName} #${i + 1}`),
+        name: layout.name,
         price: Math.max(50000, Math.round(Number(overrides.price || layout.price))),
-        x: Number.isFinite(Number(overrides.x)) ? Number(overrides.x) : layout.x,
-        z: Number.isFinite(Number(overrides.z)) ? Number(overrides.z) : layout.z,
-        rotY: Number.isFinite(Number(overrides.rotY)) ? Number(overrides.rotY) : layout.rotY,
-        zoneName: typeof overrides.zoneName === 'string' && overrides.zoneName ? overrides.zoneName : layout.zoneName,
-        rowIdx: Number.isFinite(Number(overrides.rowIdx)) ? Number(overrides.rowIdx) : layout.rowIdx,
-        roadZ: Number.isFinite(Number(overrides.roadZ)) ? Number(overrides.roadZ) : layout.roadZ,
+        x: layout.x,
+        z: layout.z,
+        rotY: layout.rotY,
+        zoneName: layout.zoneName,
+        rowIdx: layout.rowIdx,
+        roadZ: layout.roadZ,
         roofKey,
         ownerUid: typeof overrides.ownerUid === 'string' && overrides.ownerUid.trim() ? overrides.ownerUid.trim() : null,
         ownerName: typeof overrides.ownerName === 'string' ? overrides.ownerName.trim() : '',
@@ -4977,8 +5161,8 @@
       } catch {}
     }
 
-    function ensureInitialHousesSeeded(minTotal = 6) {
-      const targetTotal = Math.max(6, Math.round(Number(minTotal || 6)));
+    function ensureInitialHousesSeeded(minTotal = DEFAULT_HOUSING_UNITS) {
+      const targetTotal = Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(minTotal || DEFAULT_HOUSING_UNITS)));
       for (let i = 0; i < targetTotal; i++) {
         const id = `rumah_${i + 1}`;
         if (!housesMap.has(id)) {
@@ -5003,8 +5187,36 @@
           }
         }
       } catch {}
-      ensureInitialHousesSeeded(Math.max(6, cityConfig.totalHouseUnits, housesMap.size));
-      cityConfig.totalHouseUnits = Math.max(6, housesMap.size);
+      ensureInitialHousesSeeded(Math.max(DEFAULT_HOUSING_UNITS, cityConfig.totalHouseUnits, housesMap.size));
+      cityConfig.totalHouseUnits = Math.max(DEFAULT_HOUSING_UNITS, housesMap.size);
+    }
+
+    const DYN_MARKER_GEO = {
+      ring: new THREE.RingGeometry(0.55, 0.78, 16),
+      fill: new THREE.CircleGeometry(0.55, 16)
+    };
+    const dynMarkerMatCache = new Map();
+    function getDynMarkerMaterials(colorHex = 0xfacc15) {
+      const key = Number(colorHex) || 0xfacc15;
+      if (!dynMarkerMatCache.has(key)) {
+        dynMarkerMatCache.set(key, {
+          ring: new THREE.MeshBasicMaterial({
+            color: key,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false
+          }),
+          fill: new THREE.MeshBasicMaterial({
+            color: key,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.22,
+            depthWrite: false
+          })
+        });
+      }
+      return dynMarkerMatCache.get(key);
     }
 
     function updateHouseStatusVisuals(targetHouseId = null) {
@@ -5019,8 +5231,9 @@
         if (refs.beaconHead) refs.beaconHead.material = beaconMat;
         if (refs.markerEntry) {
           const colHex = house.ownerUid ? (isMine ? 0xfacc15 : 0x38bdf8) : 0x22c55e;
-          if (refs.markerEntry.ringMat) refs.markerEntry.ringMat.color.setHex(colHex);
-          if (refs.markerEntry.fillMat) refs.markerEntry.fillMat.color.setHex(colHex);
+          const mats = getDynMarkerMaterials(colHex);
+          if (refs.markerEntry.ringMesh) refs.markerEntry.ringMesh.material = mats.ring;
+          if (refs.markerEntry.fillMesh) refs.markerEntry.fillMesh.material = mats.fill;
           refs.markerEntry.label = house.ownerUid
             ? (isMine
                 ? `Tekan [E] untuk Kelola Rumah Anda (${house.name})`
@@ -5061,7 +5274,7 @@
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return;
         cityConfig.totalHousingBlocks = Math.max(2, Math.round(Number(parsed.totalHousingBlocks || 2)));
-        cityConfig.totalHouseUnits = Math.max(6, Math.round(Number(parsed.totalHouseUnits || 6)));
+        cityConfig.totalHouseUnits = Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(parsed.totalHouseUnits || DEFAULT_HOUSING_UNITS)));
         urbanPlotsMap.clear();
         if (parsed.urbanPlots && typeof parsed.urbanPlots === 'object') {
           Object.entries(parsed.urbanPlots).forEach(([k, v]) => {
@@ -6882,38 +7095,59 @@
       // Motor Pelanggan Bengkel (dideklarasikan di scope global modul di atas buildEnvironment)
 
       // =====================================================================
-      // 3. KAWASAN PERUMAHAN BARU ("KOMPLEK PRIANGAN INDAH" - 6 UNIT RUMAH)
+      // 3. GAPURA MASUK PERUMAHAN GRIYA PRIANGAN (ZONA HUNIAN SELATAN)
       // =====================================================================
-      // Gerbang Komplek Priangan Indah di atas Jalan Komplek (x = 56, z = 42.5)
-      (function createHousingGate(x, z) {
+      // Gapura Utama "PERUMAHAN GRIYA PRIANGAN" di mulut jalan masuk komplek (x = 0, z = 79.5)
+      (function createGriyaPrianganGate(x, z) {
         const gg = new THREE.Group();
-        const pillarL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.8, 1.1), MAT.decoWhite);
-        pillarL.position.set(0, 2.4, -5.0);
-        const pillarR = pillarL.clone();
-        pillarR.position.z = 5.0;
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 11.4), MAT.roofTerracotta);
-        beam.position.set(0, 4.9, 0);
-        const signW = createMountedSignboard(
-          9.0, 1.25, 0.10,
-          'KOMPLEK PRIANGAN INDAH', 'KAWASAN HUNIAN WARGA PRIANGAN', '#14532d', '#fde047', false, false
+        const pillarGeo = new THREE.BoxGeometry(1.15, 5.75, 1.15);
+        const baseGeo = new THREE.BoxGeometry(1.55, 0.65, 1.55);
+        const capGeo = new THREE.BoxGeometry(1.4, 0.25, 1.4);
+
+        const pillarL = new THREE.Mesh(pillarGeo, MAT.decoWhite);
+        pillarL.position.set(-6.1, 2.875, 0);
+        const pillarR = new THREE.Mesh(pillarGeo, MAT.decoWhite);
+        pillarR.position.set(6.1, 2.875, 0);
+
+        const baseL = new THREE.Mesh(baseGeo, MAT.decoBase);
+        baseL.position.set(-6.1, 0.325, 0);
+        const baseR = new THREE.Mesh(baseGeo, MAT.decoBase);
+        baseR.position.set(6.1, 0.325, 0);
+
+        const capL = new THREE.Mesh(capGeo, MAT.decoTrim);
+        capL.position.set(-6.1, 5.8, 0);
+        const capR = new THREE.Mesh(capGeo, MAT.decoTrim);
+        capR.position.set(6.1, 5.8, 0);
+
+        // Balok penghubung (palang atas) melintang tepat di puncak kedua pilar (y = 6.0m)
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(13.8, 1.12, 1.0), MAT.roofTerracotta);
+        beam.position.set(0, 6.0, 0);
+        const trimTop = new THREE.Mesh(new THREE.BoxGeometry(14.1, 0.2, 1.16), MAT.cartYellow);
+        trimTop.position.set(0, 6.64, 0);
+
+        // Papan nama menempel rapi di sisi depan (-Z, menghadap Alun-Alun / arah kedatangan) & sisi dalam (+Z)
+        const signFront = createMountedSignboard(
+          11.4, 0.96, 0.08,
+          'PERUMAHAN GRIYA PRIANGAN', 'KLASTER HUNIAN WARGA KOTA PRIANGAN BARU', '#14532d', '#fde047', false, false
         );
-        signW.rotation.y = -Math.PI / 2;
-        signW.position.set(-0.68, 4.9, 0);
-        const signE = createMountedSignboard(
-          9.0, 1.25, 0.10,
-          'KOMPLEK PRIANGAN INDAH', 'KAWASAN HUNIAN WARGA PRIANGAN', '#14532d', '#fde047', false, false
+        signFront.rotation.y = Math.PI;
+        signFront.position.set(0, 6.0, -0.55);
+
+        const signBack = createMountedSignboard(
+          11.4, 0.96, 0.08,
+          'PERUMAHAN GRIYA PRIANGAN', 'SELAMAT JALAN · KOTA PRIANGAN BARU', '#14532d', '#fde047', false, false
         );
-        signE.rotation.y = Math.PI / 2;
-        signE.position.set(0.68, 4.9, 0);
-        gg.add(pillarL, pillarR, beam, signW, signE);
+        signBack.position.set(0, 6.0, 0.55);
+
+        gg.add(pillarL, pillarR, baseL, baseR, capL, capR, beam, trimTop, signFront, signBack);
         gg.position.set(x, 0.0, z);
         worldGroup.add(gg);
-        addBoxCollider(x, z - 5.0, 1.2, 1.2, 5.2);
-        addBoxCollider(x, z + 5.0, 1.2, 1.2, 5.2);
-      })(56.0, 42.5);
+        addBoxCollider(x - 6.1, z, 1.5, 1.5, 6.5);
+        addBoxCollider(x + 6.1, z, 1.5, 1.5, 6.5);
+      })(0.0, 79.5);
 
-      // Seluruh unit rumah warga (Komplek Priangan Indah + Pemekaran Hunian Selatan)
-      // dirender dinamis di rebuildDynamicWorld() dengan shared HOUSE_GEO & Firebase houses.
+      // Seluruh unit rumah klaster (Blok A, B, C...) dirender dinamis di rebuildDynamicWorld()
+      // dengan shared HOUSE_GEO, jalan komplek 11m di tengah, & sinkronisasi Firebase houses.
 
       // H. Gerobak Kaki Lima Khas Priangan Baru
       function createGerobak(x, z, rotY, primaryMat, accentMat, withShopMarker = true, signTitle = null) {
@@ -7279,7 +7513,7 @@
       createStaticHalteAngkot('halte_utara', 'Halte Balai Kota & RS EMS', 'ZONA UTARA · INSTANSI PUBLIK', 13.5, -33.2, 0);
       createStaticHalteAngkot('halte_timur', 'Halte Niaga & Logistik Timur', 'ZONA TIMUR · BISNIS & PENGEPUL', 79.5, 9.0, Math.PI);
       createStaticHalteAngkot('halte_barat_selatan', 'Halte Danau & Bukit Tambang', 'ZONA BARAT-SELATAN · ALAM', -51.5, 36.0, -Math.PI / 2);
-      createStaticHalteAngkot('halte_komplek', 'Halte Komplek Priangan Indah', 'PERUMAHAN WARGA TIMUR', 73.0, 33.8, 0);
+      createStaticHalteAngkot('halte_komplek', 'Halte Perumahan Griya Priangan', 'KLASTER HUNIAN SELATAN', 8.6, 86.5, -Math.PI / 2);
 
       // K. Pegunungan Latar Belakang Priangan Baru (gunung Timur & Selatan digeser otomatis saat pemekaran)
       const mountainPositions = [
@@ -7343,6 +7577,7 @@
       dynChunks.length = 0;
       dynHalteStops.length = 0;
       houseStatusRefsMap.clear();
+      dynHouseLabelAnchors.length = 0;
 
       const addDynCollider = (minX, maxX, minZ, maxZ, maxY = 10, minY = -10, propId = null) => {
         dynColliders.push({ minX, maxX, minZ, maxZ, maxY, minY, propId });
@@ -7366,17 +7601,16 @@
         addDynWalkableFloor(pos.x - hw, pos.x + hw, pos.z - hd, pos.z + hd, y);
       };
       const addDynMarker = (chunkGroup, x, z, type, label, colorHex = 0xfacc15, extra = null, y = 0.165) => {
+        const mats = getDynMarkerMaterials(colorHex);
         const markerGroup = new THREE.Group();
-        const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
-        const fillMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.22, depthWrite: false });
-        const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 18), ringMat);
+        const ring = new THREE.Mesh(DYN_MARKER_GEO.ring, mats.ring);
         ring.rotation.x = -Math.PI / 2;
-        const fill = new THREE.Mesh(new THREE.CircleGeometry(0.55, 18), fillMat);
+        const fill = new THREE.Mesh(DYN_MARKER_GEO.fill, mats.fill);
         fill.rotation.x = -Math.PI / 2;
         markerGroup.add(fill, ring);
         markerGroup.position.set(x, y, z);
         chunkGroup.add(markerGroup);
-        const entry = { x, y, z, type, label, radius: 2.35, mesh: markerGroup, chunkGroup, extra, ringMat, fillMat };
+        const entry = { x, y, z, type, label, radius: 2.35, mesh: markerGroup, chunkGroup, extra, ringMesh: ring, fillMesh: fill };
         dynInteractables.push(entry);
         return entry;
       };
@@ -7513,6 +7747,12 @@
           housePrompt, houseColor, { houseId: house.id }, 0.18
         );
         houseStatusRefsMap.set(house.id, { beaconHead, markerEntry: houseMarkerEntry });
+        const labelAnchorPos = localToWorldXZ(x, z, rotY, -1.6, d * 0.5 + 6.55);
+        dynHouseLabelAnchors.push({
+          houseId: house.id,
+          x: labelAnchorPos.x,
+          z: labelAnchorPos.z
+        });
 
         const rotated = Math.abs(Math.sin(rotY)) > 0.7;
         const hw = (rotated ? d : w) * 0.5 - 0.3;
@@ -7654,87 +7894,92 @@
         }
       }
 
-      // 2. Unit Rumah Komplek Priangan Indah (Rumah 1-6)
-      const prianganHousesChunk = new THREE.Group();
-      dynamicWorldGroup.add(prianganHousesChunk);
-      dynChunks.push({ group: prianganHousesChunk, x: 83.0, z: 42.5 });
-
+      // 2. Klaster Perumahan Griya Priangan (Grid 2D Blok A, B, C... 8 Unit Berhadapan per Blok)
       const allHouses = getHousesSortedList();
-      let maxSouthRowIdx = -1;
-      const southRowsChunks = new Map();
+      let maxClusterBlockIdx = 0;
+      const clusterBlockChunks = new Map();
 
       allHouses.forEach((house) => {
-        if (house.index >= 6 && house.rowIdx >= 0) {
-          maxSouthRowIdx = Math.max(maxSouthRowIdx, house.rowIdx);
+        if (house.rowIdx >= 0) {
+          maxClusterBlockIdx = Math.max(maxClusterBlockIdx, house.rowIdx);
         }
       });
 
-      // 3. Kawasan Hunian Selatan (Pemekaran Otomatis & Manual Tanpa Batas + Jalan Lingkungan)
-      for (let r = 0; r <= maxSouthRowIdx; r++) {
-        const roadZ = 98.0 + r * 40.0;
+      for (let r = 0; r <= maxClusterBlockIdx; r++) {
+        const roadZ = CLUSTER_BLOCK_START_ROAD_Z + r * CLUSTER_BLOCK_STEP_Z;
         const rowChunk = new THREE.Group();
         dynamicWorldGroup.add(rowChunk);
         dynChunks.push({ group: rowChunk, x: 0, z: roadZ });
-        southRowsChunks.set(r, rowChunk);
+        clusterBlockChunks.set(r, rowChunk);
 
-        // Jalan utama penghubung Utara-Selatan (x: -5..5, sambungan dari z=76 ke baris ini)
-        const spineMinZ = r === 0 ? 76.0 : (98.0 + (r - 1) * 40.0 + 4.0);
-        const spineMaxZ = roadZ + 4.0;
-        const spineLen = spineMaxZ - spineMinZ;
-        const spineMesh = new THREE.Mesh(new THREE.PlaneGeometry(10, spineLen), MAT.asphalt);
+        // Jalan poros Utara-Selatan (x: -5..5, memanjang otomatis sesuai jumlah blok)
+        const spineMinZ = r === 0 ? 76.0 : (CLUSTER_BLOCK_START_ROAD_Z + (r - 1) * CLUSTER_BLOCK_STEP_Z + 5.5);
+        const spineMaxZ = roadZ + 5.5;
+        const spineMesh = new THREE.Mesh(
+          r === 0 ? HOUSE_GEO.southSpineEntry : HOUSE_GEO.southSpineStep,
+          MAT.asphalt
+        );
         spineMesh.rotation.x = -Math.PI / 2;
         spineMesh.position.set(0, 0.002, (spineMinZ + spineMaxZ) * 0.5);
         dynRoadRects.push({ minX: -5, maxX: 5, minZ: spineMinZ, maxZ: spineMaxZ });
 
-        // Jalan akses lingkungan Barat-Timur di depan kavling baris ini (x: -54..54)
+        // Jalan komplek Barat-Timur selebar 11m di tengah antara 2 baris rumah (x: -46..46)
         const streetMesh = new THREE.Mesh(HOUSE_GEO.southRoadEW, MAT.asphalt);
         streetMesh.rotation.x = -Math.PI / 2;
-        streetMesh.position.set(0, 0.003, roadZ);
-        dynRoadRects.push({ minX: -54, maxX: 54, minZ: roadZ - 4.0, maxZ: roadZ + 4.0 });
+        streetMesh.position.set(0, 0.004, roadZ);
+        dynRoadRects.push({ minX: -46, maxX: 46, minZ: roadZ - 5.5, maxZ: roadZ + 5.5 });
+
+        rowChunk.add(spineMesh, streetMesh);
+
+        // Marka jalan putus-putus kuning di tengah jalan komplek (shared geometry & material)
+        [-38, -28, -18, -9, 9, 18, 28, 38].forEach((dx) => {
+          const dash = new THREE.Mesh(HOUSE_GEO.roadCenterDash, MAT.yellowLine);
+          dash.position.set(dx, 0.011, roadZ);
+          rowChunk.add(dash);
+        });
 
         // Trotoar kavling Utara & Selatan jalan (terpotong bersih di x: -5..5 agar nol Z-fighting)
         const swNW = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
-        swNW.position.set(-29.5, 0.07, roadZ - 13.0);
+        swNW.position.set(-25.5, 0.07, roadZ - 13.75);
         const swNE = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
-        swNE.position.set(29.5, 0.07, roadZ - 13.0);
+        swNE.position.set(25.5, 0.07, roadZ - 13.75);
         const swSW = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
-        swSW.position.set(-29.5, 0.07, roadZ + 13.0);
+        swSW.position.set(-25.5, 0.07, roadZ + 13.75);
         const swSE = new THREE.Mesh(HOUSE_GEO.southSidewalkWing, MAT.sidewalk);
-        swSE.position.set(29.5, 0.07, roadZ + 13.0);
-        rowChunk.add(spineMesh, streetMesh, swNW, swNE, swSW, swSE);
+        swSE.position.set(25.5, 0.07, roadZ + 13.75);
+        rowChunk.add(swNW, swNE, swSW, swSE);
 
-        // Lampu jalan ringan per baris hunian
-        [-30, 30].forEach((lx) => {
-          const pole = new THREE.Mesh(HOUSE_GEO.lampPole, MAT.poleIron);
-          pole.position.set(lx, 2.34, roadZ - 4.8);
-          const bulb = new THREE.Mesh(HOUSE_GEO.lampBulb, MAT.lampGlow);
-          bulb.position.set(lx, 4.55, roadZ - 4.65);
-          rowChunk.add(pole, bulb);
-          addDynBoxCollider(lx, roadZ - 4.8, 0.45, 0.45, 4.8);
+        // Lampu penerangan jalan klaster (shared geometry & material)
+        [-27, 27].forEach((lx) => {
+          const poleN = new THREE.Mesh(HOUSE_GEO.lampPole, MAT.poleIron);
+          poleN.position.set(lx, 2.34, roadZ - 6.1);
+          const bulbN = new THREE.Mesh(HOUSE_GEO.lampBulb, MAT.lampGlow);
+          bulbN.position.set(lx, 4.55, roadZ - 5.95);
+          rowChunk.add(poleN, bulbN);
+          addDynBoxCollider(lx, roadZ - 6.1, 0.45, 0.45, 4.8);
         });
 
-        // Papan nama blok perumahan selatan di persimpangan
+        // Papan penunjuk Blok A, Blok B, Blok C... di persimpangan jalan komplek
         const blkChar = getHousingBlockLabel(r);
         const blkSign = createMountedSignboard(
-          4.8, 0.85, 0.12,
-          `HUNIAN SELATAN BLOK ${blkChar}`, 'KAWASAN PERUMAHAN PEMEKARAN KOTA', '#14532d', '#fde047', false, true
+          4.8, 0.9, 0.12,
+          `GRIYA PRIANGAN · BLOK ${blkChar}`, 'NO. 01 - 08 · KLASTER HUNIAN', '#14532d', '#fde047', false, true
         );
-        blkSign.position.set(-9.2, 2.1, roadZ - 5.2);
+        blkSign.position.set(-9.2, 2.1, roadZ - 6.6);
         rowChunk.add(blkSign);
-        addDynBoxCollider(-9.2, roadZ - 5.2, 4.9, 0.4, 2.8);
+        addDynBoxCollider(-9.2, roadZ - 6.6, 4.9, 0.4, 2.8);
       }
 
       allHouses.forEach((house) => {
-        const targetChunk = house.index < 6
-          ? prianganHousesChunk
-          : (southRowsChunks.get(house.rowIdx) || prianganHousesChunk);
-        buildSharedHouseUnit(targetChunk, house);
+        const targetChunk = clusterBlockChunks.get(Math.max(0, house.rowIdx || 0));
+        if (targetChunk) buildSharedHouseUnit(targetChunk, house);
       });
 
       dynamicWorldLimitX = Math.max(WORLD_LIMIT_X, 112 + cityConfig.totalHousingBlocks * 64 + 18);
-      dynamicWorldLimitZ = maxSouthRowIdx >= 0
-        ? Math.max(WORLD_LIMIT_Z, 98.0 + maxSouthRowIdx * 40.0 + 36.0)
-        : WORLD_LIMIT_Z;
+      dynamicWorldLimitZ = Math.max(
+        WORLD_LIMIT_Z,
+        CLUSTER_BLOCK_START_ROAD_Z + maxClusterBlockIdx * CLUSTER_BLOCK_STEP_Z + 38.0
+      );
 
       if (eastHorizonMt) eastHorizonMt.position.x = dynamicWorldLimitX + 45;
       if (southHorizonMt) southHorizonMt.position.z = dynamicWorldLimitZ + 45;
@@ -8236,25 +8481,47 @@
 
     function drawRpBubbleCanvas(canvasEl, text) {
       const ctx = canvasEl.getContext('2d');
-      ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
-      const clean = String(text || '').trim().slice(0, 64);
+      const cw = canvasEl.width;
+      const ch = canvasEl.height;
+      ctx.clearRect(0, 0, cw, ch);
+      const clean = String(text || '').trim().slice(0, 80);
       if (!clean) return;
 
       ctx.font = 'bold 21px sans-serif';
-      const tw = ctx.measureText(clean).width;
-      const boxW = Math.min(500, Math.max(180, tw + 44));
-      const boxH = 54;
-      const boxX = (canvasEl.width - boxW) * 0.5;
-      const boxY = 18;
-      const r = 14;
+      const maxTextW = cw - 60;
+      const words = clean.split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (let i = 0; i < words.length; i++) {
+        const test = cur ? `${cur} ${words[i]}` : words[i];
+        if (ctx.measureText(test).width <= maxTextW) {
+          cur = test;
+        } else {
+          if (cur) lines.push(cur);
+          cur = words[i];
+          if (lines.length >= 1) break;
+        }
+      }
+      if (cur && lines.length < 2) lines.push(cur);
+      if (lines.length === 0) lines.push(clean);
 
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      const lineWidths = lines.map((ln) => ctx.measureText(ln).width);
+      const boxW = Math.min(cw - 14, Math.max(180, Math.max(...lineWidths) + 42));
+      const boxH = lines.length > 1 ? 66 : 48;
+      const boxX = (cw - boxW) * 0.5;
+      const boxY = lines.length > 1 ? 6 : 16;
+      const r = 13;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.93)';
       ctx.beginPath();
       ctx.moveTo(boxX + r, boxY);
       ctx.lineTo(boxX + boxW - r, boxY);
       ctx.quadraticCurveTo(boxX + boxW, boxY, boxX + boxW, boxY + r);
       ctx.lineTo(boxX + boxW, boxY + boxH - r);
       ctx.quadraticCurveTo(boxX + boxW, boxY + boxH, boxX + boxW - r, boxY + boxH);
+      ctx.lineTo(cw * 0.5 + 9, boxY + boxH);
+      ctx.lineTo(cw * 0.5, boxY + boxH + 10);
+      ctx.lineTo(cw * 0.5 - 9, boxY + boxH);
       ctx.lineTo(boxX + r, boxY + boxH);
       ctx.quadraticCurveTo(boxX, boxY + boxH, boxX, boxY + boxH - r);
       ctx.lineTo(boxX, boxY + r);
@@ -8262,14 +8529,19 @@
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = '#fbbf24';
+      ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      ctx.fillStyle = '#fef08a';
+      ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(clean, canvasEl.width * 0.5, boxY + boxH * 0.5 + 1, boxW - 24);
+      if (lines.length === 1) {
+        ctx.fillText(lines[0], cw * 0.5, boxY + boxH * 0.5 + 1, boxW - 24);
+      } else {
+        ctx.fillText(lines[0], cw * 0.5, boxY + 21, boxW - 24);
+        ctx.fillText(lines[1], cw * 0.5, boxY + 46, boxW - 24);
+      }
     }
 
     function createFloatingRpBubbleSprite() {
@@ -8281,7 +8553,7 @@
       texture.minFilter = THREE.LinearFilter;
       const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
       const sprite = new THREE.Sprite(material);
-      sprite.scale.set(2.85, 0.52, 1);
+      sprite.scale.set(2.95, 0.54, 1);
       sprite.position.set(0, 2.55, 0);
       sprite.visible = false;
       return { canvas: canvasEl, texture, material, sprite, renderedKey: '' };
@@ -8487,7 +8759,7 @@
         tagMat,
         tagSprite,
         rpBubble,
-        rpEmoteText: typeof data.rpEmoteText === 'string' ? data.rpEmoteText.slice(0, 64) : '',
+        rpEmoteText: typeof data.rpEmoteText === 'string' ? data.rpEmoteText.slice(0, 80) : '',
         rpEmoteUntil: Number(data.rpEmoteUntil || 0),
         lastData: data,
         renderedTag: tagKey,
@@ -8527,8 +8799,14 @@
       entry.isDowned = Boolean(data.isDowned);
       entry.hp = Number(data.hp ?? 100);
       entry.cuffedUntil = Number(data.cuffedUntil || 0);
-      entry.rpEmoteText = typeof data.rpEmoteText === 'string' ? data.rpEmoteText.slice(0, 64) : '';
-      entry.rpEmoteUntil = Number(data.rpEmoteUntil || 0);
+      const syncedEmoteUntil = Number(data.rpEmoteUntil || 0);
+      if (syncedEmoteUntil > Date.now() && typeof data.rpEmoteText === 'string' && data.rpEmoteText.trim()) {
+        entry.rpEmoteText = data.rpEmoteText.slice(0, 80);
+        entry.rpEmoteUntil = Math.max(entry.rpEmoteUntil || 0, syncedEmoteUntil);
+      } else if (!entry.rpEmoteUntil || entry.rpEmoteUntil <= Date.now()) {
+        entry.rpEmoteText = typeof data.rpEmoteText === 'string' ? data.rpEmoteText.slice(0, 80) : '';
+        entry.rpEmoteUntil = syncedEmoteUntil;
+      }
 
       updateCharacterCarryProp(entry.rig, entry.carryProp, entry.isDriving);
 
@@ -10316,6 +10594,7 @@
     const publicInfoBodyEl = document.getElementById('public-info-body');
 
     const qbtnHouseEl = document.getElementById('qbtn-house');
+    const qbtnTransferEl = document.getElementById('qbtn-transfer');
     const houseModalEl = document.getElementById('house-modal');
     const houseCloseBtn = document.getElementById('house-close-btn');
     const houseCashTextEl = document.getElementById('house-cash-text');
@@ -10323,6 +10602,20 @@
     const houseVacantTextEl = document.getElementById('house-vacant-text');
     const houseDetailCardEl = document.getElementById('house-detail-card');
     const houseListEl = document.getElementById('house-list');
+
+    const transferModalEl = document.getElementById('transfer-modal');
+    const transferCloseBtn = document.getElementById('transfer-close-btn');
+    const transferCashTextEl = document.getElementById('transfer-cash-text');
+    const transferModeBadgeEl = document.getElementById('transfer-mode-badge');
+    const transferTabNearbyBtn = document.getElementById('transfer-tab-nearby');
+    const transferTabOnlineBtn = document.getElementById('transfer-tab-online');
+    const transferRecipientListEl = document.getElementById('transfer-recipient-list');
+    const transferFormEl = document.getElementById('transfer-form');
+    const transferSelectedLabelEl = document.getElementById('transfer-selected-label');
+    const transferAmountInputEl = document.getElementById('transfer-amount-input');
+    const transferSubmitBtn = document.getElementById('transfer-submit-btn');
+    const atmOpenTransferBtn = document.getElementById('atm-open-transfer-btn');
+    const playerListTransferBtn = document.getElementById('player-list-transfer-btn');
 
     const adminHousingStatsTextEl = document.getElementById('admin-housing-stats-text');
     const adminExpandHousingBtn = document.getElementById('admin-expand-housing-btn');
@@ -10446,6 +10739,7 @@
         if (pengepulCashTextEl) pengepulCashTextEl.textContent = formattedCash;
         if (vehicleCashTextEl) vehicleCashTextEl.textContent = formattedCash;
         if (houseCashTextEl) houseCashTextEl.textContent = formattedCash;
+        if (transferCashTextEl) transferCashTextEl.textContent = formattedCash;
       }
 
       if (force || rpState.bank !== lastRenderedBank) {
@@ -10559,17 +10853,17 @@
           { name: 'Showroom Dealer Otomotif', desc: 'Beli motor sport, sedan, pickup & garasi [G]', x: 89.0, z: -8.0, colorHex: 0x0284c7 },
           { name: 'Gudang Logistik Kota', desc: 'Titik start & muatan Sopir Logistik / Trucking', x: 66.5, z: 7.0, colorHex: 0xf97316 },
           { name: 'Pos Pengepul Hasil Alam', desc: 'Jual ikan hasil pancingan & bijih tambang', x: 91.5, z: 7.0, colorHex: 0xf59e0b },
-          { name: 'Komplek Perumahan Priangan Indah', desc: 'Kawasan hunian & halte angkot warga timur', x: 73.0, z: 35.5, colorHex: 0x38bdf8 }
+          { name: 'Kawasan Pengembangan Tata Ruang Timur', desc: 'Area kavling pengembangan tata ruang kota timur', x: 83.0, z: 42.5, colorHex: 0x38bdf8 }
         ]
       },
       {
-        zoneTitle: '4. Zona Selatan & Barat (Pekerjaan Bebas & Sisi Gelap)',
+        zoneTitle: '4. Zona Selatan & Barat (Perumahan Griya Priangan, Alam & Sisi Gelap)',
         items: [
           { name: 'Danau Pemancingan & Dermaga', desc: 'Spot memancing ikan Nila, Mas & Patin', x: -64.5, z: 24.0, colorHex: 0x0ea5e9 },
           { name: 'Bukit Tambang Batu & Bijih', desc: 'Area galian batu, bijih besi & urat emas', x: -63.5, z: 58.0, colorHex: 0xa16207 },
           { name: 'Gang Penadah / Chop Shop', desc: 'Titik kriminal pembobol ATM & pencuri mobil', x: -22.0, z: 66.5, colorHex: 0xef4444 },
           { name: 'ATM Pusat & Museum', desc: 'Transaksi setor/tarik saldo Bank warga', x: -9.5, z: 31.35, colorHex: 0x22c55e },
-          { name: 'Kawasan Hunian Selatan (Pemekaran)', desc: 'Perumahan baru hasil pemekaran kota tanpa batas', x: 0.0, z: 98.0, colorHex: 0x22c55e }
+          { name: 'Perumahan Griya Priangan (Gapura & Blok A, B, C...)', desc: 'Komplek klaster rumah warga berhadapan tanpa batas', x: 0.0, z: 79.5, colorHex: 0x22c55e }
         ]
       }
     ];
@@ -11212,6 +11506,17 @@
       } else if (resolvedModal === 'house') {
         houseConfirmSellId = null;
         renderHouseModal(extra?.houseId || null);
+      } else if (resolvedModal === 'transfer') {
+        if (extra?.mode === 'nearby' || extra?.mode === 'online') {
+          activeTransferMode = extra.mode;
+        } else {
+          activeTransferMode = getNearbyPlayersForTransfer(4.0).length > 0 ? 'nearby' : 'online';
+        }
+        if (extra?.targetUid && extra.targetUid !== myPlayerId) {
+          selectedTransferTargetUid = extra.targetUid;
+          selectedTransferTargetName = extra.targetName || '';
+        }
+        renderTransferModal();
       } else if (resolvedModal === 'gps') {
         renderGpsModal();
       } else if (resolvedModal === 'public_info') {
@@ -11246,6 +11551,7 @@
       jobMenuModalEl.classList.toggle('is-open', resolvedModal === 'job_menu');
       selfServiceModalEl.classList.toggle('is-open', resolvedModal === 'self_service');
       atmModalEl.classList.toggle('is-open', resolvedModal === 'atm');
+      if (transferModalEl) transferModalEl.classList.toggle('is-open', resolvedModal === 'transfer');
       policeRpModalEl.classList.toggle('is-open', resolvedModal === 'police_rp');
       jobCenterModalEl.classList.toggle('is-open', resolvedModal === 'job_center');
       if (pengepulModalEl) pengepulModalEl.classList.toggle('is-open', resolvedModal === 'pengepul');
@@ -11267,6 +11573,7 @@
       if (qbtnJobMenuEl) qbtnJobMenuEl.classList.toggle('is-active', resolvedModal === 'job_menu');
       if (qbtnVehicleEl) qbtnVehicleEl.classList.toggle('is-active', resolvedModal === 'vehicle');
       if (qbtnHouseEl) qbtnHouseEl.classList.toggle('is-active', resolvedModal === 'house');
+      if (qbtnTransferEl) qbtnTransferEl.classList.toggle('is-active', resolvedModal === 'transfer');
       if (qbtnGpsEl) qbtnGpsEl.classList.toggle('is-active', resolvedModal === 'gps');
       qbtnSettingsEl.classList.toggle('is-active', resolvedModal === 'settings');
       interactPromptEl.classList.remove('is-visible');
@@ -11300,6 +11607,7 @@
       jobMenuModalEl.classList.remove('is-open');
       selfServiceModalEl.classList.remove('is-open');
       atmModalEl.classList.remove('is-open');
+      if (transferModalEl) transferModalEl.classList.remove('is-open');
       policeRpModalEl.classList.remove('is-open');
       jobCenterModalEl.classList.remove('is-open');
       if (pengepulModalEl) pengepulModalEl.classList.remove('is-open');
@@ -11321,6 +11629,7 @@
       if (qbtnJobMenuEl) qbtnJobMenuEl.classList.remove('is-active');
       if (qbtnVehicleEl) qbtnVehicleEl.classList.remove('is-active');
       if (qbtnHouseEl) qbtnHouseEl.classList.remove('is-active');
+      if (qbtnTransferEl) qbtnTransferEl.classList.remove('is-active');
       if (qbtnGpsEl) qbtnGpsEl.classList.remove('is-active');
       qbtnSettingsEl.classList.remove('is-active');
       pointerHintEl.classList.toggle('is-hidden', isMobileTouchMode || isPointerLocked || !hasEnteredGame || isChatOpen);
@@ -12588,8 +12897,8 @@
     let selectedInventoryItemId = null;
     let isDropConfirmOpen = false;
 
-    function showLocalRpEmote(text, durationMs = 3800) {
-      const clean = String(text || '').trim().slice(0, 64);
+    function showLocalRpEmote(text, durationMs = 5000) {
+      const clean = String(text || '').trim().slice(0, 80);
       if (!clean) return;
       localRpEmoteText = clean;
       localRpEmoteUntil = Date.now() + durationMs;
@@ -13005,6 +13314,20 @@
     if (pengepulCloseBtn) pengepulCloseBtn.addEventListener('click', closeModal);
     if (vehicleCloseBtn) vehicleCloseBtn.addEventListener('click', closeModal);
     if (houseCloseBtn) houseCloseBtn.addEventListener('click', closeModal);
+    if (transferCloseBtn) transferCloseBtn.addEventListener('click', closeModal);
+    if (atmOpenTransferBtn) {
+      atmOpenTransferBtn.addEventListener('click', () => {
+        openModal('transfer', { mode: 'online' });
+      });
+    }
+    if (playerListTransferBtn) {
+      playerListTransferBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        isTabOpen = false;
+        playerListOverlayEl.classList.remove('is-open');
+        openModal('transfer', { mode: 'online' });
+      });
+    }
     if (gpsCloseBtn) gpsCloseBtn.addEventListener('click', closeModal);
     if (publicInfoCloseBtn) publicInfoCloseBtn.addEventListener('click', closeModal);
     if (gpsCancelActiveBtn) {
@@ -13024,6 +13347,362 @@
     wardrobeCloseBtn.addEventListener('click', closeModal);
     settingsCloseBtn.addEventListener('click', closeModal);
 
+    // =========================================================================
+    // 7A-QUAT. SISTEM TRANSFER UANG ANTAR-PLAYER (TATAP MUKA < 4M & M-BANKING)
+    // =========================================================================
+    let activeTransferMode = 'nearby';
+    let selectedTransferTargetUid = null;
+    let selectedTransferTargetName = '';
+    let isTransferInFlight = false;
+
+    function getNearbyPlayersForTransfer(maxRadius = 4.0) {
+      const px = player.root.position.x;
+      const py = player.root.position.y;
+      const pz = player.root.position.z;
+      const list = [];
+      remotePlayers.forEach((entry, pid) => {
+        if (!pid || pid === myPlayerId || !entry) return;
+        const pos = entry.rig.root.position;
+        if (Math.abs(py - pos.y) > 2.4) return;
+        const dist = Math.hypot(px - pos.x, pz - pos.z);
+        if (dist < maxRadius) {
+          const pOnline = onlinePlayersMap.get(pid);
+          list.push({
+            uid: pid,
+            name: pOnline?.name || entry.lastData?.name || 'Warga',
+            job: pOnline?.job || entry.lastData?.job || 'Warga',
+            dist
+          });
+        }
+      });
+      list.sort((a, b) => a.dist - b.dist);
+      return list;
+    }
+
+    function getOnlinePlayersForTransfer() {
+      const px = player.root.position.x;
+      const pz = player.root.position.z;
+      const list = [];
+      onlinePlayersMap.forEach((pData, pid) => {
+        if (!pid || pid === myPlayerId || !pData) return;
+        const remote = remotePlayers.get(pid);
+        const dist = remote ? Math.hypot(px - remote.rig.root.position.x, pz - remote.rig.root.position.z) : null;
+        list.push({
+          uid: pid,
+          name: pData.name || 'Warga',
+          job: pData.job || 'Warga',
+          dist
+        });
+      });
+      list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      return list;
+    }
+
+    function updateSelectedTransferLabel() {
+      if (!transferSelectedLabelEl) return;
+      if (selectedTransferTargetUid && selectedTransferTargetUid !== myPlayerId) {
+        const pInfo = onlinePlayersMap.get(selectedTransferTargetUid) || remotePlayers.get(selectedTransferTargetUid)?.lastData;
+        const resolvedName = pInfo?.name || selectedTransferTargetName || 'Warga';
+        selectedTransferTargetName = resolvedName;
+        transferSelectedLabelEl.textContent = `${resolvedName} (ID: ${selectedTransferTargetUid.slice(0, 8)}...)`;
+      } else {
+        transferSelectedLabelEl.textContent = 'Belum memilih penerima';
+      }
+    }
+
+    function renderTransferModal() {
+      if (!transferModalEl) return;
+      if (transferCashTextEl) transferCashTextEl.textContent = formatRupiah(rpState.cash);
+
+      const nearbyList = getNearbyPlayersForTransfer(4.0);
+      const onlineList = getOnlinePlayersForTransfer();
+
+      if (transferTabNearbyBtn) {
+        transferTabNearbyBtn.classList.toggle('is-active', activeTransferMode === 'nearby');
+        transferTabNearbyBtn.textContent = `🤝 Tatap Muka (< 4m) (${nearbyList.length})`;
+      }
+      if (transferTabOnlineBtn) {
+        transferTabOnlineBtn.classList.toggle('is-active', activeTransferMode === 'online');
+        transferTabOnlineBtn.textContent = `📱 Warga Online (m-Banking) (${onlineList.length})`;
+      }
+      if (transferModeBadgeEl) {
+        transferModeBadgeEl.textContent = activeTransferMode === 'nearby'
+          ? 'Mode Tatap Muka (< 4 meter)'
+          : 'Mode m-Banking Jarak Jauh';
+      }
+
+      const activeList = activeTransferMode === 'nearby' ? nearbyList : onlineList;
+      if (selectedTransferTargetUid && !activeList.some((it) => it.uid === selectedTransferTargetUid)) {
+        if (activeTransferMode === 'nearby' && activeList.length > 0) {
+          selectedTransferTargetUid = activeList[0].uid;
+          selectedTransferTargetName = activeList[0].name;
+        } else if (!onlinePlayersMap.has(selectedTransferTargetUid)) {
+          selectedTransferTargetUid = null;
+          selectedTransferTargetName = '';
+        }
+      } else if (!selectedTransferTargetUid && activeTransferMode === 'nearby' && activeList.length > 0) {
+        selectedTransferTargetUid = activeList[0].uid;
+        selectedTransferTargetName = activeList[0].name;
+      }
+
+      updateSelectedTransferLabel();
+
+      if (!transferRecipientListEl) return;
+      transferRecipientListEl.innerHTML = '';
+
+      if (!isOnlineConnected) {
+        const empty = document.createElement('div');
+        empty.className = 'menu-row';
+        const info = document.createElement('div');
+        info.className = 'menu-info';
+        const nm = document.createElement('div');
+        nm.className = 'menu-name';
+        nm.textContent = 'Mode Offline Solo';
+        const eff = document.createElement('div');
+        eff.className = 'menu-effect';
+        eff.textContent = 'Transfer uang antar-player membutuhkan server multiplayer online.';
+        info.append(nm, eff);
+        empty.appendChild(info);
+        transferRecipientListEl.appendChild(empty);
+      } else if (activeList.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'menu-row';
+        const info = document.createElement('div');
+        info.className = 'menu-info';
+        const nm = document.createElement('div');
+        nm.className = 'menu-name';
+        nm.textContent = activeTransferMode === 'nearby'
+          ? 'Tidak ada warga dalam radius < 4 meter'
+          : 'Belum ada warga lain yang online';
+        const eff = document.createElement('div');
+        eff.className = 'menu-effect';
+        eff.textContent = activeTransferMode === 'nearby'
+          ? 'Dekati warga lain (< 4m) atau pilih tab "Warga Online (m-Banking)" untuk transfer jarak jauh.'
+          : 'Tunggu warga lain masuk ke Kota Priangan Baru.';
+        info.append(nm, eff);
+        empty.appendChild(info);
+        transferRecipientListEl.appendChild(empty);
+      } else {
+        activeList.forEach((p) => {
+          const row = document.createElement('div');
+          row.className = 'menu-row';
+          const isSelected = p.uid === selectedTransferTargetUid;
+          if (isSelected) {
+            row.style.borderColor = 'rgba(250, 204, 21, 0.65)';
+            row.style.background = 'rgba(250, 204, 21, 0.09)';
+          }
+
+          const info = document.createElement('div');
+          info.className = 'menu-info';
+          const nm = document.createElement('div');
+          nm.className = 'menu-name';
+          nm.textContent = p.name;
+          const eff = document.createElement('div');
+          eff.className = 'menu-effect';
+          const distText = Number.isFinite(p.dist) ? ` · Jarak ${p.dist.toFixed(1)}m` : ' · Online';
+          eff.textContent = `${p.job}${distText}`;
+          info.append(nm, eff);
+
+          const acts = document.createElement('div');
+          acts.className = 'menu-action';
+          const pickBtn = document.createElement('button');
+          pickBtn.type = 'button';
+          pickBtn.className = isSelected ? 'btn-gold' : 'btn-primary';
+          pickBtn.textContent = isSelected ? 'Dipilih ✓' : 'Pilih';
+          pickBtn.addEventListener('click', () => {
+            selectedTransferTargetUid = p.uid;
+            selectedTransferTargetName = p.name;
+            renderTransferModal();
+          });
+          acts.appendChild(pickBtn);
+          row.append(info, acts);
+          transferRecipientListEl.appendChild(row);
+        });
+      }
+
+      if (transferSubmitBtn) {
+        transferSubmitBtn.disabled = isTransferInFlight || !isOnlineConnected;
+      }
+    }
+
+    async function executePlayerMoneyTransfer(targetUid, rawAmountInput) {
+      if (isTransferInFlight) return false;
+      if (!isOnlineConnected || !fbApi || !fbDb || !myPlayerId) {
+        showToast('Transfer uang antar-warga memerlukan koneksi server multiplayer online.', true);
+        return false;
+      }
+      if (!targetUid || typeof targetUid !== 'string') {
+        showToast('Pilih warga penerima transfer terlebih dahulu.', true);
+        return false;
+      }
+      if (targetUid === myPlayerId) {
+        showToast('Anda tidak bisa mentransfer uang ke akun Anda sendiri!', true);
+        return false;
+      }
+
+      const cleanStr = String(rawAmountInput ?? '').trim();
+      if (!/^\d+$/.test(cleanStr)) {
+        showToast('Nominal transfer harus berupa angka bulat positif (tanpa koma/titik).', true);
+        return false;
+      }
+      const amount = Number(cleanStr);
+      if (!Number.isSafeInteger(amount) || amount <= 0) {
+        showToast('Nominal transfer harus lebih besar dari Rp 0.', true);
+        return false;
+      }
+      const myCashFloor = Math.floor(Number(rpState.cash || 0));
+      if (amount > myCashFloor) {
+        showToast(`Saldo tunai Anda (${formatRupiah(myCashFloor)}) tidak mencukupi untuk mentransfer ${formatRupiah(amount)}.`, true);
+        return false;
+      }
+
+      isTransferInFlight = true;
+      if (transferSubmitBtn) {
+        transferSubmitBtn.disabled = true;
+        transferSubmitBtn.textContent = 'Memproses...';
+      }
+
+      try {
+        // Pastikan saldo tunai pengirim sudah tersinkron di users/{myPlayerId}/cash sebelum transaksi atomik
+        await syncUserProfileToFirebase(true);
+
+        const recipientSnap = await fbApi.get(fbApi.ref(fbDb, `users/${targetUid}`));
+        const recipientData = recipientSnap.val();
+        if (!recipientSnap.exists() || !recipientData || typeof recipientData !== 'object') {
+          showToast('Akun warga penerima tidak ditemukan di database.', true);
+          return false;
+        }
+        const recipientName = String(
+          onlinePlayersMap.get(targetUid)?.name ||
+          recipientData.name ||
+          selectedTransferTargetName ||
+          'Warga'
+        ).trim().slice(0, 24);
+
+        const senderCashRef = fbApi.ref(fbDb, `users/${myPlayerId}/cash`);
+        const receiverCashRef = fbApi.ref(fbDb, `users/${targetUid}/cash`);
+
+        // 1. Transaksi Atomik Kurangi Saldo Tunai Pengirim
+        let senderRejectedReason = '';
+        const txSender = await fbApi.runTransaction(senderCashRef, (curr) => {
+          if (curr === null || curr === undefined) {
+            if (myCashFloor < amount) {
+              senderRejectedReason = 'insufficient';
+              return;
+            }
+            return myCashFloor - amount;
+          }
+          const serverCash = Math.round(Number(curr));
+          if (!Number.isFinite(serverCash) || serverCash < amount) {
+            senderRejectedReason = 'insufficient';
+            return;
+          }
+          return serverCash - amount;
+        });
+
+        if (!txSender.committed) {
+          const latestSnap = await fbApi.get(senderCashRef).catch(() => null);
+          if (latestSnap && latestSnap.exists()) {
+            const srvCash = Math.max(0, Math.round(Number(latestSnap.val() || 0)));
+            rpState.cash = srvCash;
+            if (lastSyncedUserProfile) lastSyncedUserProfile.cash = srvCash;
+            saveRpState(false);
+            updateRpHud(true);
+          }
+          showToast(
+            senderRejectedReason === 'insufficient'
+              ? 'Saldo tunai Anda tidak mencukupi di server untuk transaksi ini.'
+              : 'Transaksi transfer gagal atau bertabrakan. Silakan coba lagi.',
+            true
+          );
+          return false;
+        }
+
+        // 2. Transaksi Atomik Tambah Saldo Tunai Penerima (dengan Rollback Otomatis jika gagal)
+        let txReceiver = null;
+        try {
+          txReceiver = await fbApi.runTransaction(receiverCashRef, (curr) => {
+            const curRecvCash = (curr === null || curr === undefined) ? 0 : Math.max(0, Math.round(Number(curr)));
+            return curRecvCash + amount;
+          });
+        } catch {
+          txReceiver = { committed: false };
+        }
+
+        if (!txReceiver || !txReceiver.committed) {
+          await fbApi.runTransaction(senderCashRef, (curr) => {
+            const c = (curr === null || curr === undefined) ? 0 : Math.max(0, Math.round(Number(curr)));
+            return c + amount;
+          }).catch(() => {});
+          showToast('Gagal menambahkan saldo ke penerima. Dana Anda dikembalikan otomatis.', true);
+          return false;
+        }
+
+        const nextSenderCash = Math.max(0, Math.round(Number(txSender.snapshot?.val() ?? (myCashFloor - amount))));
+        rpState.cash = nextSenderCash;
+        if (lastSyncedUserProfile) lastSyncedUserProfile.cash = nextSenderCash;
+        saveRpState(false);
+        updateRpHud(true);
+        syncLocalPlayer(performance.now(), true);
+
+        // 3. Kirim notifikasi real-time ke penerima via admin_actions/{targetUid}
+        await fbApi.push(fbApi.ref(fbDb, `admin_actions/${targetUid}`), {
+          type: 'transfer_received',
+          amount,
+          fromUid: myPlayerId,
+          fromName: rpState.playerName,
+          createdAt: Date.now()
+        }).catch(() => {});
+
+        const okMsg = `✅ Berhasil mentransfer ${formatRupiah(amount)} ke ${recipientName}.`;
+        showToast(okMsg);
+        appendChatMessage({ type: 'sys', text: okMsg });
+        showLocalRpEmote(`💸 Transfer ke ${recipientName}`, 3200);
+        if (transferAmountInputEl) transferAmountInputEl.value = '';
+        if (activeModal === 'transfer') renderTransferModal();
+        return true;
+      } catch {
+        showToast('Terjadi kendala jaringan saat memproses transfer uang.', true);
+        return false;
+      } finally {
+        isTransferInFlight = false;
+        if (transferSubmitBtn) {
+          transferSubmitBtn.disabled = !isOnlineConnected;
+          transferSubmitBtn.textContent = '💸 Kirim Uang';
+        }
+      }
+    }
+
+    if (transferTabNearbyBtn) {
+      transferTabNearbyBtn.addEventListener('click', () => {
+        activeTransferMode = 'nearby';
+        renderTransferModal();
+      });
+    }
+    if (transferTabOnlineBtn) {
+      transferTabOnlineBtn.addEventListener('click', () => {
+        activeTransferMode = 'online';
+        renderTransferModal();
+      });
+    }
+    if (transferModalEl) {
+      transferModalEl.querySelectorAll('[data-transfer-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-transfer-preset') || '';
+          if (transferAmountInputEl) {
+            transferAmountInputEl.value = val;
+            transferAmountInputEl.focus();
+          }
+        });
+      });
+    }
+    if (transferFormEl) {
+      transferFormEl.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await executePlayerMoneyTransfer(selectedTransferTargetUid, transferAmountInputEl?.value || '');
+      });
+    }
+
     [
       shopModalEl,
       inventoryModalEl,
@@ -13031,6 +13710,7 @@
       jobMenuModalEl,
       selfServiceModalEl,
       atmModalEl,
+      transferModalEl,
       policeRpModalEl,
       jobCenterModalEl,
       pengepulModalEl,
@@ -14416,7 +15096,7 @@
           hTitle.textContent = `🏗️ Pemekaran Perumahan (${housesMap.size} Unit · ${countVacantHouses()} Tersedia)`;
           const hDesc = document.createElement('div');
           hDesc.className = 'menu-effect';
-          hDesc.textContent = `Tambah +2 unit rumah baru di Kawasan Hunian Selatan (Biaya APBD ${formatRupiah(HOUSING_PAIR_BUILD_COST)}).`;
+          hDesc.textContent = `Tambah +2 unit rumah baru di Perumahan Griya Priangan (Biaya APBD ${formatRupiah(HOUSING_PAIR_BUILD_COST)}).`;
           hInfo.append(hTitle, hDesc);
 
           const hActs = document.createElement('div');
@@ -14770,10 +15450,19 @@
 
     const chatBoxEl = document.getElementById('chat-box');
     const chatMessagesEl = document.getElementById('chat-messages');
+    const chatChannelRowEl = document.getElementById('chat-channel-row');
+    const chatChIcBtn = document.getElementById('chat-ch-ic');
+    const chatChGlobalBtn = document.getElementById('chat-ch-global');
+    const chatChannelMetaEl = document.getElementById('chat-channel-meta');
     const chatFormEl = document.getElementById('chat-form');
     const chatInputEl = document.getElementById('chat-input');
     const chatCloseBtn = document.getElementById('chat-close-btn');
     let loggedInAccountMeta = { email: '-', provider: '-' };
+    let activeChatChannel = 'ic';
+    let lastGlobalChatSentAtMs = 0;
+    const MAX_CHAT_HISTORY_DB = 28;
+    const CHAT_IC_RADIUS_M = 15;
+    const GLOBAL_CHAT_COOLDOWN_MS = 2000;
 
     const playerListOverlayEl = document.getElementById('player-list-overlay');
     const playerListMetaEl = document.getElementById('player-list-meta');
@@ -14791,6 +15480,7 @@
     let selectedShirtColor = rpState.shirtColor;
     let annHideTimer = null;
     let sessionEnteredAt = Date.now();
+    let nearbyTransferTarget = null;
 
     const onlinePlayersMap = new Map(); // playerId -> snapshot data
     const renderedChatKeys = new Set();
@@ -14808,6 +15498,8 @@
     let myActionsUnsub = null;
     let currentInventoryListeningUid = null;
     let myInventoryUnsub = null;
+    let currentCashListeningUid = null;
+    let myCashUnsub = null;
     let lastSyncTimeMs = 0;
     let lastSyncedPayload = null;
 
@@ -15250,7 +15942,7 @@
       const mode = options.mode === 'auto' ? 'auto' : 'manual';
       const freeForAdmin = Boolean(options.freeForAdmin);
       const expectedCurrentUnits = Number.isFinite(Number(options.expectedCurrentUnits))
-        ? Math.max(6, Math.round(Number(options.expectedCurrentUnits)))
+        ? Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(options.expectedCurrentUnits)))
         : null;
 
       if (mode === 'manual' && !freeForAdmin && !canGovernCityPolicy()) {
@@ -15274,7 +15966,7 @@
         }
       }
 
-      let startIdx = Math.max(6, housesMap.size, Number(cityConfig.totalHouseUnits || 6));
+      let startIdx = Math.max(DEFAULT_HOUSING_UNITS, housesMap.size, Number(cityConfig.totalHouseUnits || DEFAULT_HOUSING_UNITS));
       let nextTotal = startIdx + unitCount;
 
       if (isOnlineConnected && fbApi && fbDb) {
@@ -15284,7 +15976,7 @@
             const baseObj = (curr && typeof curr === 'object')
               ? curr
               : { totalHousingBlocks: cityConfig.totalHousingBlocks, totalHouseUnits: startIdx };
-            const curUnits = Math.max(6, Math.round(Number(baseObj.totalHouseUnits ?? startIdx)), housesMap.size);
+            const curUnits = Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(baseObj.totalHouseUnits ?? startIdx)), housesMap.size);
             if (expectedCurrentUnits !== null && curUnits > expectedCurrentUnits) {
               return; // Sudah dimekarkan oleh klien lain secara bersamaan
             }
@@ -15298,8 +15990,8 @@
             if (buildCost > 0) await addCityTreasuryAtomic(buildCost);
             return false;
           }
-          nextTotal = Math.max(6, Math.round(Number(txRes.snapshot?.val()?.totalHouseUnits ?? nextTotal)));
-          startIdx = Math.max(6, nextTotal - unitCount);
+          nextTotal = Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(txRes.snapshot?.val()?.totalHouseUnits ?? nextTotal)));
+          startIdx = Math.max(DEFAULT_HOUSING_UNITS, nextTotal - unitCount);
           const houseUpdates = {};
           const nowTs = Date.now();
           for (let idx = startIdx; idx < nextTotal; idx++) {
@@ -15321,13 +16013,13 @@
         }
       }
 
-      cityConfig.totalHouseUnits = Math.max(6, nextTotal, housesMap.size);
+      cityConfig.totalHouseUnits = Math.max(DEFAULT_HOUSING_UNITS, nextTotal, housesMap.size);
       saveLocalExpansionState();
       saveLocalHousesState();
       rebuildDynamicWorld();
 
       const firstNew = housesMap.get(`rumah_${startIdx + 1}`);
-      const zoneLbl = firstNew?.zoneName || 'Kawasan Hunian Selatan';
+      const zoneLbl = firstNew?.zoneName || 'Perumahan Griya Priangan';
       const annText = mode === 'auto'
         ? `🏗️ [PEMEKARAN OTOMATIS] Stok rumah habis! Pemerintah Kota membuka +${unitCount} unit hunian baru di ${zoneLbl}.`
         : freeForAdmin
@@ -16074,16 +16766,70 @@
         nameEl.textContent = `${p.name || 'Warga'}${suffix}`;
         left.appendChild(nameEl);
 
+        const rightWrap = document.createElement('div');
+        rightWrap.className = 'player-row-right';
+
         const jobEl = document.createElement('span');
         jobEl.className = 'player-job';
         const driveTag = p.isDriving ? ' · Motor' : '';
         jobEl.textContent = `${p.job || 'Warga'}${driveTag}`;
+        rightWrap.appendChild(jobEl);
+
+        if (p.id !== myPlayerId) {
+          const tfBtn = document.createElement('button');
+          tfBtn.type = 'button';
+          tfBtn.className = 'btn-gold';
+          tfBtn.style.padding = '4px 8px';
+          tfBtn.style.fontSize = '11px';
+          tfBtn.textContent = '💸 Transfer';
+          tfBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isTabOpen = false;
+            playerListOverlayEl.classList.remove('is-open');
+            openModal('transfer', { mode: 'online', targetUid: p.id, targetName: p.name || 'Warga' });
+          });
+          rightWrap.appendChild(tfBtn);
+        }
 
         row.appendChild(left);
-        row.appendChild(jobEl);
+        row.appendChild(rightWrap);
         playerListBodyEl.appendChild(row);
       });
     }
+
+    function updateChatChannelUI() {
+      const isGlobal = activeChatChannel === 'global';
+      if (chatChIcBtn) chatChIcBtn.classList.toggle('is-active', !isGlobal);
+      if (chatChGlobalBtn) chatChGlobalBtn.classList.toggle('is-active', isGlobal);
+      if (chatChannelMetaEl) {
+        chatChannelMetaEl.textContent = isGlobal
+          ? 'Semua Warga · Cooldown 2d'
+          : 'Radius < 15m · Bubble 5d';
+      }
+      if (chatInputEl) {
+        chatInputEl.placeholder = isGlobal
+          ? 'Chat Warga / Global (cooldown 2 detik)...'
+          : 'Ngomong IC (<15m) atau /me /do... [Enter kirim]';
+      }
+    }
+
+    if (chatChIcBtn) {
+      chatChIcBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        activeChatChannel = 'ic';
+        updateChatChannelUI();
+        if (isChatOpen && chatInputEl) chatInputEl.focus();
+      });
+    }
+    if (chatChGlobalBtn) {
+      chatChGlobalBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        activeChatChannel = 'global';
+        updateChatChannelUI();
+        if (isChatOpen && chatInputEl) chatInputEl.focus();
+      });
+    }
+    updateChatChannelUI();
 
     function appendChatMessage(msgData, msgKey = null) {
       if (msgKey && renderedChatKeys.has(msgKey)) return;
@@ -16093,11 +16839,19 @@
       const sender = (msgData.name || 'Warga').slice(0, 24);
       const rawText = (msgData.text || '').slice(0, 160);
       const msgType = msgData.type || 'ic';
+      const channel = msgData.channel || ((msgType === 'ooc' || msgType === 'global') ? 'global' : 'ic');
       const senderIsAdmin = Boolean(msgData.isAdmin);
       const rankTitle = typeof msgData.rankTitle === 'string' ? msgData.rankTitle.trim().slice(0, 24) : '';
       const rankLevel = Number(msgData.rankLevel || 0);
 
       line.className = `chat-msg ${msgType}`;
+
+      if (msgType !== 'sys' && msgType !== 'ann') {
+        const chBadge = document.createElement('span');
+        chBadge.className = `chat-channel-badge ${channel === 'global' ? 'is-global' : 'is-ic'}`;
+        chBadge.textContent = channel === 'global' ? 'GLOBAL' : 'IC';
+        line.appendChild(chBadge);
+      }
 
       if (senderIsAdmin && msgType !== 'sys' && msgType !== 'ann') {
         const badge = document.createElement('span');
@@ -16120,6 +16874,8 @@
           ? `* ${rawText} (( ${sender} ))`
           : msgType === 'ooc'
           ? `(( [OOC] ${sender}: ${rawText} ))`
+          : msgType === 'global'
+          ? `[Global] ${sender}: ${rawText}`
           : msgType === 'ann'
           ? `[PENGUMUMAN ${sender}]: ${rawText}`
           : msgType === 'sys'
@@ -16129,7 +16885,7 @@
       line.appendChild(txtNode);
 
       chatMessagesEl.appendChild(line);
-      while (chatMessagesEl.children.length > 20) {
+      while (chatMessagesEl.children.length > MAX_CHAT_HISTORY_DB) {
         chatMessagesEl.removeChild(chatMessagesEl.firstElementChild);
       }
       chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
@@ -16141,32 +16897,60 @@
 
       if (/^\/ann\s+/i.test(trimmed)) {
         const text = trimmed.replace(/^\/ann\s+/i, '').trim();
-        return text ? { type: 'ann', text } : null;
+        return text ? { type: 'ann', channel: 'global', text } : null;
       }
       if (/^\/me\s+/i.test(trimmed)) {
         const text = trimmed.replace(/^\/me\s+/i, '').trim();
-        return text ? { type: 'me', text } : null;
+        return text ? { type: 'me', channel: 'ic', text } : null;
       }
       if (/^\/do\s+/i.test(trimmed)) {
         const text = trimmed.replace(/^\/do\s+/i, '').trim();
-        return text ? { type: 'do', text } : null;
+        return text ? { type: 'do', channel: 'ic', text } : null;
       }
       if (/^\/(ooc|b)\s+/i.test(trimmed)) {
         const text = trimmed.replace(/^\/(ooc|b)\s+/i, '').trim();
-        return text ? { type: 'ooc', text } : null;
+        return text ? { type: 'global', channel: 'global', text } : null;
       }
-      return { type: 'ic', text: trimmed };
+      return {
+        type: activeChatChannel === 'global' ? 'global' : 'ic',
+        channel: activeChatChannel === 'global' ? 'global' : 'ic',
+        text: trimmed
+      };
+    }
+
+    let isPruningChatMessages = false;
+    async function pruneOldChatMessages() {
+      if (!isOnlineConnected || !fbApi || !fbDb || isPruningChatMessages) return;
+      isPruningChatMessages = true;
+      try {
+        const chatRef = fbApi.ref(fbDb, 'chatMessages');
+        const snap = await fbApi.get(chatRef);
+        const val = snap.val();
+        if (!val || typeof val !== 'object') return;
+        const keys = Object.keys(val).sort();
+        if (keys.length <= MAX_CHAT_HISTORY_DB) return;
+        const excessCount = keys.length - MAX_CHAT_HISTORY_DB;
+        const removeUpdates = {};
+        for (let i = 0; i < excessCount; i++) {
+          removeUpdates[keys[i]] = null;
+        }
+        await fbApi.update(chatRef, removeUpdates);
+      } catch {
+        // Abaikan jika gagal pruning sementara
+      } finally {
+        isPruningChatMessages = false;
+      }
     }
 
     function sendRpChatMessage(rawInput) {
       const parsed = parseRpChatInput(rawInput);
-      if (!parsed) return;
+      if (!parsed) return false;
 
       if (parsed.type === 'ann') {
         if (!isAdmin) {
           showToast('Perintah /ann hanya tersedia untuk Admin!', true);
           appendChatMessage({ type: 'sys', text: 'Akses ditolak: Perintah /ann khusus Admin.' });
-          return;
+          return false;
         }
         const annPayload = {
           text: parsed.text,
@@ -16182,7 +16966,21 @@
           showServerAnnouncement(annPayload.text, annPayload.adminName);
           appendChatMessage({ type: 'ann', name: annPayload.adminName, text: annPayload.text, isAdmin: true });
         }
-        return;
+        return true;
+      }
+
+      if (parsed.channel === 'global') {
+        const nowMs = Date.now();
+        const elapsedMs = nowMs - lastGlobalChatSentAtMs;
+        if (elapsedMs < GLOBAL_CHAT_COOLDOWN_MS) {
+          const waitSec = ((GLOBAL_CHAT_COOLDOWN_MS - elapsedMs) / 1000).toFixed(1);
+          showToast(`⏳ Cooldown Chat Global: tunggu ${waitSec} detik lagi.`, true);
+          return false;
+        }
+        lastGlobalChatSentAtMs = nowMs;
+      } else if (parsed.type === 'ic') {
+        // Tampilkan Speech Bubble 3D di atas kepala pengirim selama 5 detik
+        showLocalRpEmote(parsed.text, 5000);
       }
 
       const payload = {
@@ -16192,19 +16990,28 @@
         orgId: rpState.orgId,
         rankLevel: rpState.rankLevel,
         rankTitle: rpState.rankLevel >= 1 ? rpState.rankTitle : getLocalJobLabel(),
+        channel: parsed.channel,
         type: parsed.type,
         text: parsed.text,
+        x: Number(player.root.position.x.toFixed(2)),
+        y: Number(player.root.position.y.toFixed(2)),
+        z: Number(player.root.position.z.toFixed(2)),
         createdAt: Date.now()
       };
 
       if (isOnlineConnected && fbApi && fbDb) {
-        const messagesRef = fbApi.ref(fbDb, 'messages');
-        fbApi.push(messagesRef, payload).catch(() => {
-          showToast('Gagal mengirim pesan ke server.', true);
-        });
+        const chatMessagesRef = fbApi.ref(fbDb, 'chatMessages');
+        fbApi.push(chatMessagesRef, payload)
+          .then(() => {
+            pruneOldChatMessages();
+          })
+          .catch(() => {
+            showToast('Gagal mengirim pesan ke server.', true);
+          });
       } else {
         appendChatMessage(payload);
       }
+      return true;
     }
 
     let isChatHiddenByUser = false;
@@ -16235,6 +17042,7 @@
       chatBoxEl.classList.add('is-typing');
       pointerHintEl.classList.add('is-hidden');
       crosshairEl.classList.remove('is-visible');
+      updateChatChannelUI();
       window.setTimeout(() => chatInputEl.focus(), 0);
     }
 
@@ -16373,6 +17181,11 @@
         try { myUserJobUnsub(); } catch {}
         myUserJobUnsub = null;
         currentUserJobListeningUid = null;
+      }
+      if (myCashUnsub) {
+        try { myCashUnsub(); } catch {}
+        myCashUnsub = null;
+        currentCashListeningUid = null;
       }
       currentUserData.job = 'Warga Sipil';
       currentUserData.activeJobId = null;
@@ -16608,6 +17421,34 @@
           }
         } else if (act.type === 'offer_declined') {
           showToast(`${act.buyerName || 'Warga'} menolak penawaran "${act.itemTitle || 'Layanan'}".`, true);
+        } else if (act.type === 'transfer_received') {
+          const amt = Math.max(0, Math.round(Number(act.amount || 0)));
+          const senderName = String(act.fromName || 'Warga').trim().slice(0, 24);
+          if (amt > 0) {
+            fbApi.get(fbApi.ref(fbDb, `users/${myPlayerId}/cash`))
+              .then((cSnap) => {
+                if (cSnap && cSnap.exists() && Number.isFinite(Number(cSnap.val()))) {
+                  const srvCash = Math.max(0, Math.round(Number(cSnap.val())));
+                  rpState.cash = srvCash;
+                  if (lastSyncedUserProfile) lastSyncedUserProfile.cash = srvCash;
+                } else {
+                  rpState.cash += amt;
+                  if (lastSyncedUserProfile) lastSyncedUserProfile.cash = rpState.cash;
+                }
+                saveRpState(false);
+                updateRpHud(true);
+                if (activeModal === 'transfer') renderTransferModal();
+                if (activeModal === 'atm') renderAtmModal();
+              })
+              .catch(() => {
+                rpState.cash += amt;
+                saveRpState(false);
+                updateRpHud(true);
+              });
+            const recvMsg = `💰 Anda menerima transfer ${formatRupiah(amt)} dari ${senderName}.`;
+            showToast(recvMsg);
+            appendChatMessage({ type: 'sys', text: recvMsg });
+          }
         } else if (act.type === 'kick') {
           handleKickedFromServer(act.by);
         }
@@ -16645,6 +17486,35 @@
       }, onErr);
     }
 
+    function attachUserCashListenerForCurrentUid(onErr) {
+      if (!fbApi || !fbDb || !myPlayerId) return;
+      if (currentCashListeningUid === myPlayerId && myCashUnsub) return;
+      if (myCashUnsub) {
+        try { myCashUnsub(); } catch {}
+        myCashUnsub = null;
+      }
+      currentCashListeningUid = myPlayerId;
+      const myCashRef = fbApi.ref(fbDb, `users/${myPlayerId}/cash`);
+      myCashUnsub = fbApi.onValue(myCashRef, (snap) => {
+        if (isTransferInFlight) return;
+        const val = snap.val();
+        if (val === null || val === undefined || !Number.isFinite(Number(val))) return;
+        const srvCash = Math.max(0, Math.round(Number(val)));
+        const lastSyncedCash = lastSyncedUserProfile && Number.isFinite(Number(lastSyncedUserProfile.cash))
+          ? Math.max(0, Math.round(Number(lastSyncedUserProfile.cash)))
+          : null;
+        if (lastSyncedCash !== null && srvCash === lastSyncedCash) return;
+        if (Math.round(Number(rpState.cash || 0)) !== srvCash) {
+          rpState.cash = srvCash;
+          if (lastSyncedUserProfile) lastSyncedUserProfile.cash = srvCash;
+          saveRpState(false);
+          updateRpHud(true);
+          if (activeModal === 'transfer') renderTransferModal();
+          if (activeModal === 'atm') renderAtmModal();
+        }
+      }, onErr);
+    }
+
     function startRealtimeListeners() {
       if (!fbApi || !fbDb) return;
       myPlayerRef = fbApi.ref(fbDb, `players/${myPlayerId}`);
@@ -16659,13 +17529,14 @@
           updateNetworkBadge();
           appendChatMessage({
             type: 'sys',
-            text: 'Akses Firebase ditolak (Permission Denied). Atur Rules RTDB untuk players, messages, announcements & admin_actions.'
+            text: 'Akses Firebase ditolak (Permission Denied). Atur Rules RTDB untuk players, chatMessages, announcements & admin_actions.'
           });
         }
       };
 
       attachActionsListenerForCurrentUid(handleDbError);
       attachInventoryListenerForCurrentUid(handleDbError);
+      attachUserCashListenerForCurrentUid(handleDbError);
       attachOfferListenerForCurrentUid(handleDbError);
       attachUserJobListenerForCurrentUid(handleDbError);
       if (rtdbListenersAttached) {
@@ -16702,6 +17573,7 @@
         if (isTabOpen) refreshPlayerListUI();
         if (activeModal === 'admin') renderAdminPanel();
         if (activeModal === 'self_service') renderSelfServiceModal();
+        if (activeModal === 'transfer') renderTransferModal();
       }, handleDbError);
 
       fbApi.onChildChanged(playersRef, (snap) => {
@@ -16734,12 +17606,42 @@
         if (isTabOpen) refreshPlayerListUI();
         if (activeModal === 'admin') renderAdminPanel();
         if (activeModal === 'self_service') renderSelfServiceModal();
+        if (activeModal === 'transfer') renderTransferModal();
       }, handleDbError);
 
-      const recentMessagesQuery = fbApi.query(fbApi.ref(fbDb, 'messages'), fbApi.limitToLast(20));
+      const recentMessagesQuery = fbApi.query(fbApi.ref(fbDb, 'chatMessages'), fbApi.limitToLast(30));
       fbApi.onChildAdded(recentMessagesQuery, (snap) => {
         const val = snap.val();
-        if (val) appendChatMessage(val, snap.key);
+        if (!val) return;
+        const msgChannel = val.channel || ((val.type === 'ooc' || val.type === 'global') ? 'global' : 'ic');
+        if (msgChannel === 'ic' && val.senderId !== myPlayerId) {
+          const createdAt = Number(val.createdAt || 0);
+          if (createdAt > 0 && createdAt < sessionEnteredAt - 3000) return;
+
+          const remoteEntry = val.senderId ? remotePlayers.get(val.senderId) : null;
+          const sx = Number.isFinite(Number(val.x))
+            ? Number(val.x)
+            : remoteEntry
+            ? remoteEntry.rig.root.position.x
+            : NaN;
+          const sz = Number.isFinite(Number(val.z))
+            ? Number(val.z)
+            : remoteEntry
+            ? remoteEntry.rig.root.position.z
+            : NaN;
+          if (!Number.isFinite(sx) || !Number.isFinite(sz)) return;
+          const dist = Math.hypot(player.root.position.x - sx, player.root.position.z - sz);
+          if (dist >= CHAT_IC_RADIUS_M) return;
+
+          if (remoteEntry && val.type === 'ic' && Date.now() - createdAt <= 6000) {
+            const bubbleTxt = String(val.text || '').trim().slice(0, 80);
+            if (bubbleTxt) {
+              remoteEntry.rpEmoteText = bubbleTxt;
+              remoteEntry.rpEmoteUntil = Date.now() + 5000;
+            }
+          }
+        }
+        appendChatMessage(val, snap.key);
       }, handleDbError);
 
       const orgsRef = fbApi.ref(fbDb, 'organizations');
@@ -16941,8 +17843,13 @@
         if (!snap.exists()) {
           fbApi.set(cityConfigRef, {
             totalHousingBlocks: cityConfig.totalHousingBlocks,
-            totalHouseUnits: Math.max(6, cityConfig.totalHouseUnits, housesMap.size)
+            totalHouseUnits: Math.max(DEFAULT_HOUSING_UNITS, cityConfig.totalHouseUnits, housesMap.size)
           }).catch(() => {});
+        } else {
+          const curVal = snap.val();
+          if (curVal && Number(curVal.totalHouseUnits || 0) < DEFAULT_HOUSING_UNITS) {
+            fbApi.update(cityConfigRef, { totalHouseUnits: DEFAULT_HOUSING_UNITS }).catch(() => {});
+          }
         }
       }).catch(() => {});
 
@@ -16950,7 +17857,7 @@
         const val = snap.val();
         if (!val || typeof val !== 'object') return;
         const nextH = Math.max(2, Math.round(Number(val.totalHousingBlocks ?? 2)));
-        const nextUnits = Math.max(6, Math.round(Number(val.totalHouseUnits ?? cityConfig.totalHouseUnits ?? 6)));
+        const nextUnits = Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(val.totalHouseUnits ?? cityConfig.totalHouseUnits ?? DEFAULT_HOUSING_UNITS)));
         let changed = false;
         if (nextH !== cityConfig.totalHousingBlocks) {
           cityConfig.totalHousingBlocks = nextH;
@@ -16978,7 +17885,7 @@
       fbApi.get(housesRef).then((snap) => {
         if (!snap.exists()) {
           const seedObj = {};
-          const seedTotal = Math.max(6, Number(cityConfig.totalHouseUnits || 6));
+          const seedTotal = Math.max(DEFAULT_HOUSING_UNITS, Number(cityConfig.totalHouseUnits || DEFAULT_HOUSING_UNITS));
           for (let i = 0; i < seedTotal; i++) {
             const rec = buildDefaultHouseRecord(i);
             seedObj[rec.id] = rec;
@@ -16995,15 +17902,43 @@
         lastHousesSnapshotKey = nextKey;
 
         const prevSize = housesMap.size;
+        const patchObj = {};
         housesMap.clear();
         Object.entries(val).forEach(([k, raw]) => {
           if (!raw || typeof raw !== 'object') return;
           const m = /^rumah_(\d+)$/.exec(k);
           const idx = Number.isFinite(Number(raw.index)) ? Number(raw.index) : (m ? Number(m[1]) - 1 : 0);
-          housesMap.set(k, buildDefaultHouseRecord(idx, { ...raw, id: k }));
+          const normalized = buildDefaultHouseRecord(idx, { ...raw, id: k });
+          housesMap.set(k, normalized);
+          if (
+            raw.name !== normalized.name ||
+            Math.abs(Number(raw.x) - normalized.x) > 0.2 ||
+            Math.abs(Number(raw.z) - normalized.z) > 0.2 ||
+            Math.abs(Number(raw.rotY) - normalized.rotY) > 0.05 ||
+            raw.zoneName !== normalized.zoneName
+          ) {
+            patchObj[`${k}/name`] = normalized.name;
+            patchObj[`${k}/x`] = normalized.x;
+            patchObj[`${k}/z`] = normalized.z;
+            patchObj[`${k}/rotY`] = normalized.rotY;
+            patchObj[`${k}/zoneName`] = normalized.zoneName;
+            patchObj[`${k}/rowIdx`] = normalized.rowIdx;
+            patchObj[`${k}/roadZ`] = normalized.roadZ;
+          }
         });
-        ensureInitialHousesSeeded(Math.max(6, Number(cityConfig.totalHouseUnits || 6), housesMap.size));
-        cityConfig.totalHouseUnits = Math.max(6, housesMap.size);
+        const targetSeedTotal = Math.max(DEFAULT_HOUSING_UNITS, Number(cityConfig.totalHouseUnits || DEFAULT_HOUSING_UNITS), housesMap.size);
+        for (let i = 0; i < targetSeedTotal; i++) {
+          const hid = `rumah_${i + 1}`;
+          if (!housesMap.has(hid)) {
+            const rec = buildDefaultHouseRecord(i);
+            housesMap.set(hid, rec);
+            patchObj[hid] = rec;
+          }
+        }
+        if (Object.keys(patchObj).length > 0 && fbApi && fbDb) {
+          fbApi.update(housesRef, patchObj).catch(() => {});
+        }
+        cityConfig.totalHouseUnits = Math.max(DEFAULT_HOUSING_UNITS, housesMap.size);
         saveLocalHousesState();
         saveLocalExpansionState();
 
@@ -18631,7 +19566,7 @@
       houseExpSec.className = 'admin-section';
       const houseExpTitle = document.createElement('div');
       houseExpTitle.className = 'admin-section-title';
-      houseExpTitle.textContent = '🏗️ Pemekaran Kawasan Perumahan Tanpa Batas (Kawasan Hunian Selatan)';
+      houseExpTitle.textContent = '🏗️ Pemekaran Klaster Perumahan Tanpa Batas (Perumahan Griya Priangan)';
       houseExpSec.appendChild(houseExpTitle);
 
       const houseExpInfo = document.createElement('div');
@@ -19038,7 +19973,7 @@
         const sortedH = getHousesSortedList();
         const vacantH = countVacantHouses();
         const latestH = sortedH[sortedH.length - 1];
-        adminHousingStatsTextEl.textContent = `${sortedH.length} Total Unit (${vacantH} Tersedia · Terbaru: ${latestH ? latestH.zoneName : 'Priangan Indah'})`;
+        adminHousingStatsTextEl.textContent = `${sortedH.length} Total Unit (${vacantH} Tersedia · Terbaru: ${latestH ? latestH.zoneName : 'Griya Priangan'})`;
       }
     }
 
@@ -19811,6 +20746,11 @@
           myUserJobUnsub = null;
           currentUserJobListeningUid = null;
         }
+        if (myCashUnsub) {
+          try { myCashUnsub(); } catch {}
+          myCashUnsub = null;
+          currentCashListeningUid = null;
+        }
         currentUserData.job = 'Warga Sipil';
         currentUserData.activeJobId = null;
         currentUserData.orgId = 'warga';
@@ -20372,7 +21312,16 @@
         return;
       }
 
-      if (!nearestInteractable) return;
+      if (!nearestInteractable) {
+        if (!isDriving && nearbyTransferTarget) {
+          openModal('transfer', {
+            mode: 'nearby',
+            targetUid: nearbyTransferTarget.uid,
+            targetName: nearbyTransferTarget.name
+          });
+        }
+        return;
+      }
       if (nearestInteractable.type === 'job_pos') {
         toggleDutyStatus(nearestInteractable.extra.jobId);
       } else if (nearestInteractable.type === 'finance_desk') {
@@ -20715,6 +21664,17 @@
       });
     }
 
+    if (qbtnTransferEl) {
+      qbtnTransferEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (activeModal === 'transfer') closeModal();
+        else if (!activeModal) {
+          const nearbyList = getNearbyPlayersForTransfer(4.0);
+          openModal('transfer', { mode: nearbyList.length > 0 ? 'nearby' : 'online' });
+        }
+      });
+    }
+
     if (qbtnGpsEl) {
       qbtnGpsEl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -20975,6 +21935,17 @@
           closeModal();
         } else if (!activeModal) {
           openModal('vehicle');
+        }
+        return;
+      }
+
+      if (e.code === 'KeyK' && !e.repeat) {
+        e.preventDefault();
+        if (activeModal === 'transfer') {
+          closeModal();
+        } else if (!activeModal) {
+          const nearbyList = getNearbyPlayersForTransfer(4.0);
+          openModal('transfer', { mode: nearbyList.length > 0 ? 'nearby' : 'online' });
         }
         return;
       }
@@ -21761,6 +22732,7 @@
 
       if (activeModal || rpState.isDowned) {
         nearestInteractable = null;
+        nearbyTransferTarget = null;
         interactPromptEl.classList.remove('is-visible');
         touchBtnInteract.classList.remove('is-visible');
         touchBtnScooter.classList.remove('is-visible');
@@ -21806,6 +22778,9 @@
       }
 
       nearestInteractable = closest;
+      nearbyTransferTarget = (!ctxAction && !closest && !isDriving)
+        ? (getNearbyPlayersForTransfer(4.0)[0] || null)
+        : null;
 
       const closestJobId = closest && closest.type === 'job_pos' ? closest.extra?.jobId : null;
       const closestJobAllowed = closestJobId ? isAllowedToToggleJobStation(closestJobId) : true;
@@ -21854,6 +22829,12 @@
           }
           touchBtnInteract.classList.add('is-visible');
         }
+      } else if (nearbyTransferTarget) {
+        const tfTouchLabel = 'Transfer [E]';
+        if (touchBtnInteract.textContent !== tfTouchLabel) {
+          touchBtnInteract.textContent = tfTouchLabel;
+        }
+        touchBtnInteract.classList.add('is-visible');
       } else {
         touchBtnInteract.classList.remove('is-visible');
       }
@@ -21868,7 +22849,13 @@
         touchBtnScooter.classList.remove('is-visible');
       }
 
-      let primaryLabel = ctxAction ? ctxAction.label : (closest ? closest.label : '');
+      let primaryLabel = ctxAction
+        ? ctxAction.label
+        : closest
+        ? closest.label
+        : nearbyTransferTarget
+        ? `Tekan [E] untuk 💸 Transfer Uang ke ${nearbyTransferTarget.name}`
+        : '';
       if (!ctxAction && closest && closest.type === 'job_pos') {
         const jobObj = JOB_MAP[closest.extra?.jobId];
         if (jobObj) {
@@ -22006,6 +22993,108 @@
       });
     }
 
+    // Pool 4 sprite hemat VRAM untuk label pemilik rumah (< 15 meter saja)
+    const HOUSE_LABEL_RADIUS_SQ = 15 * 15;
+    const houseOwnerLabelPool = Array.from({ length: 4 }, () => {
+      const c = document.createElement('canvas');
+      c.width = 448;
+      c.height = 96;
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(3.8, 0.82, 1);
+      sprite.visible = false;
+      scene.add(sprite);
+      return { sprite, canvas: c, texture: tex, lastKey: '' };
+    });
+
+    function drawHouseOwnerLabelCanvas(canvasEl, titleLine, subLine, borderColor, subColor) {
+      const ctx = canvasEl.getContext('2d');
+      const w = canvasEl.width;
+      const h = canvasEl.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = 6;
+      const r = 14;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(w - pad - r, pad);
+      ctx.quadraticCurveTo(w - pad, pad, w - pad, pad + r);
+      ctx.lineTo(w - pad, h - pad - r);
+      ctx.quadraticCurveTo(w - pad, h - pad, w - pad - r, h - pad);
+      ctx.lineTo(pad + r, h - pad);
+      ctx.quadraticCurveTo(pad, h - pad, pad, h - pad - r);
+      ctx.lineTo(pad, pad + r);
+      ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f8fafc';
+      drawAutoFitCanvasText(ctx, titleLine, w * 0.5, 32, w * 0.88, 25, 16, 'bold');
+      ctx.fillStyle = subColor;
+      drawAutoFitCanvasText(ctx, subLine, w * 0.5, 65, w * 0.88, 21, 14, '600');
+    }
+
+    const _nearbyHouseCandidates = [];
+    function updateNearbyHouseNameplates(px, pz) {
+      _nearbyHouseCandidates.length = 0;
+      if (hasEnteredGame && !activeModal) {
+        for (let i = 0; i < dynHouseLabelAnchors.length; i++) {
+          const anc = dynHouseLabelAnchors[i];
+          const dx = px - anc.x;
+          if (dx > 15 || dx < -15) continue;
+          const dz = pz - anc.z;
+          if (dz > 15 || dz < -15) continue;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < HOUSE_LABEL_RADIUS_SQ) {
+            _nearbyHouseCandidates.push({ anc, distSq });
+          }
+        }
+      }
+      if (_nearbyHouseCandidates.length > 1) {
+        _nearbyHouseCandidates.sort((a, b) => a.distSq - b.distSq);
+      }
+
+      for (let i = 0; i < houseOwnerLabelPool.length; i++) {
+        const slot = houseOwnerLabelPool[i];
+        const cand = _nearbyHouseCandidates[i];
+        if (!cand) {
+          slot.sprite.visible = false;
+          continue;
+        }
+        const house = housesMap.get(cand.anc.houseId);
+        if (!house) {
+          slot.sprite.visible = false;
+          continue;
+        }
+        const isMine = Boolean(house.ownerUid && myPlayerId && house.ownerUid === myPlayerId);
+        const isOwned = Boolean(house.ownerUid);
+        const ownerLabel = isOwned
+          ? (isMine ? `Milik Anda (${house.ownerName || 'Warga'})` : `Milik: ${house.ownerName || 'Warga'}`)
+          : `Dijual · ${formatRupiah(house.price)}`;
+        const key = `${house.id}|${house.name}|${ownerLabel}|${isMine ? 2 : (isOwned ? 1 : 0)}`;
+        if (slot.lastKey !== key) {
+          slot.lastKey = key;
+          const borderColor = isOwned ? (isMine ? '#facc15' : '#38bdf8') : '#22c55e';
+          const subColor = isOwned ? (isMine ? '#fef08a' : '#bae6fd') : '#86efac';
+          const titleLine = isOwned ? `🏠 ${house.name}` : `🏡 ${house.name}`;
+          drawHouseOwnerLabelCanvas(slot.canvas, titleLine, ownerLabel, borderColor, subColor);
+          slot.texture.needsUpdate = true;
+        }
+        slot.sprite.position.set(cand.anc.x, 2.38, cand.anc.z);
+        slot.sprite.visible = true;
+      }
+    }
+
     let fpsFrames = 0;
     let fpsLastSampleMs = performance.now();
 
@@ -22067,6 +23156,7 @@
         const dz = pzCull - c.z;
         c.group.visible = (dx * dx + dz * dz) <= Math.min(c.rangeSq, activeChunkCullRadiusSq);
       }
+      updateNearbyHouseNameplates(pxCull, pzCull);
 
       if (hasEnteredGame) {
         updateInteractions(elapsed, delta);
