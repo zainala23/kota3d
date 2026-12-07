@@ -9,6 +9,7 @@
   <meta property="og:description" content="Game 3D open-world roleplay multiplayer berlatar Kota Priangan Baru dengan Three.js dan Firebase." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -14104,21 +14105,24 @@
     }
 
     // =========================================================================
-    // 7A-QUIN. PROXIMITY VOICE CHAT (WEBRTC + FIREBASE RTDB + ANALYSERNODE)
+    // 7A-QUIN. PROXIMITY VOICE CHAT (PEERJS + FIREBASE RTDB + ANALYSERNODE)
     // =========================================================================
     const VOICE_CONNECT_RADIUS_M = 25;
     const VOICE_DISCONNECT_RADIUS_M = 28;
+    const VOICE_PEER_PREFIX = 'priangan-';
     const VOICE_RTC_CONFIG = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' }
+        { urls: 'stun:stun1.l.google.com:19302' }
       ]
     };
 
     let localVoiceEnabled = false;
+    let localVoiceReady = false;
     let localVoiceStream = null;
     let localVoiceTrack = null;
+    let voicePeerInstance = null;
+    let voicePeerOpening = false;
     let voicePermissionDenied = false;
     let voicePermissionPending = false;
     let voiceAudioCtx = null;
@@ -14131,23 +14135,36 @@
     let localSpeakingHoldUntilMs = 0;
     let lastVoiceAnalyzeMs = 0;
     let voiceProximityIntervalId = null;
-    let myVoiceSignalsUnsubAdded = null;
-    let myVoiceSignalsUnsubChanged = null;
-    let currentVoiceSignalsUid = null;
     let voiceKeyDownAtMs = 0;
     let voiceWasOffOnKeyDown = false;
     const voicePeers = new Map();
-    const incomingSignalState = new Map();
+    const remoteUserVoiceReadyCache = new Map(); // uid -> { ready: boolean, checkedAt: number }
+    const voiceCallFailedAtMap = new Map(); // uid -> timestamp ms
+
+    function getCurrentVoiceUid() {
+      return (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) || myPlayerId || '';
+    }
 
     function computeVoiceProximityVolume(dist) {
       if (!Number.isFinite(dist)) return 0.85;
-      if (dist < VOICE_CONNECT_RADIUS_M) return 1.0;
       if (dist >= VOICE_DISCONNECT_RADIUS_M) return 0;
-      return Math.max(0, Math.min(1, 1 - (dist - VOICE_CONNECT_RADIUS_M) / (VOICE_DISCONNECT_RADIUS_M - VOICE_CONNECT_RADIUS_M)));
+      return Math.max(0.12, Math.min(1.0, 1 - dist / VOICE_DISCONNECT_RADIUS_M));
+    }
+
+    function setFirebaseUserVoiceReady(uid, isReady) {
+      if (!fbApi || !fbDb || !uid) return;
+      const userRef = fbApi.ref(fbDb, `users/${uid}`);
+      fbApi.update(userRef, { voiceReady: Boolean(isReady) }).catch(() => {});
+      if (isReady) {
+        fbApi.onDisconnect(fbApi.ref(fbDb, `users/${uid}/voiceReady`)).set(false).catch(() => {});
+      }
     }
 
     function getNearestVoicePeerConnState() {
-      if (voicePeers.size === 0) return null;
+      if (voicePeers.size === 0) {
+        if (voicePeerOpening && localVoiceEnabled) return 'connecting';
+        return null;
+      }
       let bestConnected = false;
       let bestConnecting = false;
       let bestFailed = false;
@@ -14155,7 +14172,7 @@
       let closestState = null;
 
       voicePeers.forEach((peer, pid) => {
-        const st = peer.pc ? peer.pc.connectionState : (peer.lastConnState || 'new');
+        const st = peer.connState || 'connecting';
         const entry = remotePlayers.get(pid);
         let dist = Infinity;
         if (entry) {
@@ -14209,11 +14226,14 @@
       if (hudVoiceDrawerStatusEl) {
         hudVoiceDrawerStatusEl.classList.remove('is-visible', 'is-connecting', 'is-connected', 'is-failed');
         if (statusText) {
-          hudVoiceDrawerStatusEl.textContent = `WebRTC: ${statusText}`;
+          hudVoiceDrawerStatusEl.textContent = `Voice: ${statusText}`;
           hudVoiceDrawerStatusEl.classList.add('is-visible', statusCls);
-        } else if (localVoiceEnabled) {
-          hudVoiceDrawerStatusEl.textContent = `Mic Siap · Radius < ${VOICE_CONNECT_RADIUS_M}m`;
+        } else if (localVoiceEnabled && localVoiceReady) {
+          hudVoiceDrawerStatusEl.textContent = `PeerJS Siap · Radius < ${VOICE_CONNECT_RADIUS_M}m`;
           hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connected');
+        } else if (localVoiceEnabled) {
+          hudVoiceDrawerStatusEl.textContent = 'Menghubungkan PeerJS...';
+          hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connecting');
         } else {
           hudVoiceDrawerStatusEl.textContent = '';
         }
@@ -14327,21 +14347,6 @@
     window.addEventListener('touchstart', handleFirstGameAudioGesture, { passive: true });
     window.addEventListener('keydown', handleFirstGameAudioGesture, { passive: true });
 
-    function getOrCreateIncomingSignalState(senderUid) {
-      let s = incomingSignalState.get(senderUid);
-      if (!s) {
-        s = {
-          lastOfferTs: 0,
-          lastAnswerTs: 0,
-          lastResetTs: 0,
-          processedIceKeys: new Set(),
-          pendingCandidates: []
-        };
-        incomingSignalState.set(senderUid, s);
-      }
-      return s;
-    }
-
     function initVoiceAnalyser(stream) {
       try {
         if (voiceSourceNode) {
@@ -14405,19 +14410,23 @@
       }
     }
 
-    function closeVoicePeer(peerId, removeRemoteSignalIfConnected = false, forceRemoveSignal = false) {
+    function closeVoicePeer(peerId) {
       const peer = voicePeers.get(peerId);
-      let wasConnected = false;
       if (peer) {
-        wasConnected = Boolean(peer.wasConnected);
         voicePeers.delete(peerId);
-        try {
-          peer.pc.onicecandidate = null;
-          peer.pc.ontrack = null;
-          peer.pc.onconnectionstatechange = null;
-          peer.pc.oniceconnectionstatechange = null;
-          peer.pc.close();
-        } catch {}
+        if (peer.call) {
+          try {
+            peer.call.off('stream', peer.onStream);
+            peer.call.off('close', peer.onClose);
+            peer.call.off('error', peer.onError);
+            peer.call.close();
+          } catch {}
+        }
+        if (peer.pc && peer.onPcConnChange) {
+          try {
+            peer.pc.removeEventListener('connectionstatechange', peer.onPcConnChange);
+          } catch {}
+        }
         if (peer.audioEl) {
           try {
             peer.audioEl.pause();
@@ -14427,384 +14436,360 @@
           peer.audioEl = null;
         }
       }
-      // Jangan hapus node sinyal di Firebase sebelum pc.connectionState === 'connected' (kecuali logout penuh)
-      if ((forceRemoveSignal || (removeRemoteSignalIfConnected && wasConnected)) && isOnlineConnected && fbApi && fbDb && myPlayerId && peerId) {
-        fbApi.remove(fbApi.ref(fbDb, `voiceSignals/${peerId}/${myPlayerId}`)).catch(() => {});
-      }
       updateVoiceWebRtcStatusUI();
     }
 
-    function createVoicePeer(peerId, opts = {}) {
-      const { isOfferer = (myPlayerId < peerId), sessionTs = Date.now() } = opts;
-      const pc = new RTCPeerConnection(VOICE_RTC_CONFIG);
-      const peer = {
-        peerId,
-        pc,
+    function closeAllVoiceCalls() {
+      Array.from(voicePeers.keys()).forEach((pid) => closeVoicePeer(pid));
+    }
+
+    function bindPeerJsCallHandlers(peerUid, call) {
+      const peerEntry = {
+        peerId: peerUid,
+        call,
+        pc: call.peerConnection || null,
         audioEl: null,
-        pendingCandidates: [],
-        hasLocalTrack: false,
-        wasConnected: false,
-        lastConnState: pc.connectionState || 'new',
-        sessionTs,
-        createdAt: Date.now()
+        connState: 'connecting',
+        hasStream: false,
+        createdAt: Date.now(),
+        onStream: null,
+        onClose: null,
+        onError: null,
+        onPcConnChange: null
       };
-      voicePeers.set(peerId, peer);
+      voicePeers.set(peerUid, peerEntry);
 
-      // Daftarkan onicecandidate & ontrack tepat setelah new RTCPeerConnection dibuat
-      pc.onicecandidate = (ev) => {
-        if (!ev.candidate || voicePeers.get(peerId) !== peer) return;
-        if (!isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
-        const icePayload = {
-          candidate: ev.candidate.candidate,
-          sdpMid: ev.candidate.sdpMid ?? null,
-          sdpMLineIndex: ev.candidate.sdpMLineIndex ?? null,
-          ts: Date.now()
-        };
-        fbApi.push(fbApi.ref(fbDb, `voiceSignals/${peerId}/${myPlayerId}/ice`), icePayload).catch(() => {});
-      };
+      peerEntry.onStream = (remoteStream) => {
+        if (voicePeers.get(peerUid) !== peerEntry) return;
+        peerEntry.hasStream = true;
+        peerEntry.connState = 'connected';
+        voiceCallFailedAtMap.delete(peerUid);
 
-      pc.ontrack = (ev) => {
-        if (voicePeers.get(peerId) !== peer) return;
-        const remoteStream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
-        if (!peer.audioEl) {
+        if (!peerEntry.audioEl) {
           const audio = document.createElement('audio');
           audio.autoplay = true;
           audio.playsInline = true;
           audio.muted = false;
           audio.style.display = 'none';
-          audio.setAttribute('data-voice-peer', peerId);
+          audio.setAttribute('data-voice-peer', peerUid);
           document.body.appendChild(audio);
-          peer.audioEl = audio;
+          peerEntry.audioEl = audio;
         } else {
-          peer.audioEl.autoplay = true;
-          peer.audioEl.playsInline = true;
-          peer.audioEl.muted = false;
+          peerEntry.audioEl.autoplay = true;
+          peerEntry.audioEl.playsInline = true;
+          peerEntry.audioEl.muted = false;
         }
-        peer.audioEl.srcObject = remoteStream;
-        const entry = remotePlayers.get(peerId);
+        peerEntry.audioEl.srcObject = remoteStream;
+
+        const entry = remotePlayers.get(peerUid);
         if (entry) {
           const d = Math.hypot(
             player.root.position.x - entry.rig.root.position.x,
             player.root.position.z - entry.rig.root.position.z
           );
-          peer.audioEl.volume = computeVoiceProximityVolume(d);
+          peerEntry.audioEl.volume = computeVoiceProximityVolume(d);
         } else {
-          peer.audioEl.volume = 1.0;
+          peerEntry.audioEl.volume = 1.0;
         }
+
         if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
           voiceAudioCtx.resume().catch(() => {});
         }
-        peer.audioEl.play().then(() => {
+        peerEntry.audioEl.play().then(() => {
           voiceAudioUnlocked = true;
           voiceAutoplayBlocked = false;
           updateVoiceWebRtcStatusUI();
         }).catch((err) => {
           if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
             voiceAutoplayBlocked = true;
-            updateVoiceWebRtcStatusUI();
           }
+          updateVoiceWebRtcStatusUI();
         });
+
+        updateVoiceWebRtcStatusUI();
       };
 
-      const handleConnStateUpdate = () => {
-        if (voicePeers.get(peerId) !== peer) return;
-        const st = pc.connectionState;
-        peer.lastConnState = st;
+      peerEntry.onClose = () => {
+        if (voicePeers.get(peerUid) !== peerEntry) return;
+        closeVoicePeer(peerUid);
+      };
+
+      peerEntry.onError = () => {
+        if (voicePeers.get(peerUid) !== peerEntry) return;
+        peerEntry.connState = 'failed';
+        voiceCallFailedAtMap.set(peerUid, Date.now());
+        updateVoiceWebRtcStatusUI();
+      };
+
+      peerEntry.onPcConnChange = () => {
+        if (voicePeers.get(peerUid) !== peerEntry || !peerEntry.pc) return;
+        const st = peerEntry.pc.connectionState;
         if (st === 'connected') {
-          peer.wasConnected = true;
+          peerEntry.connState = 'connected';
+          voiceCallFailedAtMap.delete(peerUid);
+        } else if (st === 'failed') {
+          peerEntry.connState = 'failed';
+          voiceCallFailedAtMap.set(peerUid, Date.now());
         } else if (st === 'closed') {
-          closeVoicePeer(peerId, peer.wasConnected);
+          closeVoicePeer(peerUid);
           return;
+        } else if (!peerEntry.hasStream) {
+          peerEntry.connState = 'connecting';
         }
         updateVoiceWebRtcStatusUI();
       };
 
-      pc.onconnectionstatechange = handleConnStateUpdate;
-      pc.oniceconnectionstatechange = () => {
-        if (voicePeers.get(peerId) !== peer) return;
-        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-          peer.wasConnected = true;
-        }
-        updateVoiceWebRtcStatusUI();
-      };
+      call.on('stream', peerEntry.onStream);
+      call.on('close', peerEntry.onClose);
+      call.on('error', peerEntry.onError);
 
-      // Hanya offerer yang menambahkan track/transceiver di awal sebelum createOffer;
-      // answerer melampirkan track lokal setelah setRemoteDescription agar Unified Plan transceiver selaras.
-      if (isOfferer) {
-        if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
-          pc.addTrack(localVoiceTrack, localVoiceStream);
-          peer.hasLocalTrack = true;
-        } else {
-          try {
-            pc.addTransceiver('audio', { direction: 'recvonly' });
-          } catch {}
-        }
-      }
-
-      // Pindahkan ICE candidate yang mungkin sudah datang lebih awal dari Firebase
-      const sig = incomingSignalState.get(peerId);
-      if (sig && sig.pendingCandidates && sig.pendingCandidates.length > 0) {
-        const minValidTs = sessionTs - 15000;
-        while (sig.pendingCandidates.length > 0) {
-          const item = sig.pendingCandidates.shift();
-          if (item && Number(item.ts || 0) >= minValidTs) {
-            peer.pendingCandidates.push(item.candidateInit);
-          }
-        }
+      if (call.peerConnection) {
+        peerEntry.pc = call.peerConnection;
+        peerEntry.pc.addEventListener('connectionstatechange', peerEntry.onPcConnChange);
       }
 
       updateVoiceWebRtcStatusUI();
+      return peerEntry;
+    }
+
+    function initVoicePeerInstance() {
+      const uid = getCurrentVoiceUid();
+      if (!uid) return null;
+      if (voicePeerInstance && !voicePeerInstance.destroyed) {
+        if (voicePeerInstance.open) {
+          localVoiceReady = true;
+          setFirebaseUserVoiceReady(uid, true);
+          syncLocalPlayer(performance.now(), true);
+        }
+        return voicePeerInstance;
+      }
+
+      const PeerCtor = window.Peer;
+      if (typeof PeerCtor !== 'function') {
+        showToast('🎤 Library PeerJS gagal dimuat. Periksa koneksi internet Anda.', true);
+        return null;
+      }
+
+      voicePeerOpening = true;
+      updateVoiceWebRtcStatusUI();
+
+      const peer = new PeerCtor(VOICE_PEER_PREFIX + uid, {
+        config: VOICE_RTC_CONFIG
+      });
+      voicePeerInstance = peer;
+
+      peer.on('open', () => {
+        if (voicePeerInstance !== peer) return;
+        voicePeerOpening = false;
+        localVoiceReady = Boolean(localVoiceEnabled);
+        setFirebaseUserVoiceReady(uid, localVoiceReady);
+        syncLocalPlayer(performance.now(), true);
+        updateVoiceWebRtcStatusUI();
+        if (localVoiceEnabled) {
+          evaluateVoiceProximity();
+        }
+      });
+
+      peer.on('call', (call) => {
+        if (voicePeerInstance !== peer) {
+          try { call.close(); } catch {}
+          return;
+        }
+        const callerUid = String(call.peer || '').replace(/^priangan-/, '');
+        if (!hasEnteredGame || !localVoiceEnabled || !localVoiceStream || !callerUid || callerUid === uid) {
+          try { call.close(); } catch {}
+          return;
+        }
+        closeVoicePeer(callerUid);
+        const peerEntry = bindPeerJsCallHandlers(callerUid, call);
+        call.answer(localVoiceStream);
+        if (call.peerConnection && !peerEntry.pc) {
+          peerEntry.pc = call.peerConnection;
+          peerEntry.pc.addEventListener('connectionstatechange', peerEntry.onPcConnChange);
+        }
+      });
+
+      peer.on('disconnected', () => {
+        if (voicePeerInstance !== peer) return;
+        localVoiceReady = false;
+        updateVoiceWebRtcStatusUI();
+        if (hasEnteredGame && localVoiceEnabled && !peer.destroyed) {
+          window.setTimeout(() => {
+            if (voicePeerInstance === peer && !peer.destroyed && peer.disconnected && localVoiceEnabled) {
+              try { peer.reconnect(); } catch {}
+            }
+          }, 1500);
+        }
+      });
+
+      peer.on('close', () => {
+        if (voicePeerInstance !== peer) return;
+        voicePeerOpening = false;
+        localVoiceReady = false;
+        setFirebaseUserVoiceReady(uid, false);
+        updateVoiceWebRtcStatusUI();
+      });
+
+      peer.on('error', (err) => {
+        if (voicePeerInstance !== peer) return;
+        voicePeerOpening = false;
+        const errType = err && err.type ? String(err.type) : '';
+        if (errType === 'peer-unavailable') {
+          const msg = String(err.message || '');
+          const match = msg.match(/priangan-([A-Za-z0-9_-]+)/);
+          if (match && match[1]) {
+            const targetUid = match[1];
+            const existing = voicePeers.get(targetUid);
+            if (existing) {
+              existing.connState = 'failed';
+            }
+            voiceCallFailedAtMap.set(targetUid, Date.now());
+          }
+          updateVoiceWebRtcStatusUI();
+          return;
+        }
+        if (errType === 'unavailable-id') {
+          localVoiceReady = false;
+          setFirebaseUserVoiceReady(uid, false);
+          try { peer.destroy(); } catch {}
+          if (voicePeerInstance === peer) voicePeerInstance = null;
+          showToast('⚠️ Sesi suara sebelumnya belum tertutup. Klik tombol Mic lagi dalam beberapa detik.', true);
+          setVoiceMicEnabled(false);
+          return;
+        }
+        updateVoiceWebRtcStatusUI();
+      });
+
       return peer;
     }
 
-    async function flushPendingCandidates(peer) {
-      if (!peer || !peer.pc || !peer.pc.remoteDescription || peer.pendingCandidates.length === 0) return;
-      const queued = peer.pendingCandidates.splice(0, peer.pendingCandidates.length);
-      for (let i = 0; i < queued.length; i++) {
-        try {
-          await peer.pc.addIceCandidate(new RTCIceCandidate(queued[i]));
-        } catch {}
-      }
-    }
-
-    async function initiateVoiceOffer(peerId) {
-      if (!isOnlineConnected || !fbApi || !fbDb || !myPlayerId || myPlayerId >= peerId) return;
-      if (voicePeers.has(peerId)) return;
-      const nowTs = Date.now();
-      const peer = createVoicePeer(peerId, { isOfferer: true, sessionTs: nowTs });
-      try {
-        const offer = await peer.pc.createOffer();
-        if (voicePeers.get(peerId) !== peer) return;
-        // Tulis offer terlebih dahulu sebelum setLocalDescription agar push /ice oleh onicecandidate tidak tertimpa
-        await fbApi.set(fbApi.ref(fbDb, `voiceSignals/${peerId}/${myPlayerId}`), {
-          offer: {
-            type: offer.type,
-            sdp: offer.sdp,
-            ts: nowTs
-          },
-          createdAt: nowTs
+    function refreshRemoteUserVoiceReady(pid) {
+      if (!fbApi || !fbDb || !pid) return;
+      const now = Date.now();
+      const cached = remoteUserVoiceReadyCache.get(pid);
+      if (cached && now - cached.checkedAt < 2500) return;
+      remoteUserVoiceReadyCache.set(pid, { ready: cached ? cached.ready : false, checkedAt: now });
+      fbApi.get(fbApi.ref(fbDb, `users/${pid}/voiceReady`)).then((snap) => {
+        remoteUserVoiceReadyCache.set(pid, {
+          ready: Boolean(snap && snap.val() === true),
+          checkedAt: Date.now()
         });
-        if (voicePeers.get(peerId) !== peer) return;
-        await peer.pc.setLocalDescription(offer);
-      } catch {
-        if (voicePeers.get(peerId) === peer) {
-          closeVoicePeer(peerId, false);
-        }
-      }
+      }).catch(() => {});
     }
 
-    async function handleVoiceSignalFromPeer(senderUid, val) {
-      if (!hasEnteredGame || !isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
-      if (!senderUid || senderUid === myPlayerId || !val || typeof val !== 'object') return;
-
-      const remoteEntry = remotePlayers.get(senderUid);
-      const pOnline = onlinePlayersMap.get(senderUid);
-      if (!remoteEntry && !pOnline) return;
-      const rx = remoteEntry ? remoteEntry.rig.root.position.x : Number(pOnline?.x);
-      const rz = remoteEntry ? remoteEntry.rig.root.position.z : Number(pOnline?.z);
-      const dist = (Number.isFinite(rx) && Number.isFinite(rz))
-        ? Math.hypot(player.root.position.x - rx, player.root.position.z - rz)
-        : Infinity;
-      const remoteVoiceActive = Boolean(pOnline?.voiceActive || remoteEntry?.lastData?.voiceActive);
-      const sig = getOrCreateIncomingSignalState(senderUid);
-
-      const resetTs = Number(val.reset || 0);
-      if (resetTs > sig.lastResetTs && Date.now() - resetTs < 30000) {
-        sig.lastResetTs = resetTs;
-        sig.pendingCandidates = [];
-        closeVoicePeer(senderUid, false);
-        if (myPlayerId < senderUid && dist < VOICE_CONNECT_RADIUS_M && (localVoiceEnabled || remoteVoiceActive)) {
-          initiateVoiceOffer(senderUid);
-          return;
-        }
+    function isRemotePlayerVoiceReady(pid, pOnline, entry) {
+      if (pOnline && typeof pOnline.voiceReady === 'boolean') {
+        return pOnline.voiceReady;
       }
-
-      if (val.offer && val.offer.sdp && myPlayerId > senderUid) {
-        const offerTs = Number(val.offer.ts || 0);
-        if (offerTs > sig.lastOfferTs && Date.now() - offerTs < 60000 && dist <= VOICE_DISCONNECT_RADIUS_M + 2) {
-          sig.lastOfferTs = offerTs;
-          closeVoicePeer(senderUid, false);
-          const peer = createVoicePeer(senderUid, { isOfferer: false, sessionTs: offerTs });
-          try {
-            await peer.pc.setRemoteDescription({ type: 'offer', sdp: val.offer.sdp });
-            if (voicePeers.get(senderUid) !== peer) return;
-            await flushPendingCandidates(peer);
-
-            if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
-              const transceivers = typeof peer.pc.getTransceivers === 'function' ? peer.pc.getTransceivers() : [];
-              const audioTr = transceivers.find((t) => (t.receiver && t.receiver.track && t.receiver.track.kind === 'audio') || (t.sender && t.sender.track && t.sender.track.kind === 'audio')) || transceivers[0] || null;
-              if (audioTr && audioTr.sender) {
-                try {
-                  audioTr.direction = 'sendrecv';
-                  await audioTr.sender.replaceTrack(localVoiceTrack);
-                  peer.hasLocalTrack = true;
-                } catch {
-                  peer.pc.addTrack(localVoiceTrack, localVoiceStream);
-                  peer.hasLocalTrack = true;
-                }
-              } else {
-                peer.pc.addTrack(localVoiceTrack, localVoiceStream);
-                peer.hasLocalTrack = true;
-              }
-            }
-
-            const answer = await peer.pc.createAnswer();
-            if (voicePeers.get(senderUid) !== peer) return;
-            await peer.pc.setLocalDescription(answer);
-            await fbApi.set(fbApi.ref(fbDb, `voiceSignals/${senderUid}/${myPlayerId}/answer`), {
-              type: answer.type,
-              sdp: answer.sdp,
-              ts: Date.now()
-            });
-          } catch {
-            if (voicePeers.get(senderUid) === peer) {
-              closeVoicePeer(senderUid, false);
-            }
-          }
-        }
+      if (entry && entry.lastData && typeof entry.lastData.voiceReady === 'boolean') {
+        return entry.lastData.voiceReady;
       }
-
-      if (val.answer && val.answer.sdp && myPlayerId < senderUid) {
-        const ansTs = Number(val.answer.ts || 0);
-        const peer = voicePeers.get(senderUid);
-        if (peer && peer.pc && ansTs > sig.lastAnswerTs && peer.pc.signalingState === 'have-local-offer') {
-          sig.lastAnswerTs = ansTs;
-          try {
-            await peer.pc.setRemoteDescription({ type: 'answer', sdp: val.answer.sdp });
-            await flushPendingCandidates(peer);
-          } catch {}
-        }
-      }
-
-      if (val.ice && typeof val.ice === 'object') {
-        const peerForIce = voicePeers.get(senderUid);
-        const iceEntries = Object.entries(val.ice);
-        for (let i = 0; i < iceEntries.length; i++) {
-          const [iceKey, iceVal] = iceEntries[i];
-          if (sig.processedIceKeys.has(iceKey)) continue;
-          if (!iceVal || !iceVal.candidate) continue;
-          const iceTs = Number(iceVal.ts || 0);
-          if (Date.now() - iceTs > 60000) continue;
-          sig.processedIceKeys.add(iceKey);
-          const candidateInit = {
-            candidate: iceVal.candidate,
-            sdpMid: iceVal.sdpMid ?? null,
-            sdpMLineIndex: iceVal.sdpMLineIndex ?? null
-          };
-          if (peerForIce && peerForIce.pc) {
-            if (peerForIce.pc.remoteDescription) {
-              peerForIce.pc.addIceCandidate(new RTCIceCandidate(candidateInit)).catch(() => {});
-            } else {
-              peerForIce.pendingCandidates.push(candidateInit);
-            }
-          } else {
-            // Simpan ICE candidate yang datang sebelum peer dibuat agar tidak pernah terbuang
-            sig.pendingCandidates.push({ ts: iceTs, candidateInit });
-          }
-        }
-      }
-    }
-
-    function attachVoiceSignalsListenerForCurrentUid(onErr) {
-      if (!fbApi || !fbDb || !myPlayerId) return;
-      if (currentVoiceSignalsUid === myPlayerId && myVoiceSignalsUnsubAdded) return;
-      if (myVoiceSignalsUnsubAdded) {
-        try { myVoiceSignalsUnsubAdded(); } catch {}
-        myVoiceSignalsUnsubAdded = null;
-      }
-      if (myVoiceSignalsUnsubChanged) {
-        try { myVoiceSignalsUnsubChanged(); } catch {}
-        myVoiceSignalsUnsubChanged = null;
-      }
-      currentVoiceSignalsUid = myPlayerId;
-      const inboxRef = fbApi.ref(fbDb, `voiceSignals/${myPlayerId}`);
-      fbApi.onDisconnect(inboxRef).remove().catch(() => {});
-      myVoiceSignalsUnsubAdded = fbApi.onChildAdded(inboxRef, (snap) => {
-        handleVoiceSignalFromPeer(snap.key, snap.val());
-      }, onErr);
-      myVoiceSignalsUnsubChanged = fbApi.onChildChanged(inboxRef, (snap) => {
-        handleVoiceSignalFromPeer(snap.key, snap.val());
-      }, onErr);
+      const cached = remoteUserVoiceReadyCache.get(pid);
+      return Boolean(cached && cached.ready);
     }
 
     function evaluateVoiceProximity() {
       if (!hasEnteredGame || !isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
+      const myUid = getCurrentVoiceUid();
       const px = player.root.position.x;
       const pz = player.root.position.z;
 
+      // 1. Putuskan panggilan jika menjauh > 28m, dimute, atau lawan bicara tidak siap
       voicePeers.forEach((peer, pid) => {
+        if (!localVoiceEnabled || !localVoiceReady) {
+          closeVoicePeer(pid);
+          return;
+        }
         const entry = remotePlayers.get(pid);
         const pOnline = onlinePlayersMap.get(pid);
         if (!entry && !pOnline) {
-          closeVoicePeer(pid, peer.wasConnected);
+          closeVoicePeer(pid);
           return;
         }
         const rx = entry ? entry.rig.root.position.x : Number(pOnline?.x);
         const rz = entry ? entry.rig.root.position.z : Number(pOnline?.z);
         const dist = (Number.isFinite(rx) && Number.isFinite(rz)) ? Math.hypot(px - rx, pz - rz) : Infinity;
-        const remoteVoiceActive = Boolean(pOnline?.voiceActive || entry?.lastData?.voiceActive);
 
-        if (dist > VOICE_DISCONNECT_RADIUS_M || (!localVoiceEnabled && !remoteVoiceActive)) {
-          closeVoicePeer(pid, peer.wasConnected);
-        } else if (peer.audioEl) {
+        if (dist > VOICE_DISCONNECT_RADIUS_M) {
+          closeVoicePeer(pid);
+          return;
+        }
+
+        const remoteReady = isRemotePlayerVoiceReady(pid, pOnline, entry);
+        if (pOnline && pOnline.voiceReady === undefined) {
+          refreshRemoteUserVoiceReady(pid);
+        }
+        if (!remoteReady && peer.connState !== 'connecting') {
+          closeVoicePeer(pid);
+          return;
+        }
+
+        if (peer.audioEl) {
           peer.audioEl.volume = computeVoiceProximityVolume(dist);
         }
       });
 
-      remotePlayers.forEach((entry, pid) => {
-        if (!pid || pid === myPlayerId) return;
-        const pOnline = onlinePlayersMap.get(pid);
-        const remoteVoiceActive = Boolean(pOnline?.voiceActive || entry.lastData?.voiceActive);
-        if (!localVoiceEnabled && !remoteVoiceActive) return;
+      // 2. Jika Mic & PeerJS lokal aktif, panggil warga dalam jarak < 25m (hanya myUid < targetUid)
+      if (localVoiceEnabled && localVoiceReady && localVoiceStream && voicePeerInstance && !voicePeerInstance.destroyed && voicePeerInstance.open) {
+        const now = Date.now();
+        remotePlayers.forEach((entry, pid) => {
+          if (!pid || pid === myUid) return;
+          const dist = Math.hypot(px - entry.rig.root.position.x, pz - entry.rig.root.position.z);
+          if (dist >= VOICE_CONNECT_RADIUS_M) return;
 
-        const dist = Math.hypot(px - entry.rig.root.position.x, pz - entry.rig.root.position.z);
-        if (dist < VOICE_CONNECT_RADIUS_M && !voicePeers.has(pid) && myPlayerId < pid) {
-          initiateVoiceOffer(pid);
-        }
-      });
+          const pOnline = onlinePlayersMap.get(pid);
+          if (!pOnline || typeof pOnline.voiceReady !== 'boolean') {
+            refreshRemoteUserVoiceReady(pid);
+          }
+          if (!isRemotePlayerVoiceReady(pid, pOnline, entry)) return;
+
+          if (myUid < pid) {
+            const existing = voicePeers.get(pid);
+            if (existing) {
+              if (existing.connState === 'failed') {
+                const failedAt = voiceCallFailedAtMap.get(pid) || 0;
+                if (now - failedAt >= 6000) {
+                  closeVoicePeer(pid);
+                } else {
+                  return;
+                }
+              } else {
+                return;
+              }
+            }
+            try {
+              const call = voicePeerInstance.call(VOICE_PEER_PREFIX + pid, localVoiceStream);
+              if (call) {
+                bindPeerJsCallHandlers(pid, call);
+              }
+            } catch {
+              voiceCallFailedAtMap.set(pid, now);
+            }
+          }
+        });
+      }
 
       updateVoiceWebRtcStatusUI();
     }
 
     function ensureVoiceProximityLoop() {
       if (voiceProximityIntervalId) return;
-      voiceProximityIntervalId = window.setInterval(evaluateVoiceProximity, 1000);
-    }
-
-    function renegotiateNearbyVoicePeersForNewTrack() {
-      if (!isOnlineConnected || !fbApi || !fbDb || !myPlayerId) return;
-      const px = player.root.position.x;
-      const pz = player.root.position.z;
-      const peersToReset = [];
-      voicePeers.forEach((peer, pid) => {
-        if (!peer.hasLocalTrack || peer.pc.connectionState === 'failed') {
-          peersToReset.push(pid);
-        }
-      });
-      peersToReset.forEach((pid) => {
-        closeVoicePeer(pid, false);
-        fbApi.update(fbApi.ref(fbDb, `voiceSignals/${pid}/${myPlayerId}`), { reset: Date.now() }).catch(() => {});
-      });
-      remotePlayers.forEach((entry, pid) => {
-        if (pid === myPlayerId) return;
-        const dist = Math.hypot(px - entry.rig.root.position.x, pz - entry.rig.root.position.z);
-        if (dist < VOICE_CONNECT_RADIUS_M && myPlayerId > pid && !peersToReset.includes(pid)) {
-          fbApi.update(fbApi.ref(fbDb, `voiceSignals/${pid}/${myPlayerId}`), { reset: Date.now() }).catch(() => {});
-        }
-      });
-      evaluateVoiceProximity();
+      voiceProximityIntervalId = window.setInterval(evaluateVoiceProximity, 2000);
     }
 
     async function setVoiceMicEnabled(targetOn) {
+      const uid = getCurrentVoiceUid();
       if (!targetOn) {
         localVoiceEnabled = false;
+        localVoiceReady = false;
         if (localVoiceTrack) localVoiceTrack.enabled = false;
         localIsSpeaking = false;
         localSpeakingHoldUntilMs = 0;
         if (localSpeakingSprite) localSpeakingSprite.visible = false;
+        closeAllVoiceCalls();
+        setFirebaseUserVoiceReady(uid, false);
         updateVoiceHudButton();
         syncLocalPlayer(performance.now(), true);
-        evaluateVoiceProximity();
         return true;
       }
 
@@ -14817,9 +14802,14 @@
         if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
           voiceAudioCtx.resume().catch(() => {});
         }
+        initVoicePeerInstance();
+        if (voicePeerInstance && voicePeerInstance.open) {
+          localVoiceReady = true;
+          setFirebaseUserVoiceReady(uid, true);
+        }
         updateVoiceHudButton();
         syncLocalPlayer(performance.now(), true);
-        renegotiateNearbyVoicePeersForNewTrack();
+        evaluateVoiceProximity();
         return true;
       }
 
@@ -14862,14 +14852,15 @@
         voicePermissionDenied = false;
         initVoiceAnalyser(stream);
         localVoiceEnabled = true;
+        initVoicePeerInstance();
         updateVoiceHudButton();
         syncLocalPlayer(performance.now(), true);
-        renegotiateNearbyVoicePeersForNewTrack();
         showToast(`🎙️ Mikrofon aktif! Warga dalam radius < ${VOICE_CONNECT_RADIUS_M}m dapat mendengar suara Anda.`);
         return true;
       } catch {
         voicePermissionPending = false;
         localVoiceEnabled = false;
+        localVoiceReady = false;
         voicePermissionDenied = true;
         updateVoiceHudButton();
         const deniedMsg = '🎤 Izin mikrofon ditolak atau tidak tersedia. Anda tetap dapat bermain normal menggunakan chat teks.';
@@ -14905,27 +14896,26 @@
     }
 
     function cleanupVoiceChatFull() {
+      const uid = getCurrentVoiceUid();
       if (voiceProximityIntervalId) {
         window.clearInterval(voiceProximityIntervalId);
         voiceProximityIntervalId = null;
       }
-      if (myVoiceSignalsUnsubAdded) {
-        try { myVoiceSignalsUnsubAdded(); } catch {}
-        myVoiceSignalsUnsubAdded = null;
-      }
-      if (myVoiceSignalsUnsubChanged) {
-        try { myVoiceSignalsUnsubChanged(); } catch {}
-        myVoiceSignalsUnsubChanged = null;
-      }
-      const prevUid = currentVoiceSignalsUid || myPlayerId;
-      currentVoiceSignalsUid = null;
 
-      const peerIds = Array.from(voicePeers.keys());
-      peerIds.forEach((pid) => closeVoicePeer(pid, true, true));
-      incomingSignalState.clear();
+      closeAllVoiceCalls();
+      remoteUserVoiceReadyCache.clear();
+      voiceCallFailedAtMap.clear();
 
-      if (fbApi && fbDb && prevUid) {
-        fbApi.remove(fbApi.ref(fbDb, `voiceSignals/${prevUid}`)).catch(() => {});
+      if (voicePeerInstance) {
+        try {
+          voicePeerInstance.destroy();
+        } catch {}
+        voicePeerInstance = null;
+      }
+      voicePeerOpening = false;
+      localVoiceReady = false;
+      if (uid) {
+        setFirebaseUserVoiceReady(uid, false);
       }
 
       if (voiceSourceNode) {
@@ -14960,6 +14950,10 @@
     }
 
     window.addEventListener('beforeunload', () => {
+      if (voicePeerInstance) {
+        try { voicePeerInstance.destroy(); } catch {}
+        voicePeerInstance = null;
+      }
       if (localVoiceStream) {
         localVoiceStream.getTracks().forEach((t) => {
           try { t.stop(); } catch {}
@@ -17916,6 +17910,7 @@
         rpEmoteText: emoteActive ? localRpEmoteText : '',
         rpEmoteUntil: emoteActive ? localRpEmoteUntil : 0,
         voiceActive: Boolean(localVoiceEnabled),
+        voiceReady: Boolean(localVoiceEnabled && localVoiceReady),
         isSpeaking: Boolean(localVoiceEnabled && localIsSpeaking),
         vehicleCondition: Math.round(rpState.scooterCondition),
         activeJobId: rpState.activeJobId || null,
@@ -18368,6 +18363,7 @@
           next.isDowned !== lastSyncedPayload.isDowned ||
           next.cuffedUntil !== lastSyncedPayload.cuffedUntil ||
           next.voiceActive !== lastSyncedPayload.voiceActive ||
+          next.voiceReady !== lastSyncedPayload.voiceReady ||
           next.isSpeaking !== lastSyncedPayload.isSpeaking ||
           next.vehicleCondition !== lastSyncedPayload.vehicleCondition ||
           next.activeJobId !== lastSyncedPayload.activeJobId ||
@@ -18808,7 +18804,6 @@
       attachUserCashListenerForCurrentUid(handleDbError);
       attachOfferListenerForCurrentUid(handleDbError);
       attachUserJobListenerForCurrentUid(handleDbError);
-      attachVoiceSignalsListenerForCurrentUid(handleDbError);
       ensureVoiceProximityLoop();
       if (rtdbListenersAttached) {
         if (isRealtimeTransportConnected) {
@@ -18871,8 +18866,9 @@
         if (!pid) return;
         onlinePlayersMap.delete(pid);
         if (pid !== myPlayerId) {
-          closeVoicePeer(pid, false);
-          incomingSignalState.delete(pid);
+          closeVoicePeer(pid);
+          remoteUserVoiceReadyCache.delete(pid);
+          voiceCallFailedAtMap.delete(pid);
           removeRemotePlayer(pid);
         }
         updateNetworkBadge();
@@ -24669,5 +24665,3 @@
   </script>
 </body>
 </html>
-
-  
