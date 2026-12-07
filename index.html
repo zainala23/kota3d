@@ -14105,7 +14105,7 @@
     }
 
     // =========================================================================
-    // 7A-QUIN. PROXIMITY VOICE CHAT (PEERJS + FIREBASE RTDB + ANALYSERNODE)
+    // 7A-QUIN. PROXIMITY VOICE CHAT (PEERJS + SILENT STREAM + REPLACETRACK)
     // =========================================================================
     const VOICE_CONNECT_RADIUS_M = 25;
     const VOICE_DISCONNECT_RADIUS_M = 28;
@@ -14121,6 +14121,10 @@
     let localVoiceReady = false;
     let localVoiceStream = null;
     let localVoiceTrack = null;
+    let silentVoiceStream = null;
+    let silentVoiceTrack = null;
+    let silentOscillatorNode = null;
+    let silentGainNode = null;
     let voicePeerInstance = null;
     let voicePeerOpening = false;
     let voicePermissionDenied = false;
@@ -14138,11 +14142,71 @@
     let voiceKeyDownAtMs = 0;
     let voiceWasOffOnKeyDown = false;
     const voicePeers = new Map();
+    const activeCalls = {};
     const remoteUserVoiceReadyCache = new Map(); // uid -> { ready: boolean, checkedAt: number }
     const voiceCallFailedAtMap = new Map(); // uid -> timestamp ms
 
     function getCurrentVoiceUid() {
       return (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) || myPlayerId || '';
+    }
+
+    function createSilentStream() {
+      if (silentVoiceStream && silentVoiceTrack && silentVoiceTrack.readyState === 'live') {
+        return silentVoiceStream;
+      }
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
+          voiceAudioCtx = new AudioCtx();
+        }
+        const osc = voiceAudioCtx.createOscillator();
+        const gain = voiceAudioCtx.createGain();
+        gain.gain.value = 0;
+        const dst = voiceAudioCtx.createMediaStreamDestination();
+        osc.connect(gain);
+        gain.connect(dst);
+        osc.start();
+        silentOscillatorNode = osc;
+        silentGainNode = gain;
+        silentVoiceStream = dst.stream;
+        silentVoiceTrack = dst.stream.getAudioTracks()[0] || null;
+        return silentVoiceStream;
+      } catch {
+        return null;
+      }
+    }
+
+    function getSilentAudioTrack() {
+      const s = createSilentStream();
+      return (s && s.getAudioTracks()[0]) || silentVoiceTrack || null;
+    }
+
+    function getOutgoingVoiceStream() {
+      if (localVoiceEnabled && localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
+        return localVoiceStream;
+      }
+      return createSilentStream();
+    }
+
+    async function replaceActiveCallsAudioTrack(newTrack) {
+      if (!newTrack) return;
+      const calls = Object.values(activeCalls);
+      for (let i = 0; i < calls.length; i++) {
+        const call = calls[i];
+        const pc = call && call.peerConnection;
+        if (!pc || typeof pc.getSenders !== 'function') continue;
+        const senders = pc.getSenders();
+        const audioSender =
+          senders.find((s) => s && s.track && s.track.kind === 'audio') ||
+          senders.find((s) => s && !s.track) ||
+          null;
+        if (audioSender && typeof audioSender.replaceTrack === 'function') {
+          try {
+            await audioSender.replaceTrack(newTrack);
+          } catch {}
+        }
+      }
     }
 
     function computeVoiceProximityVolume(dist) {
@@ -14228,10 +14292,12 @@
         if (statusText) {
           hudVoiceDrawerStatusEl.textContent = `Voice: ${statusText}`;
           hudVoiceDrawerStatusEl.classList.add('is-visible', statusCls);
-        } else if (localVoiceEnabled && localVoiceReady) {
-          hudVoiceDrawerStatusEl.textContent = `PeerJS Siap · Radius < ${VOICE_CONNECT_RADIUS_M}m`;
+        } else if (localVoiceReady) {
+          hudVoiceDrawerStatusEl.textContent = localVoiceEnabled
+            ? `Mic On · Radius < ${VOICE_CONNECT_RADIUS_M}m`
+            : `Siaga Terima Suara (< ${VOICE_CONNECT_RADIUS_M}m)`;
           hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connected');
-        } else if (localVoiceEnabled) {
+        } else if (voicePeerOpening) {
           hudVoiceDrawerStatusEl.textContent = 'Menghubungkan PeerJS...';
           hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connecting');
         } else {
@@ -14412,6 +14478,7 @@
 
     function closeVoicePeer(peerId) {
       const peer = voicePeers.get(peerId);
+      delete activeCalls[peerId];
       if (peer) {
         voicePeers.delete(peerId);
         if (peer.call) {
@@ -14458,6 +14525,7 @@
         onPcConnChange: null
       };
       voicePeers.set(peerUid, peerEntry);
+      activeCalls[peerUid] = call;
 
       peerEntry.onStream = (remoteStream) => {
         if (voicePeers.get(peerUid) !== peerEntry) return;
@@ -14554,7 +14622,11 @@
 
     function initVoicePeerInstance() {
       const uid = getCurrentVoiceUid();
-      if (!uid) return null;
+      if (!uid || !hasEnteredGame) return null;
+
+      // Siapkan silent audio stream sejak awal agar selalu siaga menerima suara meski mic off
+      createSilentStream();
+
       if (voicePeerInstance && !voicePeerInstance.destroyed) {
         if (voicePeerInstance.open) {
           localVoiceReady = true;
@@ -14581,13 +14653,11 @@
       peer.on('open', () => {
         if (voicePeerInstance !== peer) return;
         voicePeerOpening = false;
-        localVoiceReady = Boolean(localVoiceEnabled);
-        setFirebaseUserVoiceReady(uid, localVoiceReady);
+        localVoiceReady = true;
+        setFirebaseUserVoiceReady(uid, true);
         syncLocalPlayer(performance.now(), true);
         updateVoiceWebRtcStatusUI();
-        if (localVoiceEnabled) {
-          evaluateVoiceProximity();
-        }
+        evaluateVoiceProximity();
       });
 
       peer.on('call', (call) => {
@@ -14596,13 +14666,14 @@
           return;
         }
         const callerUid = String(call.peer || '').replace(/^priangan-/, '');
-        if (!hasEnteredGame || !localVoiceEnabled || !localVoiceStream || !callerUid || callerUid === uid) {
+        if (!hasEnteredGame || !callerUid || callerUid === uid) {
           try { call.close(); } catch {}
           return;
         }
         closeVoicePeer(callerUid);
         const peerEntry = bindPeerJsCallHandlers(callerUid, call);
-        call.answer(localVoiceStream);
+        const outStream = getOutgoingVoiceStream();
+        call.answer(outStream || undefined);
         if (call.peerConnection && !peerEntry.pc) {
           peerEntry.pc = call.peerConnection;
           peerEntry.pc.addEventListener('connectionstatechange', peerEntry.onPcConnChange);
@@ -14613,9 +14684,9 @@
         if (voicePeerInstance !== peer) return;
         localVoiceReady = false;
         updateVoiceWebRtcStatusUI();
-        if (hasEnteredGame && localVoiceEnabled && !peer.destroyed) {
+        if (hasEnteredGame && !peer.destroyed) {
           window.setTimeout(() => {
-            if (voicePeerInstance === peer && !peer.destroyed && peer.disconnected && localVoiceEnabled) {
+            if (voicePeerInstance === peer && !peer.destroyed && peer.disconnected && hasEnteredGame) {
               try { peer.reconnect(); } catch {}
             }
           }, 1500);
@@ -14653,8 +14724,12 @@
           setFirebaseUserVoiceReady(uid, false);
           try { peer.destroy(); } catch {}
           if (voicePeerInstance === peer) voicePeerInstance = null;
-          showToast('⚠️ Sesi suara sebelumnya belum tertutup. Klik tombol Mic lagi dalam beberapa detik.', true);
-          setVoiceMicEnabled(false);
+          // Coba inisialisasi ulang setelah sesi broker lama kadaluarsa
+          window.setTimeout(() => {
+            if (hasEnteredGame && !voicePeerInstance) {
+              initVoicePeerInstance();
+            }
+          }, 3000);
           return;
         }
         updateVoiceWebRtcStatusUI();
@@ -14694,9 +14769,9 @@
       const px = player.root.position.x;
       const pz = player.root.position.z;
 
-      // 1. Putuskan panggilan jika menjauh > 28m, dimute, atau lawan bicara tidak siap
+      // 1. Putuskan panggilan jika menjauh > 28m atau lawan bicara offline/tidak siap
       voicePeers.forEach((peer, pid) => {
-        if (!localVoiceEnabled || !localVoiceReady) {
+        if (!localVoiceReady) {
           closeVoicePeer(pid);
           return;
         }
@@ -14729,44 +14804,48 @@
         }
       });
 
-      // 2. Jika Mic & PeerJS lokal aktif, panggil warga dalam jarak < 25m (hanya myUid < targetUid)
-      if (localVoiceEnabled && localVoiceReady && localVoiceStream && voicePeerInstance && !voicePeerInstance.destroyed && voicePeerInstance.open) {
-        const now = Date.now();
-        remotePlayers.forEach((entry, pid) => {
-          if (!pid || pid === myUid) return;
-          const dist = Math.hypot(px - entry.rig.root.position.x, pz - entry.rig.root.position.z);
-          if (dist >= VOICE_CONNECT_RADIUS_M) return;
+      // 2. Panggil warga dalam jarak < 25m yang voiceReady === true (hanya myUid < targetUid)
+      // Baik dengan micStream maupun silentStream agar penerima selalu siap mendengar suara secara instan
+      if (localVoiceReady && voicePeerInstance && !voicePeerInstance.destroyed && voicePeerInstance.open) {
+        const outStream = getOutgoingVoiceStream();
+        if (outStream) {
+          const now = Date.now();
+          remotePlayers.forEach((entry, pid) => {
+            if (!pid || pid === myUid) return;
+            const dist = Math.hypot(px - entry.rig.root.position.x, pz - entry.rig.root.position.z);
+            if (dist >= VOICE_CONNECT_RADIUS_M) return;
 
-          const pOnline = onlinePlayersMap.get(pid);
-          if (!pOnline || typeof pOnline.voiceReady !== 'boolean') {
-            refreshRemoteUserVoiceReady(pid);
-          }
-          if (!isRemotePlayerVoiceReady(pid, pOnline, entry)) return;
+            const pOnline = onlinePlayersMap.get(pid);
+            if (!pOnline || typeof pOnline.voiceReady !== 'boolean') {
+              refreshRemoteUserVoiceReady(pid);
+            }
+            if (!isRemotePlayerVoiceReady(pid, pOnline, entry)) return;
 
-          if (myUid < pid) {
-            const existing = voicePeers.get(pid);
-            if (existing) {
-              if (existing.connState === 'failed') {
-                const failedAt = voiceCallFailedAtMap.get(pid) || 0;
-                if (now - failedAt >= 6000) {
-                  closeVoicePeer(pid);
+            if (myUid < pid) {
+              const existing = voicePeers.get(pid);
+              if (existing) {
+                if (existing.connState === 'failed') {
+                  const failedAt = voiceCallFailedAtMap.get(pid) || 0;
+                  if (now - failedAt >= 6000) {
+                    closeVoicePeer(pid);
+                  } else {
+                    return;
+                  }
                 } else {
                   return;
                 }
-              } else {
-                return;
+              }
+              try {
+                const call = voicePeerInstance.call(VOICE_PEER_PREFIX + pid, outStream);
+                if (call) {
+                  bindPeerJsCallHandlers(pid, call);
+                }
+              } catch {
+                voiceCallFailedAtMap.set(pid, now);
               }
             }
-            try {
-              const call = voicePeerInstance.call(VOICE_PEER_PREFIX + pid, localVoiceStream);
-              if (call) {
-                bindPeerJsCallHandlers(pid, call);
-              }
-            } catch {
-              voiceCallFailedAtMap.set(pid, now);
-            }
-          }
-        });
+          });
+        }
       }
 
       updateVoiceWebRtcStatusUI();
@@ -14778,16 +14857,16 @@
     }
 
     async function setVoiceMicEnabled(targetOn) {
-      const uid = getCurrentVoiceUid();
       if (!targetOn) {
         localVoiceEnabled = false;
-        localVoiceReady = false;
         if (localVoiceTrack) localVoiceTrack.enabled = false;
         localIsSpeaking = false;
         localSpeakingHoldUntilMs = 0;
         if (localSpeakingSprite) localSpeakingSprite.visible = false;
-        closeAllVoiceCalls();
-        setFirebaseUserVoiceReady(uid, false);
+        const silentTrack = getSilentAudioTrack();
+        if (silentTrack) {
+          await replaceActiveCallsAudioTrack(silentTrack);
+        }
         updateVoiceHudButton();
         syncLocalPlayer(performance.now(), true);
         return true;
@@ -14795,6 +14874,7 @@
 
       if (!hasEnteredGame) return false;
       unlockRemoteVoiceAudio(false);
+      initVoicePeerInstance();
 
       if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
         localVoiceTrack.enabled = true;
@@ -14802,11 +14882,7 @@
         if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
           voiceAudioCtx.resume().catch(() => {});
         }
-        initVoicePeerInstance();
-        if (voicePeerInstance && voicePeerInstance.open) {
-          localVoiceReady = true;
-          setFirebaseUserVoiceReady(uid, true);
-        }
+        await replaceActiveCallsAudioTrack(localVoiceTrack);
         updateVoiceHudButton();
         syncLocalPlayer(performance.now(), true);
         evaluateVoiceProximity();
@@ -14852,15 +14928,17 @@
         voicePermissionDenied = false;
         initVoiceAnalyser(stream);
         localVoiceEnabled = true;
-        initVoicePeerInstance();
+        if (localVoiceTrack) {
+          await replaceActiveCallsAudioTrack(localVoiceTrack);
+        }
         updateVoiceHudButton();
         syncLocalPlayer(performance.now(), true);
+        evaluateVoiceProximity();
         showToast(`🎙️ Mikrofon aktif! Warga dalam radius < ${VOICE_CONNECT_RADIUS_M}m dapat mendengar suara Anda.`);
         return true;
       } catch {
         voicePermissionPending = false;
         localVoiceEnabled = false;
-        localVoiceReady = false;
         voicePermissionDenied = true;
         updateVoiceHudButton();
         const deniedMsg = '🎤 Izin mikrofon ditolak atau tidak tersedia. Anda tetap dapat bermain normal menggunakan chat teks.';
@@ -14918,6 +14996,25 @@
         setFirebaseUserVoiceReady(uid, false);
       }
 
+      if (silentOscillatorNode) {
+        try {
+          silentOscillatorNode.stop();
+          silentOscillatorNode.disconnect();
+        } catch {}
+        silentOscillatorNode = null;
+      }
+      if (silentGainNode) {
+        try { silentGainNode.disconnect(); } catch {}
+        silentGainNode = null;
+      }
+      if (silentVoiceStream) {
+        silentVoiceStream.getTracks().forEach((t) => {
+          try { t.stop(); } catch {}
+        });
+        silentVoiceStream = null;
+      }
+      silentVoiceTrack = null;
+
       if (voiceSourceNode) {
         try { voiceSourceNode.disconnect(); } catch {}
         voiceSourceNode = null;
@@ -14953,6 +15050,10 @@
       if (voicePeerInstance) {
         try { voicePeerInstance.destroy(); } catch {}
         voicePeerInstance = null;
+      }
+      if (silentOscillatorNode) {
+        try { silentOscillatorNode.stop(); } catch {}
+        silentOscillatorNode = null;
       }
       if (localVoiceStream) {
         localVoiceStream.getTracks().forEach((t) => {
@@ -17910,7 +18011,7 @@
         rpEmoteText: emoteActive ? localRpEmoteText : '',
         rpEmoteUntil: emoteActive ? localRpEmoteUntil : 0,
         voiceActive: Boolean(localVoiceEnabled),
-        voiceReady: Boolean(localVoiceEnabled && localVoiceReady),
+        voiceReady: Boolean(localVoiceReady),
         isSpeaking: Boolean(localVoiceEnabled && localIsSpeaking),
         vehicleCondition: Math.round(rpState.scooterCondition),
         activeJobId: rpState.activeJobId || null,
@@ -21463,6 +21564,8 @@
       onlinePlayersMap.set(myPlayerId, buildLocalSyncPayload());
       refreshPlayerListUI();
       updateNetworkBadge();
+      initVoicePeerInstance();
+      ensureVoiceProximityLoop();
 
       const roleIntro = isAdmin
         ? `Anda masuk sebagai [ADMIN] ${rpState.playerName}.${isMobileTouchMode ? ' Ketuk tombol Admin di atas atau /ann di chat.' : ' Tekan [F2] buka Panel Admin atau ketik /ann.'}`
@@ -24665,3 +24768,4 @@
   </script>
 </body>
 </html>
+
