@@ -1,465 +1,102 @@
 // =========================================================================
-// js/firebase-core.js — Konfigurasi Firebase, Autentikasi, Sinkronisasi, Ekonomi & Pekerjaan
+// js/network.js — Firebase Auth/RTDB Sync, PeerJS Proximity Voice & Radio HT
 // =========================================================================
 window.Priangan = window.Priangan || {};
 
-// =========================================================================
-// 0. KONFIGURASI FIREBASE REALTIME DATABASE (CDN ES MODULE v10+)
-// =========================================================================
-// Cara mengisi agar Multiplayer & Chat Real-Time aktif:
-// 1. Buka Firebase Console (https://console.firebase.google.com) -> Buat / pilih proyek.
-// 2. Aktifkan menu "Realtime Database" lalu salin URL databasenya (misal https://xxx-default-rtdb.asia-southeast1.firebasedatabase.app).
-// 3. Buka Project Settings -> Your Apps -> Web App (</>) lalu salin apiKey, authDomain, dan projectId ke bawah:
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
-  apiKey: "AIzaSyDOh1r-41jAYmEzhoiqom7c2CG3sTqJXv0",
-  authDomain: "kotabandung-15de1.firebaseapp.com",
-  databaseURL: "https://kotabandung-15de1-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "kotabandung-15de1",
-  storageBucket: "kotabandung-15de1.firebasestorage.app",
-  messagingSenderId: "230961049244",
-  appId: "1:230961049244:web:66248cdf1782a0cdd74759",
-  measurementId: "G-V0J8FGEHKB"
-};
+// Status channel radio global (dipakai bersama oleh network.js & ui.js)
+let localRadioChannel = 0; // 0 = OFF, 1..99 = aktif
+let localRadioTransmitting = false;
 
-function isValidConfigValue(val) {
-  return Boolean(val && !val.includes('ISI_') && !val.includes('YOUR_'));
+
+function bindNetworkDomRefs() {
+  crimeAlertBannerEl = document.getElementById('crime-alert-banner');
+  crimeAlertTextEl = document.getElementById('crime-alert-text');
+  crimeAlertNavBtn = document.getElementById('crime-alert-nav-btn');
+  loginOverlayEl = document.getElementById('login-overlay');
+  loginSubtitleEl = document.getElementById('login-subtitle');
+  loginStatusNoteEl = document.getElementById('login-status-note');
+  loginErrorEl = document.getElementById('login-error');
+  loginAuthStepEl = document.getElementById('login-auth-step');
+  loginCharStepEl = document.getElementById('login-char-step');
+  googleLoginBtn = document.getElementById('google-login-btn');
+  emailAuthFormEl = document.getElementById('email-auth-form');
+  authEmailInputEl = document.getElementById('auth-email-input');
+  authPasswordInputEl = document.getElementById('auth-password-input');
+  emailLoginBtn = document.getElementById('email-login-btn');
+  emailRegisterBtn = document.getElementById('email-register-btn');
+  charAccountLabelEl = document.getElementById('char-account-label');
+  charSwitchAccountBtn = document.getElementById('char-switch-account-btn');
+  charCreateFormEl = document.getElementById('char-create-form');
+  charNameInputEl = document.getElementById('char-name-input');
+  charCreateSubmitBtn = document.getElementById('char-create-submit');
+  loginColorGridEl = document.getElementById('login-color-grid');
+  networkBadgeEl = document.getElementById('network-badge');
+  annBannerEl = document.getElementById('ann-banner');
+  annTitleEl = document.getElementById('ann-title');
+  annTextEl = document.getElementById('ann-text');
+  adminModalEl = document.getElementById('admin-modal');
+  adminMoneyFormEl = document.getElementById('admin-money-form');
+  adminMoneyTargetEl = document.getElementById('admin-money-target');
+  adminMoneyAmountEl = document.getElementById('admin-money-amount');
+  adminGiveItemFormEl = document.getElementById('admin-give-item-form');
+  adminItemTargetEl = document.getElementById('admin-item-target');
+  adminItemSelectEl = document.getElementById('admin-item-select');
+  adminItemQtyEl = document.getElementById('admin-item-qty');
+  adminHealBtn = document.getElementById('admin-heal-btn');
+  adminFlyBtn = document.getElementById('admin-fly-btn');
+  adminPlayerListEl = document.getElementById('admin-player-list');
+  adminSlotsListEl = document.getElementById('admin-slots-list');
+  flyBadgeEl = document.getElementById('fly-badge');
+  chatBoxEl = document.getElementById('chat-box');
+  chatMessagesEl = document.getElementById('chat-messages');
+  chatChannelRowEl = document.getElementById('chat-channel-row');
+  chatChIcBtn = document.getElementById('chat-ch-ic');
+  chatChGlobalBtn = document.getElementById('chat-ch-global');
+  chatChannelMetaEl = document.getElementById('chat-channel-meta');
+  chatFormEl = document.getElementById('chat-form');
+  chatInputEl = document.getElementById('chat-input');
+  chatCloseBtn = document.getElementById('chat-close-btn');
+  playerListOverlayEl = document.getElementById('player-list-overlay');
+  playerListMetaEl = document.getElementById('player-list-meta');
+  playerListBodyEl = document.getElementById('player-list-body');
+  orgModalEl = document.getElementById('org-modal');
+  orgModalDescEl = document.getElementById('org-modal-desc');
+  orgSelfSummaryEl = document.getElementById('org-self-summary');
+  orgLeaveBtn = document.getElementById('org-leave-btn');
+  orgModalBodyEl = document.getElementById('org-modal-body');
+  balaikotaModalEl = document.getElementById('balaikota-modal');
+  bkTreasuryTextEl = document.getElementById('bk-treasury-text');
+  bkTaxTextEl = document.getElementById('bk-tax-text');
+  bkProgramTextEl = document.getElementById('bk-program-text');
+  bkTabsEl = document.getElementById('bk-tabs');
+  balaikotaModalBodyEl = document.getElementById('balaikota-modal-body');
+  inviteModalEl = document.getElementById('invite-modal');
+  inviteMessageTextEl = document.getElementById('invite-message-text');
+  inviteAcceptBtn = document.getElementById('invite-accept-btn');
+  inviteRejectBtn = document.getElementById('invite-reject-btn');
+  inviteCloseBtn = document.getElementById('invite-close-btn');
+  adminLeaderTargetEl = document.getElementById('admin-leader-target');
+  adminAppointOrgSelectEl = document.getElementById('admin-appoint-org-select');
+  adminAppointBtn = document.getElementById('admin-appoint-btn');
+  charGenderGridEl = document.getElementById('char-gender-grid');
+  charHairGridEl = document.getElementById('char-hair-grid');
+  charHijabColorFieldEl = document.getElementById('char-hijab-color-field');
+  charHijabColorGridEl = document.getElementById('char-hijab-color-grid');
+  charSkinColorGridEl = document.getElementById('char-skin-color-grid');
+  charFacePreviewEl = document.getElementById('char-face-preview');
+  charFacePreviewTitleEl = document.getElementById('char-face-preview-title');
+  charFacePreviewSubEl = document.getElementById('char-face-preview-sub');
+  charRandomizeBtn = document.getElementById('char-randomize-btn');
+  charHeadShapeGridEl = document.getElementById('char-head-shape-grid');
+  charEyeStyleSelectEl = document.getElementById('char-eye-style-select');
+  charEyeColorGridEl = document.getElementById('char-eye-color-grid');
+  charBrowStyleSelectEl = document.getElementById('char-brow-style-select');
+  charMouthStyleSelectEl = document.getElementById('char-mouth-style-select');
+  charFacialHairFieldEl = document.getElementById('char-facial-hair-field');
+  charFacialHairGridEl = document.getElementById('char-facial-hair-grid');
+  charHairColorGridEl = document.getElementById('char-hair-color-grid');
+  charGlassesGridEl = document.getElementById('char-glasses-grid');
 }
-
-function isFirebaseConfigured() {
-  const url = (firebaseConfig.databaseURL || '').trim();
-  return isValidConfigValue(url) && url.startsWith('https://');
-}
-
-function getSanitizedFirebaseConfig() {
-  const cfg = {
-    databaseURL: firebaseConfig.databaseURL.trim().replace(/\/+$/, '')
-  };
-  if (isValidConfigValue(firebaseConfig.apiKey)) cfg.apiKey = firebaseConfig.apiKey.trim();
-  if (isValidConfigValue(firebaseConfig.authDomain)) cfg.authDomain = firebaseConfig.authDomain.trim();
-  if (isValidConfigValue(firebaseConfig.projectId)) cfg.projectId = firebaseConfig.projectId.trim();
-  if (isValidConfigValue(firebaseConfig.storageBucket)) cfg.storageBucket = firebaseConfig.storageBucket.trim();
-  if (isValidConfigValue(firebaseConfig.messagingSenderId)) cfg.messagingSenderId = firebaseConfig.messagingSenderId.trim();
-  if (isValidConfigValue(firebaseConfig.appId)) cfg.appId = firebaseConfig.appId.trim();
-  if (isValidConfigValue(firebaseConfig.measurementId)) cfg.measurementId = firebaseConfig.measurementId.trim();
-  return cfg;
-}
-
-
-const EXPANSION_STORAGE_KEY = 'priangan_rp_expansion_v1';
-const HOUSES_STORAGE_KEY = 'priangan_rp_houses_v1';
-const HOUSING_BLOCK_COST = 150000;
-const HOUSING_PAIR_BUILD_COST = 100000;
-
-const DEFAULT_HOUSING_UNITS = 100;
-const cityConfig = {
-  totalHousingBlocks: 2,
-  totalHouseUnits: DEFAULT_HOUSING_UNITS
-};
-const urbanPlotsMap = new Map();
-const housesMap = new Map();
-
-
-const rupiahFormatter = new Intl.NumberFormat('id-ID');
-function formatRupiah(amount) {
-  return `Rp ${rupiahFormatter.format(Math.max(0, Math.round(amount)))}`;
-}
-let myPlayerId = '';
-
-const CLUSTER_COL_XS = [-35.0, -19.0, 19.0, 35.0]; // Jarak samping 16m, mengapit jalan poros x: -5..5
-const CLUSTER_BLOCK_START_ROAD_Z = 104.0;
-const CLUSTER_BLOCK_STEP_Z = 44.0;
-const CLUSTER_ROW_OFFSET_Z = 16.0; // Jalan komplek selebar 11m (roadZ - 5.5 .. roadZ + 5.5)
-
-function getHousingBlockLabel(blockIdx) {
-  let n = Math.max(0, Math.floor(Number(blockIdx) || 0));
-  let label = '';
-  do {
-    label = String.fromCharCode(65 + (n % 26)) + label;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return label;
-}
-
-function computeHouseLayoutByIndex(idx) {
-  const i = Math.max(0, Math.floor(Number(idx) || 0));
-  const row = Math.floor(i / 8); // 1 Blok Jalan Komplek = 2 baris berhadapan x 4 unit (8 unit)
-  const slotInBlock = i % 8;
-  const isSouthRow = slotInBlock >= 4;
-  const col = slotInBlock % 4;
-  const x = CLUSTER_COL_XS[col];
-  const roadZ = CLUSTER_BLOCK_START_ROAD_Z + row * CLUSTER_BLOCK_STEP_Z;
-  const z = isSouthRow ? (roadZ + CLUSTER_ROW_OFFSET_Z) : (roadZ - CLUSTER_ROW_OFFSET_Z);
-  const rotY = isSouthRow ? Math.PI : 0; // Baris atas hadap Selatan (+Z), baris bawah hadap Utara (-Z)
-  const blockChar = getHousingBlockLabel(row);
-  const unitNo = String(slotInBlock + 1).padStart(2, '0');
-  const price = 150000 + (col % 2) * 25000 + (row % 3) * 15000;
-  return {
-    index: i,
-    row,
-    col,
-    x,
-    z,
-    rotY,
-    zoneName: `Griya Priangan Blok ${blockChar}`,
-    name: `Blok ${blockChar} No. ${unitNo}`,
-    rowIdx: row,
-    roadZ,
-    price
-  };
-}
-
-function buildDefaultHouseRecord(idx, overrides = {}) {
-  const i = Math.max(0, Math.floor(Number(idx) || 0));
-  const layout = computeHouseLayoutByIndex(i);
-  const roofKey = overrides.roofKey && HOUSE_ROOF_MATS[overrides.roofKey]
-    ? overrides.roofKey
-    : HOUSE_ROOF_KEYS[i % HOUSE_ROOF_KEYS.length];
-  return {
-    id: overrides.id || `rumah_${i + 1}`,
-    index: i,
-    name: layout.name,
-    price: Math.max(50000, Math.round(Number(overrides.price || layout.price))),
-    x: layout.x,
-    z: layout.z,
-    rotY: layout.rotY,
-    zoneName: layout.zoneName,
-    rowIdx: layout.rowIdx,
-    roadZ: layout.roadZ,
-    roofKey,
-    ownerUid: typeof overrides.ownerUid === 'string' && overrides.ownerUid.trim() ? overrides.ownerUid.trim() : null,
-    ownerName: typeof overrides.ownerName === 'string' ? overrides.ownerName.trim() : '',
-    purchasedAt: Number(overrides.purchasedAt || 0),
-    createdAt: Number(overrides.createdAt || 0)
-  };
-}
-
-function getHousesSortedList() {
-  return [...housesMap.values()].sort((a, b) => Number(a.index || 0) - Number(b.index || 0));
-}
-
-function countVacantHouses() {
-  let count = 0;
-  housesMap.forEach((h) => {
-    if (!h.ownerUid) count += 1;
-  });
-  return count;
-}
-
-function saveLocalHousesState() {
-  try {
-    const out = {};
-    housesMap.forEach((v, k) => {
-      out[k] = v;
-    });
-    localStorage.setItem(HOUSES_STORAGE_KEY, JSON.stringify(out));
-  } catch {}
-}
-
-function ensureInitialHousesSeeded(minTotal = DEFAULT_HOUSING_UNITS) {
-  const targetTotal = Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(minTotal || DEFAULT_HOUSING_UNITS)));
-  for (let i = 0; i < targetTotal; i++) {
-    const id = `rumah_${i + 1}`;
-    if (!housesMap.has(id)) {
-      housesMap.set(id, buildDefaultHouseRecord(i));
-    }
-  }
-}
-
-function loadLocalHousesState() {
-  housesMap.clear();
-  try {
-    const raw = localStorage.getItem(HOUSES_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        Object.entries(parsed).forEach(([k, v]) => {
-          if (!v || typeof v !== 'object') return;
-          const match = /^rumah_(\d+)$/.exec(k);
-          const idx = Number.isFinite(Number(v.index)) ? Number(v.index) : (match ? Number(match[1]) - 1 : 0);
-          housesMap.set(k, buildDefaultHouseRecord(idx, { ...v, id: k }));
-        });
-      }
-    }
-  } catch {}
-  ensureInitialHousesSeeded(Math.max(DEFAULT_HOUSING_UNITS, cityConfig.totalHouseUnits, housesMap.size));
-  cityConfig.totalHouseUnits = Math.max(DEFAULT_HOUSING_UNITS, housesMap.size);
-}
-
-
-const PLOT_BUILDING_DEFS = {
-  rumah_minimalis: { id: 'rumah_minimalis', name: 'Rumah Minimalis Warga', cost: 120000, desc: 'Hunian 1 lantai nyaman dengan halaman depan & lemari.' },
-  rumah_besar: { id: 'rumah_besar', name: 'Rumah Keluarga Besar', cost: 220000, desc: 'Rumah luas beratap limas dengan fasilitas lengkap.' },
-  taman: { id: 'taman', name: 'Taman Komplek & Gazebo', cost: 45000, desc: 'Ruang terbuka hijau dengan bangku & lampu taman.' },
-  pos_ronda: { id: 'pos_ronda', name: 'Pos Ronda & Keamanan Blok', cost: 55000, desc: 'Pos kamling warga menjaga keamanan perumahan.' }
-};
-
-function saveLocalExpansionState() {
-  try {
-    const uObj = {};
-    urbanPlotsMap.forEach((v, k) => { uObj[k] = v; });
-    localStorage.setItem(EXPANSION_STORAGE_KEY, JSON.stringify({
-      totalHousingBlocks: cityConfig.totalHousingBlocks,
-      totalHouseUnits: cityConfig.totalHouseUnits,
-      urbanPlots: uObj
-    }));
-  } catch {}
-}
-
-function loadLocalExpansionState() {
-  try {
-    const raw = localStorage.getItem(EXPANSION_STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return;
-    cityConfig.totalHousingBlocks = Math.max(2, Math.round(Number(parsed.totalHousingBlocks || 2)));
-    cityConfig.totalHouseUnits = Math.max(DEFAULT_HOUSING_UNITS, Math.round(Number(parsed.totalHouseUnits || DEFAULT_HOUSING_UNITS)));
-    urbanPlotsMap.clear();
-    if (parsed.urbanPlots && typeof parsed.urbanPlots === 'object') {
-      Object.entries(parsed.urbanPlots).forEach(([k, v]) => {
-        if (v && typeof v === 'object') urbanPlotsMap.set(k, v);
-      });
-    }
-  } catch {}
-}
-
-// Dipanggil saat Priangan.initWorldScene()
-
-const ANGKOT_FARE = 3000;
-const targetVehiclesList = [];
-const bengkelBaySpot = { x: 49.5, z: -34.2 };
-let bengkelBayBikeCondition = 42;
-
-// =========================================================================
-// 5. KONFIGURASI 13 PEKERJAAN (4 KATEGORI) & MARKER INTERAKSI
-// =========================================================================
-const JOB_CATEGORY_META = {
-  bebas: { id: 'bebas', label: '1. Pekerjaan Bebas (Freelance)', className: '' },
-  instansi: { id: 'instansi', label: '2. Instansi & Layanan Publik (Slot Terbatas)', className: 'is-instansi' },
-  bisnis: { id: 'bisnis', label: '3. Bisnis & Komunitas (Slot Terbatas)', className: 'is-bisnis' },
-  kriminal: { id: 'kriminal', label: '4. Sisi Gelap (Kriminal)', className: 'is-kriminal' }
-};
-
-const JOB_CONFIG = [
-  // --- 1. PEKERJAAN BEBAS (UNLIMITED) ---
-  {
-    id: 'logistik',
-    category: 'bebas',
-    title: 'Sopir Pengantar Logistik',
-    shortTitle: 'Sopir Logistik',
-    jobFlow: 'courier',
-    markerColor: 0xf97316,
-    station: { x: 61.5, z: 7.0, label: 'Tekan [E] untuk Mulai Shift / Off Duty Sopir Logistik' },
-    locationLabel: 'Gudang Logistik Kota (Zona Timur)',
-    salarySummary: 'Rp 9.000 + Rp 165/meter per kargo nyata',
-    pickupSpot: { x: 67.5, z: 7.0, y: 0.14, desc: 'Ambil Kardus Kargo di Loading Bay Gudang Logistik [E]' }
-  },
-  {
-    id: 'pemancing',
-    category: 'bebas',
-    title: 'Pemancing Danau Taman',
-    shortTitle: 'Pemancing',
-    jobFlow: 'fishing',
-    markerColor: 0x0ea5e9,
-    station: { x: -64.5, z: 24.0, label: 'Tekan [E] untuk Mulai Shift / Off Duty Pemancing' },
-    locationLabel: 'Danau Pemancingan (Zona Barat-Selatan)',
-    salarySummary: 'Rp 12.000 - Rp 30.000 per ikan (jual di Pengepul Timur)'
-  },
-  {
-    id: 'penambang',
-    category: 'bebas',
-    title: 'Penambang Batu & Bijih',
-    shortTitle: 'Penambang',
-    jobFlow: 'mining',
-    markerColor: 0xa16207,
-    station: { x: -63.5, z: 58.0, label: 'Tekan [E] untuk Mulai Shift / Off Duty Penambang' },
-    locationLabel: 'Bukit Tambang Batu (Zona Barat-Selatan)',
-    salarySummary: 'Rp 15.000 - Rp 36.000 per bijih (jual di Pengepul Timur)'
-  },
-  {
-    id: 'kurir_kebersihan',
-    category: 'bebas',
-    title: 'Kurir Makanan & Kebersihan Kota',
-    shortTitle: 'Kurir & Kebersihan',
-    jobFlow: 'checkpoints',
-    markerColor: 0x84cc16,
-    station: { x: -14.0, z: 18.2, label: 'Tekan [E] untuk Mulai Shift / Off Duty Kurir & Kebersihan' },
-    locationLabel: 'Pos Kurir & Kebersihan Alun-Alun (Zona Pusat)',
-    salarySummary: 'Rp 22.000 / putaran pengiriman & kebersihan 3D',
-    reward: 22000,
-    checkpoints: [
-      { x: -18.0, z: 4.0, y: 0.16, desc: 'Sapuan & Bersihkan Titik Barat Alun-Alun (1/3) [E]' },
-      { x: 64.5, z: -8.2, y: 0.14, desc: 'Ambil Paket Bekal di Warung & Kafe Timur (2/3) [E]' },
-      { x: 0.0, z: -11.5, y: 0.16, desc: 'Antar Bekal & Cek Taman Utara Alun-Alun (3/3) [E]' }
-    ]
-  },
-
-  // --- 2. INSTANSI & LAYANAN PUBLIK (LIMITED SLOTS) ---
-  {
-    id: 'walikota',
-    category: 'instansi',
-    title: 'Wali Kota Priangan Baru',
-    shortTitle: 'Wali Kota',
-    jobFlow: 'checkpoints',
-    isFormal: true,
-    requiredOrgId: 'pemkot',
-    maxSlots: 1,
-    markerColor: 0xfacc15,
-    station: { x: -4.6, z: -37.2, y: 0.165, label: 'Tekan [E] untuk Mulai Shift / Off Duty Wali Kota' },
-    locationLabel: 'Balai Kota Priangan Baru (Zona Utara)',
-    salarySummary: 'Gaji Pokok Bank/3 Menit + Kendali Pajak & Kebijakan Kota',
-    reward: 35000,
-    checkpoints: [
-      { x: 0.0, z: -36.5, y: 0.14, desc: 'Tinjau Pelayanan Depan Balai Kota (1/3) [E]' },
-      { x: 0.0, z: -13.6, y: 0.16, desc: 'Inspeksi Papan Informasi Publik Alun-Alun (2/3) [E]' },
-      { x: 64.5, z: -8.2, y: 0.14, desc: 'Blusukan Harga Warung & Niaga Zona Timur (3/3) [E]' }
-    ]
-  },
-  {
-    id: 'polres',
-    category: 'instansi',
-    title: 'Polisi / Aparat Keamanan (Polres)',
-    shortTitle: 'Polisi Polres',
-    jobFlow: 'police',
-    isFormal: true,
-    requiredOrgId: 'polres',
-    maxSlots: 3,
-    markerColor: 0x2563eb,
-    station: { x: -29.2, z: -35.8, y: 0.14, label: 'Tekan [E] untuk Mulai Shift / Off Duty Polisi Polres' },
-    locationLabel: 'Kantor Polres Priangan Baru (Zona Utara)',
-    salarySummary: 'Gaji Pokok Bank/3 Menit + Tilang, Borgol & Tangkap Kriminal',
-    reward: 26000,
-    checkpoints: [
-      { x: 0.0, z: 10.0, y: 0.16, desc: 'Patroli Pusat Alun-Alun Priangan Baru (1/4) [E]' },
-      { x: 56.5, z: -7.05, y: 0.14, desc: 'Cek Keamanan ATM & Niaga Zona Timur (2/4) [E]' },
-      { x: -9.5, z: 31.35, y: 0.14, desc: 'Cek Keamanan ATM Museum & Pusat Selatan (3/4) [E]' },
-      { x: -22.0, z: 66.5, y: 0.14, desc: 'Patroli Rawan Gang Penadah Selatan (4/4) [E]' }
-    ]
-  },
-  {
-    id: 'ems',
-    category: 'instansi',
-    title: 'Tim Medis / Dokter (EMS)',
-    shortTitle: 'Medis EMS',
-    jobFlow: 'medic',
-    isFormal: true,
-    requiredOrgId: 'ems',
-    maxSlots: 3,
-    markerColor: 0x10b981,
-    station: { x: 29.2, z: -35.8, y: 0.14, label: 'Tekan [E] untuk Mulai Shift / Off Duty Medis EMS' },
-    locationLabel: 'Puskesmas / Rumah Sakit EMS (Zona Utara)',
-    salarySummary: 'Gaji Pokok Bank/3 Menit + Rp 30.000 / penyelamatan warga',
-    reward: 25000,
-    checkpoints: [
-      { x: 26.0, z: -36.5, y: 0.16, desc: 'Cek Kesiapan Ambulans & IGD Depan RS EMS (1/3) [E]' },
-      { x: 0.0, z: 10.0, y: 0.16, desc: 'Siaga Medis Alun-Alun Pusat (2/3) [E]' },
-      { x: -64.5, z: 24.0, y: 0.14, desc: 'Cek Keselamatan Danau & Tambang Barat-Selatan (3/3) [E]' }
-    ]
-  },
-  {
-    id: 'mekanik',
-    category: 'instansi',
-    title: 'Mekanik Bengkel Kota',
-    shortTitle: 'Mekanik',
-    jobFlow: 'mechanic',
-    isFormal: true,
-    requiredOrgId: 'mekanik',
-    maxSlots: 3,
-    markerColor: 0x06b6d4,
-    station: { x: 44.5, z: -35.0, y: 0.14, label: 'Tekan [E] untuk Mulai Shift / Off Duty Mekanik' },
-    locationLabel: 'Bengkel Resmi & Derek (Zona Utara-Timur)',
-    salarySummary: 'Gaji Pokok Bank/3 Menit + Rp 28.000 / servis & derek',
-    reward: 28000,
-    bizId: 'bengkel',
-    bizCut: 12000
-  },
-
-  // --- 3. BISNIS & KOMUNITAS (LIMITED SLOTS) ---
-  {
-    id: 'warung_kafe',
-    category: 'bisnis',
-    title: 'Pengusaha Warung & Kafe',
-    shortTitle: 'Warung & Kafe',
-    jobFlow: 'barista_stock',
-    isFormal: true,
-    requiredOrgId: 'warung_kafe',
-    maxSlots: 3,
-    markerColor: 0xeab308,
-    station: { x: 60.5, z: -8.2, y: 0.14, label: 'Tekan [E] untuk Mulai Shift / Off Duty Warung & Kafe' },
-    locationLabel: 'Warung & Kafe Priangan (Zona Timur)',
-    salarySummary: 'Rp 18.000 / saji fisik + Jual Makanan/Minuman ke Warga',
-    reward: 18000,
-    bizId: 'kuliner',
-    bizCut: 8000,
-    pickupSpot: { x: 61.5, z: -9.3, y: 0.14, desc: 'Ambil Bahan Masakan & Kopi di Meja Dapur Teras Kafe [E]' },
-    dropoffSpot: { x: 67.5, z: -9.3, y: 0.14, desc: 'Sajikan Pesanan di Etalase Teras Warung & Kafe [E]' }
-  },
-  {
-    id: 'dealer',
-    category: 'bisnis',
-    title: 'Dealer Otomotif Kota',
-    shortTitle: 'Dealer Otomotif',
-    jobFlow: 'checkpoints',
-    isFormal: true,
-    requiredOrgId: 'dealer',
-    maxSlots: 2,
-    markerColor: 0x0284c7,
-    station: { x: 81.5, z: -8.0, y: 0.14, label: 'Tekan [E] untuk Mulai Shift / Off Duty Dealer' },
-    locationLabel: 'Showroom Dealer Otomotif (Zona Timur)',
-    salarySummary: 'Komisi Penjualan Kendaraan + Rp 24.000 / inspeksi unit',
-    reward: 24000,
-    bizId: 'dealer',
-    bizCut: 10000,
-    checkpoints: [
-      { x: 85.0, z: -12.0, y: 0.24, desc: 'Periksa Unit Display Sedan Showroom Timur (1/3) [E]' },
-      { x: 93.0, z: -12.0, y: 0.24, desc: 'Periksa Unit Pickup & Motor Sport Showroom (2/3) [E]' },
-      { x: 49.5, z: -34.2, y: 0.14, desc: 'Koordinasi Suku Cadang ke Bengkel Resmi Utara (3/3) [E]' }
-    ]
-  },
-  {
-    id: 'jurnalis_taksi',
-    category: 'bisnis',
-    title: 'Jurnalis Media & Sopir Taksi',
-    shortTitle: 'Jurnalis & Taksi',
-    jobFlow: 'ojol',
-    isFormal: true,
-    requiredOrgId: 'jurnalis_taksi',
-    maxSlots: 3,
-    markerColor: 0x22c55e,
-    station: { x: 15.0, z: 18.2, y: 0.14, label: 'Tekan [E] untuk Mulai Shift / Off Duty Jurnalis & Taksi' },
-    locationLabel: 'Pangkalan Taksi & Pers Alun-Alun (Zona Pusat)',
-    salarySummary: 'Rp 8.000 + Rp 145/meter per antar + Siaran Berita via [J]'
-  },
-
-  // --- 4. SISI GELAP / KRIMINAL (UNLIMITED) ---
-  {
-    id: 'pembobol_atm',
-    category: 'kriminal',
-    title: 'Pembobol ATM & Kasir Warung',
-    shortTitle: 'Pembobol ATM',
-    jobFlow: 'crime_robbery',
-    isCriminal: true,
-    markerColor: 0xef4444,
-    station: { x: -19.5, z: 66.5, y: 0.14, label: 'Tekan [E] untuk Masuk Mode Kriminal (Pembobol ATM)' },
-    locationLabel: 'Gang Penadah / Chop Shop (Zona Selatan)',
-    salarySummary: 'Rp 30.000 - Rp 55.000 / aksi bobol (Awas Alarm Polisi!)'
-  },
-  {
-    id: 'pencuri_kendaraan',
-    category: 'kriminal',
-    title: 'Pencuri Kendaraan (Grand Theft)',
-    shortTitle: 'Pencuri Kendaraan',
-    jobFlow: 'crime_theft',
-    isCriminal: true,
-    markerColor: 0xdc2626,
-    station: { x: -24.5, z: 66.5, y: 0.14, label: 'Tekan [E] untuk Masuk Mode Kriminal (Pencuri Kendaraan)' },
-    locationLabel: 'Gang Penadah / Chop Shop (Zona Selatan)',
-    salarySummary: 'Rp 45.000 - Rp 85.000 per mobil curian disetor ke Penadah'
-  }
-];
-
-const JOB_MAP = Object.fromEntries(JOB_CONFIG.map((j) => [j.id, j]));
-
 // =========================================================================
 // 7. SISTEM ROLEPLAY, ORGANISASI, PEMKOT & EKONOMI RUPIAH
 // =========================================================================
@@ -832,38 +469,23 @@ const FASHION_HATS = [
   { id: 'beanie', name: 'Topi Kupluk / Beanie', price: 15000, desc: 'Kupluk rajut hangat cocok untuk malam hari di perbukitan Priangan Baru.' },
   { id: 'helmet', name: 'Helm Motor Matic', price: 25000, desc: 'Helm pelindung standar lengkap dengan kaca visor.' }
 ];
-const HAIR_OPTIONS = [
-  { id: 'short', name: 'Rambut Pendek', gender: 'male', desc: 'Potongan rambut pendek rapi.' },
-  { id: 'long', name: 'Rambut Panjang', gender: 'female', desc: 'Rambut panjang terurai di bahu.' },
-  { id: 'hijab', name: 'Berhijab', gender: 'female', desc: 'Kerudung menutup kepala & bahu dengan warna kain pilihan.' }
-];
-const SKIN_TONES = [
-  { id: 'fair', hex: '#fde0c8', label: 'Cerah' },
-  { id: 'light', hex: '#f3cfb2', label: 'Kuning Langsat' },
-  { id: 'tan', hex: '#d8a47f', label: 'Sawo Matang' },
-  { id: 'brown', hex: '#b67d54', label: 'Cokelat Hangat' },
-  { id: 'deep', hex: '#7c4d32', label: 'Gelap Eksotis' }
-];
-const GLASSES_OPTIONS = [
-  { id: 'none', name: 'Tanpa Kacamata', desc: 'Tampilan wajah natural tanpa kacamata.' },
-  { id: 'casual', name: 'Kacamata Baca Klasik', desc: 'Bingkai ringan cocok untuk aktivitas kota & kantor.' },
-  { id: 'sunglasses', name: 'Kacamata Hitam Gaya', desc: 'Lensa gelap keren untuk berkendara siang hari.' }
-];
 const BAG_OPTIONS = [
-  { id: 'none', name: 'Tanpa Tas Selempang', desc: 'Tampilan ringkas tanpa tas tambahan.' },
-  { id: 'sling', name: 'Tas Selempang Harian', desc: 'Tas selempang praktis di bahu & dada.' }
+  { id: 'none', name: 'Tanpa Tas', desc: 'Tampilan ringkas tanpa tas tambahan.' },
+  { id: 'sling', name: 'Tas Selempang Harian', desc: 'Tas selempang praktis di bahu & dada.' },
+  { id: 'backpack', name: 'Tas Punggung / Ransel', desc: 'Tas punggung untuk kurir, ojol, atau aktivitas harian.' }
 ];
 const OUTFIT_PRESETS_DEFAULT = [
   { slot: 0, label: 'Santai', saved: false, outfitId: 'kaos', bottomId: 'default', hatType: 'none', topColor: '#1e3a8a', bottomColor: '#18181b', hijabColor: '#f8fafc', glassesType: 'none', bagType: 'none' },
-  { slot: 1, label: 'Dinas', saved: false, outfitId: 'jas', bottomId: 'bahan', hatType: 'none', topColor: '#1e293b', bottomColor: '#111827', hijabColor: '#f8fafc', glassesType: 'casual', bagType: 'none' },
+  { slot: 1, label: 'Dinas', saved: false, outfitId: 'jas', bottomId: 'bahan', hatType: 'none', topColor: '#1e293b', bottomColor: '#111827', hijabColor: '#f8fafc', glassesType: 'square_thin', bagType: 'none' },
   { slot: 2, label: 'Komunitas', saved: false, outfitId: 'hoodie', bottomId: 'jeans', hatType: 'cap', topColor: '#0f766e', bottomColor: '#1e3a8a', hijabColor: '#f8fafc', glassesType: 'sunglasses', bagType: 'sling' }
 ];
 const EMOTE_POSES = [
-  { id: 'none', icon: '🧍', label: 'Normal (Berdiri)' },
-  { id: 'sit', icon: '🪑', label: 'Duduk Santai' },
-  { id: 'wave', icon: '👋', label: 'Lambaikan Tangan' },
-  { id: 'salute', icon: '🫡', label: 'Hormat' },
-  { id: 'clap', icon: '👏', label: 'Tepuk Tangan' }
+  { id: 'sit', icon: '🪑', label: 'Duduk', keyHint: '1' },
+  { id: 'wave', icon: '👋', label: 'Melambai', keyHint: '2' },
+  { id: 'cheer', icon: '🙌', label: 'Tepuk / Senang', keyHint: '3' },
+  { id: 'none', icon: '🧍', label: 'Normal', keyHint: '4' },
+  { id: 'salute', icon: '🫡', label: 'Hormat', keyHint: '' },
+  { id: 'clap', icon: '👏', label: 'Tepuk Tangan', keyHint: '' }
 ];
 const COOKING_RECIPES = [
   {
@@ -923,7 +545,10 @@ function normalizeOutfitPresets(rawArr) {
       topColor: sanitizeHexColor(src.topColor, def.topColor),
       bottomColor: sanitizeHexColor(src.bottomColor, def.bottomColor),
       hijabColor: sanitizeHexColor(src.hijabColor, def.hijabColor),
-      glassesType: GLASSES_OPTIONS.some((g) => g.id === src.glassesType) ? src.glassesType : def.glassesType,
+      glassesType: (() => {
+        const g = src.glassesType === 'casual' ? 'square_thin' : src.glassesType;
+        return GLASSES_OPTIONS.some((it) => it.id === g) ? g : def.glassesType;
+      })(),
       bagType: BAG_OPTIONS.some((b) => b.id === src.bagType) ? src.bagType : def.bagType
     };
   });
@@ -966,13 +591,28 @@ const DEFAULT_RP_STATE = {
   cuffedUntil: 0,
   playerName: 'Asep Sunandar',
   shirtColor: '#1e3a8a',
-  skinColor: '#f3cfb2',
+  skinColor: '#ecc19e',
   gender: 'male',
-  hairStyle: 'short',
+  hairStyle: 'short_crop',
+  appearance: normalizeAppearance({
+    gender: 'male',
+    skinTone: 'light',
+    headShape: 'oval',
+    eyeStyle: 0,
+    eyeColor: 'dark_brown',
+    browStyle: 0,
+    mouthStyle: 1,
+    facialHair: 'none',
+    hairStyle: 'short_crop',
+    hairColor: 'black',
+    glasses: 'none',
+    headwear: 'none'
+  }),
   outfitId: 'kaos',
   bottomId: 'default',
   topColor: '#1e3a8a',
   bottomColor: '#18181b',
+  shoeColor: '#1e293b',
   hijabColor: '#f8fafc',
   hatType: 'none',
   glassesType: 'none',
@@ -980,9 +620,14 @@ const DEFAULT_RP_STATE = {
   outfitPresets: normalizeOutfitPresets(null),
   ownedOutfits: ['top:kaos', 'bot:default', 'hat:none'],
   ownedVehicles: ['matic'],
+  vehicleMeta: {},
   activeVehicleId: 'matic',
   vehicleType: 'motor',
   vehicleColor: '#dc2626',
+  vehiclePlate: '',
+  vehicleLocked: false,
+  vehicleStored: true,
+  lastPos: null,
   rentedVehicleId: null,
   rentedVehicleUntil: 0,
   orgId: 'warga',
@@ -996,6 +641,116 @@ const DEFAULT_RP_STATE = {
   houseStash: [],
   inventory: []
 };
+
+const DEFAULT_SPAWN_POS = { x: 0, y: 0.14, z: 18.2, rotY: Math.PI };
+const LAST_POS_BACKUP_PREFIX = 'priangan_last_pos_';
+let _lastSyncedLastPos = null;
+
+function sanitizeLastPos(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const x = Number(raw.x);
+  const y = Number(raw.y);
+  const z = Number(raw.z);
+  const rotY = Number(raw.rotY);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+  if (y < -50 || y > 120) return null;
+  const limX = (typeof dynamicWorldLimitX === 'number' && Number.isFinite(dynamicWorldLimitX)) ? dynamicWorldLimitX : 260;
+  const limZ = (typeof dynamicWorldLimitZ === 'number' && Number.isFinite(dynamicWorldLimitZ)) ? dynamicWorldLimitZ : 260;
+  const clampedX = Math.max(-limX, Math.min(limX, x));
+  const clampedZ = Math.max(-limZ, Math.min(limZ, z));
+  let safeY = y;
+  if (typeof getGroundHeight === 'function') {
+    const gh = Number(getGroundHeight(clampedX, clampedZ, y));
+    if (Number.isFinite(gh) && safeY < gh) safeY = gh;
+  }
+  const safeRotY = Number.isFinite(rotY) ? rotY : DEFAULT_SPAWN_POS.rotY;
+  return {
+    x: Math.round(clampedX * 1000) / 1000,
+    y: Math.round(safeY * 1000) / 1000,
+    z: Math.round(clampedZ * 1000) / 1000,
+    rotY: Math.round(safeRotY * 1000) / 1000
+  };
+}
+
+function getLastPosBackupKey(uid) {
+  const safeUid = typeof uid === 'string' && uid.trim() ? uid.trim() : '';
+  return safeUid ? `${LAST_POS_BACKUP_PREFIX}${safeUid}` : '';
+}
+
+function saveLastPosBackup(uid, lp) {
+  const safe = sanitizeLastPos(lp);
+  const key = getLastPosBackupKey(uid);
+  if (!safe || !key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({ ...safe, savedAt: Date.now() }));
+  } catch {}
+}
+
+function loadLastPosBackup(uid) {
+  const key = getLastPosBackupKey(uid);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    return sanitizeLastPos(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function captureCurrentLastPos() {
+  if (typeof player === 'undefined' || !player || !player.root || !player.root.position) {
+    return sanitizeLastPos(rpState?.lastPos);
+  }
+  let candidate = null;
+  if (typeof currentInterior !== 'undefined' && currentInterior && currentInterior.returnPos) {
+    const ret = currentInterior.returnPos;
+    candidate = sanitizeLastPos({
+      x: ret.x,
+      y: ret.y ?? 0.14,
+      z: ret.z,
+      rotY: ret.rotY ?? player.root.rotation.y
+    });
+  } else if (player.root.position.y >= -50) {
+    candidate = sanitizeLastPos({
+      x: player.root.position.x,
+      y: player.root.position.y,
+      z: player.root.position.z,
+      rotY: player.root.rotation.y
+    });
+  }
+  if (candidate) {
+    rpState.lastPos = candidate;
+    if (typeof myPlayerId !== 'undefined' && myPlayerId) {
+      saveLastPosBackup(myPlayerId, candidate);
+    }
+  }
+  return candidate;
+}
+
+function syncLastPosToFirebase(force = false) {
+  if (!hasEnteredGame || !myPlayerId || !fbApi || !fbDb) return Promise.resolve(false);
+  const lp = captureCurrentLastPos();
+  if (!lp) return Promise.resolve(false);
+  if (!force && _lastSyncedLastPos) {
+    const distMoved = Math.hypot(lp.x - _lastSyncedLastPos.x, lp.z - _lastSyncedLastPos.z);
+    const dy = Math.abs(lp.y - _lastSyncedLastPos.y);
+    const dRot = Math.abs(lp.rotY - _lastSyncedLastPos.rotY);
+    if (distMoved < 0.35 && dy < 0.25 && dRot < 0.12) return Promise.resolve(true);
+  }
+  _lastSyncedLastPos = { ...lp };
+  return fbApi.update(fbApi.ref(fbDb, `users/${myPlayerId}`), { lastPos: lp })
+    .then(() => true)
+    .catch(() => false);
+}
+
+function resolveSpawnPosForUser(uid, data) {
+  const fromDb = sanitizeLastPos(data && data.lastPos);
+  if (fromDb) return { ...fromDb, source: 'firebase' };
+  const fromBackup = loadLastPosBackup(uid);
+  if (fromBackup) return { ...fromBackup, source: 'local_backup' };
+  return { ...DEFAULT_SPAWN_POS, source: 'default' };
+}
 
 const MAX_INVENTORY_SLOTS = 12;
 const INVENTORY_ITEMS_CATALOG = [
@@ -1482,18 +1237,18 @@ function loadRpState() {
     if (!raw) return { ...DEFAULT_RP_STATE, ownedOutfits: [...DEFAULT_RP_STATE.ownedOutfits], inventory: [] };
     const parsed = JSON.parse(raw);
     const savedJob = parsed.activeJobId && JOB_MAP[parsed.activeJobId] ? parsed.activeJobId : null;
-    const savedGender = parsed.gender === 'female' ? 'female' : 'male';
-    const savedHair = savedGender === 'male'
-      ? (parsed.hairStyle === 'long' ? 'long' : 'short')
-      : (parsed.hairStyle === 'hijab' ? 'hijab' : (parsed.hairStyle === 'short' ? 'short' : 'long'));
+    const savedApp = extractAppearanceFromEntity(parsed);
+    const savedGender = savedApp.gender;
+    const savedHair = savedApp.hairStyle;
     const savedOutfit = FASHION_TOPS.some((t) => t.id === parsed.outfitId) ? parsed.outfitId : 'kaos';
     const savedBottom = FASHION_BOTTOMS.some((b) => b.id === parsed.bottomId) ? parsed.bottomId : 'default';
     const savedHat = FASHION_HATS.some((h) => h.id === parsed.hatType) ? parsed.hatType : 'none';
     const savedTopColor = sanitizeHexColor(parsed.topColor || parsed.shirtColor, DEFAULT_RP_STATE.topColor);
     const savedBottomColor = sanitizeHexColor(parsed.bottomColor, DEFAULT_RP_STATE.bottomColor);
+    const savedShoeColor = sanitizeHexColor(parsed.shoeColor, DEFAULT_RP_STATE.shoeColor || '#1e293b');
     const savedHijabColor = sanitizeHexColor(parsed.hijabColor, DEFAULT_RP_STATE.hijabColor);
-    const savedSkinColor = sanitizeHexColor(parsed.skinColor, DEFAULT_RP_STATE.skinColor);
-    const savedGlasses = GLASSES_OPTIONS.some((g) => g.id === parsed.glassesType) ? parsed.glassesType : 'none';
+    const savedSkinColor = (SKIN_TONE_MAP[savedApp.skinTone] && SKIN_TONE_MAP[savedApp.skinTone].hex) || DEFAULT_RP_STATE.skinColor;
+    const savedGlasses = savedApp.glasses;
     const savedBag = BAG_OPTIONS.some((b) => b.id === parsed.bagType) ? parsed.bagType : 'none';
     const savedName = typeof parsed.playerName === 'string' && parsed.playerName.trim()
       ? parsed.playerName.trim().slice(0, 24)
@@ -1505,13 +1260,18 @@ function loadRpState() {
     const savedTitle = typeof parsed.rankTitle === 'string' && parsed.rankTitle.trim() && savedRank > 0
       ? parsed.rankTitle.trim().slice(0, 24)
       : getRankTitleForOrg(savedOrg, savedRank);
-    const savedActiveVehicle = typeof parsed.activeVehicleId === 'string' && VEHICLE_MAP.has(parsed.activeVehicleId)
-      ? parsed.activeVehicleId
-      : 'matic';
+    const rawActVeh = typeof parsed.activeVehicleId === 'string' ? resolveVehicleId(parsed.activeVehicleId) : 'matic';
+    const savedActiveVehicle = VEHICLE_MAP.has(rawActVeh) ? rawActVeh : 'matic';
     const savedOwnedVehicles = normalizeOwnedVehicles(parsed.ownedVehicles, savedActiveVehicle);
+    const savedVehicleMeta = typeof normalizeVehicleMeta === 'function'
+      ? normalizeVehicleMeta(parsed.vehicleMeta, parsed.ownedVehicles)
+      : {};
     const savedVehMeta = VEHICLE_MAP.get(savedActiveVehicle) || VEHICLE_CATALOG[0];
     const savedVehicleType = normalizeVehicleType(parsed.vehicleType || savedVehMeta.vehicleType || 'motor');
-    const savedVehicleColor = sanitizeHexColor(parsed.vehicleColor, savedVehMeta.defaultColor || '#dc2626');
+    const savedVehicleColor = sanitizeHexColor(parsed.vehicleColor || savedVehicleMeta[savedActiveVehicle]?.color, savedVehMeta.defaultColor || '#dc2626');
+    const savedVehiclePlate = typeof parsed.vehiclePlate === 'string' && parsed.vehiclePlate.trim()
+      ? parsed.vehiclePlate.trim().slice(0, 12)
+      : (savedVehicleMeta[savedActiveVehicle]?.plate || '');
     return {
       hp: THREE.MathUtils.clamp(Number(parsed.hp ?? DEFAULT_RP_STATE.hp), 1, 100),
       hunger: THREE.MathUtils.clamp(Number(parsed.hunger ?? DEFAULT_RP_STATE.hunger), 0, 100),
@@ -1530,10 +1290,12 @@ function loadRpState() {
       skinColor: savedSkinColor,
       gender: savedGender,
       hairStyle: savedHair,
+      appearance: savedApp,
       outfitId: savedOutfit,
       bottomId: savedBottom,
       topColor: savedTopColor,
       bottomColor: savedBottomColor,
+      shoeColor: savedShoeColor,
       hijabColor: savedHijabColor,
       hatType: savedHat,
       glassesType: savedGlasses,
@@ -1541,9 +1303,14 @@ function loadRpState() {
       outfitPresets: normalizeOutfitPresets(parsed.outfitPresets),
       ownedOutfits: normalizeOwnedOutfits(parsed.ownedOutfits, savedOutfit, savedBottom, savedHat),
       ownedVehicles: savedOwnedVehicles,
+      vehicleMeta: savedVehicleMeta,
       activeVehicleId: savedActiveVehicle,
       vehicleType: savedVehicleType,
       vehicleColor: savedVehicleColor,
+      vehiclePlate: savedVehiclePlate,
+      vehicleLocked: Boolean(parsed.vehicleLocked),
+      vehicleStored: true,
+      lastPos: sanitizeLastPos(parsed.lastPos),
       rentedVehicleId: null,
       rentedVehicleUntil: 0,
       orgId: savedRank === 0 ? 'warga' : savedOrg,
@@ -2007,26 +1774,35 @@ function isPlayerGovernmentStaff() {
 }
 
 function buildUserProfilePayload() {
+  const normApp = extractAppearanceFromEntity(rpState);
+  const skinHex = (SKIN_TONE_MAP[normApp.skinTone] && SKIN_TONE_MAP[normApp.skinTone].hex) || rpState.skinColor || DEFAULT_RP_STATE.skinColor;
   return {
     name: rpState.playerName,
     shirtColor: rpState.topColor,
-    skinColor: rpState.skinColor || DEFAULT_RP_STATE.skinColor,
-    gender: rpState.gender,
-    hairStyle: rpState.hairStyle,
+    skinColor: skinHex,
+    gender: normApp.gender,
+    hairStyle: normApp.hairStyle,
+    appearance: { ...normApp },
     outfitId: rpState.outfitId,
     bottomId: rpState.bottomId,
     topColor: rpState.topColor,
     bottomColor: rpState.bottomColor,
+    shoeColor: sanitizeHexColor(rpState.shoeColor, DEFAULT_RP_STATE.shoeColor || '#1e293b'),
     hijabColor: rpState.hijabColor,
     hatType: rpState.hatType,
-    glassesType: rpState.glassesType || 'none',
+    glassesType: normApp.glasses || 'none',
     bagType: rpState.bagType || 'none',
     outfitPresets: normalizeOutfitPresets(rpState.outfitPresets),
     ownedOutfits: [...rpState.ownedOutfits],
     ownedVehicles: normalizeOwnedVehicles(rpState.ownedVehicles, rpState.activeVehicleId),
+    vehicleMeta: typeof normalizeVehicleMeta === 'function' ? normalizeVehicleMeta(rpState.vehicleMeta, rpState.ownedVehicles) : (rpState.vehicleMeta || {}),
     activeVehicleId: rpState.activeVehicleId || 'matic',
     vehicleType: normalizeVehicleType(rpState.vehicleType || getActiveVehicleMeta().vehicleType || 'motor'),
     vehicleColor: sanitizeHexColor(rpState.vehicleColor, getActiveVehicleMeta().defaultColor || '#dc2626'),
+    vehiclePlate: rpState.vehiclePlate || '',
+    vehicleLocked: Boolean(rpState.vehicleLocked),
+    vehicleStored: Boolean(rpState.vehicleStored),
+    ...(sanitizeLastPos(rpState.lastPos) ? { lastPos: sanitizeLastPos(rpState.lastPos) } : {}),
     cash: Math.max(0, Math.round(rpState.cash)),
     bank: Math.max(0, Math.round(rpState.bank)),
     scooterCondition: THREE.MathUtils.clamp(Math.round(rpState.scooterCondition), 0, 100),
@@ -2100,17 +1876,25 @@ function syncUserProfileToFirebase(force = false) {
   const next = buildUserProfilePayload();
   const diff = {};
   let changedCount = 0;
+  const skipMoneyFields = _moneyTxInFlightCount > 0;
 
   if (!lastSyncedUserProfile) {
     Object.assign(diff, next);
+    if (skipMoneyFields) {
+      delete diff.cash;
+      delete diff.bank;
+    }
     changedCount = Object.keys(diff).length;
   } else {
     for (const key of Object.keys(next)) {
-      const same = Array.isArray(next[key])
-        ? JSON.stringify(next[key]) === JSON.stringify(lastSyncedUserProfile[key])
-        : next[key] === lastSyncedUserProfile[key];
+      if (skipMoneyFields && (key === 'cash' || key === 'bank')) continue;
+      const nv = next[key];
+      const ov = lastSyncedUserProfile[key];
+      const same = (nv && typeof nv === 'object') || (ov && typeof ov === 'object')
+        ? JSON.stringify(nv) === JSON.stringify(ov)
+        : nv === ov;
       if (!same) {
-        diff[key] = next[key];
+        diff[key] = nv;
         changedCount += 1;
       }
     }
@@ -2120,6 +1904,8 @@ function syncUserProfileToFirebase(force = false) {
 
   lastSyncedUserProfile = {
     ...next,
+    ...(skipMoneyFields && lastSyncedUserProfile ? { cash: lastSyncedUserProfile.cash, bank: lastSyncedUserProfile.bank } : {}),
+    appearance: next.appearance ? { ...next.appearance } : undefined,
     ownedOutfits: [...next.ownedOutfits],
     inventory: next.inventory.map((it) => ({ ...it }))
   };
@@ -2147,23 +1933,30 @@ function saveRpState(syncDbNow = true) {
       activeJobId: rpState.activeJobId,
       playerName: rpState.playerName,
       shirtColor: rpState.topColor,
-      skinColor: rpState.skinColor || DEFAULT_RP_STATE.skinColor,
-      gender: rpState.gender,
-      hairStyle: rpState.hairStyle,
+      skinColor: (SKIN_TONE_MAP[extractAppearanceFromEntity(rpState).skinTone]?.hex) || rpState.skinColor || DEFAULT_RP_STATE.skinColor,
+      gender: extractAppearanceFromEntity(rpState).gender,
+      hairStyle: extractAppearanceFromEntity(rpState).hairStyle,
+      appearance: extractAppearanceFromEntity(rpState),
       outfitId: rpState.outfitId,
       bottomId: rpState.bottomId,
       topColor: rpState.topColor,
       bottomColor: rpState.bottomColor,
+      shoeColor: sanitizeHexColor(rpState.shoeColor, DEFAULT_RP_STATE.shoeColor || '#1e293b'),
       hijabColor: rpState.hijabColor,
       hatType: rpState.hatType,
-      glassesType: rpState.glassesType || 'none',
+      glassesType: extractAppearanceFromEntity(rpState).glasses || 'none',
       bagType: rpState.bagType || 'none',
       outfitPresets: normalizeOutfitPresets(rpState.outfitPresets),
       ownedOutfits: [...rpState.ownedOutfits],
       ownedVehicles: normalizeOwnedVehicles(rpState.ownedVehicles, rpState.activeVehicleId),
+      vehicleMeta: typeof normalizeVehicleMeta === 'function' ? normalizeVehicleMeta(rpState.vehicleMeta, rpState.ownedVehicles) : (rpState.vehicleMeta || {}),
       activeVehicleId: rpState.activeVehicleId || 'matic',
       vehicleType: normalizeVehicleType(rpState.vehicleType || getActiveVehicleMeta().vehicleType || 'motor'),
       vehicleColor: sanitizeHexColor(rpState.vehicleColor, getActiveVehicleMeta().defaultColor || '#dc2626'),
+      vehiclePlate: rpState.vehiclePlate || '',
+      vehicleLocked: Boolean(rpState.vehicleLocked),
+      vehicleStored: Boolean(rpState.vehicleStored),
+      lastPos: sanitizeLastPos(rpState.lastPos),
       orgId: rpState.orgId,
       rankLevel: rpState.rankLevel,
       rankTitle: rpState.rankTitle,
@@ -2185,9 +1978,9 @@ function saveRpState(syncDbNow = true) {
 
 // Referensi DOM HUD & Modal
 
-const crimeAlertBannerEl = document.getElementById('crime-alert-banner');
-const crimeAlertTextEl = document.getElementById('crime-alert-text');
-const crimeAlertNavBtn = document.getElementById('crime-alert-nav-btn');
+let crimeAlertBannerEl = null;
+let crimeAlertTextEl = null;
+let crimeAlertNavBtn = null;
 let lastCrimeAlertCoords = null;
 let crimeAlertHideTimer = null;
 const processedCrimeAlertKeys = new Set();
@@ -2253,6 +2046,7 @@ const GPS_ZONE_DESTINATIONS = [
     zoneTitle: '1. Zona Pusat (Alun-Alun Priangan Baru)',
     items: [
       { name: 'Papan Informasi Publik & Alun-Alun', desc: 'Pusat kota, berita jurnalis & kebijakan Wali Kota', x: 0.0, z: -14.0, colorHex: 0xfacc15 },
+      { name: 'Papan Pengumuman Kota (Alun-Alun)', desc: 'Baca pengumuman resmi Admin Kota Priangan Baru [F]', x: 5.2, z: 16.5, colorHex: 0xf59e0b },
       { name: 'Pos Kurir Makanan & Kebersihan', desc: 'Titik mulai pekerjaan Kurir & Kebersihan Kota', x: -14.0, z: 18.2, colorHex: 0x84cc16 },
       { name: 'Pangkalan Taksi & Pers Alun-Alun', desc: 'Markas Jurnalis Media & Sopir Taksi Kota', x: 15.0, z: 18.2, colorHex: 0x22c55e },
       { name: 'Museum Asia Afrika', desc: 'Gedung bersejarah & ATM Zona Pusat', x: -18.5, z: 33.5, colorHex: 0x38bdf8 },
@@ -2275,7 +2069,9 @@ const GPS_ZONE_DESTINATIONS = [
     zoneTitle: '3. Zona Timur (Bisnis, Logistik & Pengepul)',
     items: [
       { name: 'Warung & Kafe Priangan', desc: 'Beli makanan/minuman masuk Tas & pos kuliner', x: 64.5, z: -8.2, colorHex: 0xeab308 },
-      { name: 'Showroom Dealer Otomotif', desc: 'Beli motor sport, sedan, pickup & garasi [G]', x: 89.0, z: -8.0, colorHex: 0x0284c7 },
+      { name: 'Showroom Dealer Otomotif', desc: 'Beli motor sport, sedan, pickup & katalog kendaraan [G]', x: 89.0, z: -8.0, colorHex: 0x0284c7 },
+      { name: 'Garasi Kota Priangan', desc: 'Ambil (keluarkan) & simpan kendaraan pribadi [F]', x: 100.8, z: -8.5, colorHex: 0x0ea5e9 },
+      { name: 'Papan Pengumuman Kota (Area Showroom)', desc: 'Info resmi & event terbaru dari Admin [F]', x: 98.9, z: -10.8, colorHex: 0xf59e0b },
       { name: 'Gudang Logistik Kota', desc: 'Titik start & muatan Sopir Logistik / Trucking', x: 66.5, z: 7.0, colorHex: 0xf97316 },
       { name: 'Pos Pengepul Hasil Alam', desc: 'Jual ikan hasil pancingan & bijih tambang', x: 91.5, z: 7.0, colorHex: 0xf59e0b },
       { name: 'Kawasan Pengembangan Tata Ruang Timur', desc: 'Area kavling pengembangan tata ruang kota timur', x: 83.0, z: 42.5, colorHex: 0x38bdf8 }
@@ -2359,6 +2155,7 @@ function setLocalCarryProp(nextProp) {
   if (rpState.carryProp !== safe) {
     rpState.carryProp = safe;
     updateCharacterCarryProp(player, safe, isDriving);
+    if (player && typeof updateCharacterAppearance === 'function') updateCharacterAppearance(player, rpState);
     updateRpHud(true);
     syncLocalPlayer(performance.now(), true);
   }
@@ -2524,6 +2321,7 @@ function startActiveDutyTask(jobId) {
   } else {
     activeMission = null;
   }
+  if (player && typeof updateCharacterAppearance === 'function') updateCharacterAppearance(player, rpState);
 }
 
 async function setActiveJob(jobId) {
@@ -2773,23 +2571,144 @@ async function clearActivePlot() {
 }
 
 
+let _moneyTxInFlightCount = 0;
+let _moneyTxChain = Promise.resolve();
+const _moneyTxCooldowns = new Map();
+
+function applyCommittedBalanceLocal(account, nextValue) {
+  const safeVal = Math.max(0, Math.round(Number(nextValue) || 0));
+  rpState[account] = safeVal;
+  if (lastSyncedUserProfile) {
+    lastSyncedUserProfile[account] = safeVal;
+  }
+  saveRpState(false);
+  if (typeof updateRpHud === 'function') updateRpHud(true);
+  return safeVal;
+}
+
+function executeMoneyTransaction(opts = {}) {
+  const account = opts.account === 'bank' ? 'bank' : 'cash';
+  const rawDelta = Number(opts.delta);
+  if (!Number.isFinite(rawDelta)) {
+    return Promise.resolve({ ok: false, reason: 'invalid_amount', balance: rpState[account] });
+  }
+  const delta = Math.round(rawDelta);
+  const allowNegative = Boolean(opts.allowNegative);
+  const txKey = typeof opts.txKey === 'string' && opts.txKey ? opts.txKey : '';
+  const cooldownMs = Math.max(0, Number(opts.cooldownMs || 0));
+  const now = Date.now();
+  if (txKey && cooldownMs > 0) {
+    const readyAt = _moneyTxCooldowns.get(txKey) || 0;
+    if (now < readyAt) {
+      return Promise.resolve({ ok: false, reason: 'cooldown', balance: rpState[account] });
+    }
+    _moneyTxCooldowns.set(txKey, now + cooldownMs);
+  }
+  if (delta === 0) {
+    return Promise.resolve({ ok: true, balance: rpState[account], delta: 0 });
+  }
+
+  const runStep = async () => {
+    _moneyTxInFlightCount += 1;
+    try {
+      const canUseServer = Boolean(
+        myPlayerId && fbApi && fbDb && typeof fbApi.runTransaction === 'function' && isRealtimeTransportConnected
+      );
+      if (canUseServer) {
+        const ref = fbApi.ref(fbDb, `users/${myPlayerId}/${account}`);
+        const txRes = await fbApi.runTransaction(ref, (curr) => {
+          const base = Number.isFinite(Number(curr))
+            ? Math.round(Number(curr))
+            : Math.max(0, Math.round(Number(rpState[account] || 0)));
+          const next = base + delta;
+          if (!allowNegative && delta < 0 && next < 0) {
+            return; // Abort transaction: insufficient funds on authoritative server
+          }
+          return allowNegative ? next : Math.max(0, next);
+        });
+        if (!txRes || !txRes.committed) {
+          if (txRes && txRes.snapshot && Number.isFinite(Number(txRes.snapshot.val()))) {
+            applyCommittedBalanceLocal(account, Number(txRes.snapshot.val()));
+          }
+          if (typeof opts.onRollback === 'function') opts.onRollback('insufficient_funds');
+          return { ok: false, reason: 'insufficient_funds', balance: rpState[account] };
+        }
+        const committedVal = applyCommittedBalanceLocal(account, Number(txRes.snapshot.val()));
+        if (typeof opts.onCommitted === 'function') opts.onCommitted(committedVal);
+        return { ok: true, balance: committedVal, delta, atomic: true };
+      }
+
+      // Offline / lokal fallback tetap tervalidasi & anti-negatif
+      const currLocal = Math.max(0, Math.round(Number(rpState[account] || 0)));
+      const nextLocal = currLocal + delta;
+      if (!allowNegative && delta < 0 && nextLocal < 0) {
+        if (typeof opts.onRollback === 'function') opts.onRollback('insufficient_funds');
+        return { ok: false, reason: 'insufficient_funds', balance: currLocal };
+      }
+      const committedLocal = applyCommittedBalanceLocal(account, allowNegative ? nextLocal : Math.max(0, nextLocal));
+      if (typeof opts.onCommitted === 'function') opts.onCommitted(committedLocal);
+      return { ok: true, balance: committedLocal, delta, atomic: false };
+    } catch (err) {
+      if (typeof opts.onRollback === 'function') opts.onRollback('error');
+      return { ok: false, reason: 'error', error: err, balance: rpState[account] };
+    } finally {
+      _moneyTxInFlightCount = Math.max(0, _moneyTxInFlightCount - 1);
+    }
+  };
+
+  const resultPromise = _moneyTxChain.then(runStep, runStep);
+  _moneyTxChain = resultPromise.catch(() => {});
+  return resultPromise;
+}
+
+async function transferBetweenCashAndBank(direction, amount) {
+  const cleanAmt = Math.max(0, Math.round(Number(amount) || 0));
+  if (cleanAmt <= 0) return { ok: false, reason: 'invalid_amount' };
+  const fromAcc = direction === 'withdraw' ? 'bank' : 'cash';
+  const toAcc = direction === 'withdraw' ? 'cash' : 'bank';
+  const debitRes = await executeMoneyTransaction({
+    account: fromAcc,
+    delta: -cleanAmt,
+    reason: direction === 'withdraw' ? 'atm_withdraw_debit' : 'atm_deposit_debit',
+    txKey: `atm_${direction}`,
+    cooldownMs: 800
+  });
+  if (!debitRes.ok) return debitRes;
+  const creditRes = await executeMoneyTransaction({
+    account: toAcc,
+    delta: cleanAmt,
+    reason: direction === 'withdraw' ? 'atm_withdraw_credit' : 'atm_deposit_credit'
+  });
+  if (!creditRes.ok) {
+    // Rollback atomik jika sisi tujuan gagal
+    await executeMoneyTransaction({
+      account: fromAcc,
+      delta: cleanAmt,
+      reason: `atm_${direction}_rollback`
+    });
+    return { ok: false, reason: creditRes.reason || 'credit_failed' };
+  }
+  return { ok: true, cash: rpState.cash, bank: rpState.bank };
+}
+
 function spendPlayerMoney(amount) {
   const cost = Math.max(0, Math.round(Number(amount) || 0));
   if (cost === 0) return true;
   const total = Math.max(0, rpState.cash) + Math.max(0, rpState.bank);
   if (total < cost) return false;
   if (rpState.cash >= cost) {
-    rpState.cash -= cost;
+    executeMoneyTransaction({ account: 'cash', delta: -cost, reason: 'spend_money_cash' });
   } else {
-    const rem = cost - rpState.cash;
-    rpState.cash = 0;
-    rpState.bank = Math.max(0, rpState.bank - rem);
+    const rem = cost - Math.max(0, rpState.cash);
+    const cashPart = Math.max(0, rpState.cash);
+    if (cashPart > 0) executeMoneyTransaction({ account: 'cash', delta: -cashPart, reason: 'spend_money_cash_split' });
+    if (rem > 0) executeMoneyTransaction({ account: 'bank', delta: -rem, reason: 'spend_money_bank_split' });
   }
   return true;
 }
 
-
-function buyShopItem(itemId) {
+async function buyShopItem(itemId) {
+  if (!checkActionCooldown('shop_buy', 450, true)) return;
   const item = SHOP_MENU.find((entry) => entry.id === itemId);
   if (!item) return;
   const pricing = applySalesTaxPrice(item.price);
@@ -2803,17 +2722,25 @@ function buyShopItem(itemId) {
     showToast(`Tas Warga penuh (maksimal ${MAX_INVENTORY_SLOTS} jenis item)!`, true);
     return;
   }
-  rpState.cash -= pricing.totalPrice;
+  const tx = await executeMoneyTransaction({
+    account: 'cash',
+    delta: -pricing.totalPrice,
+    reason: `shop_buy:${item.id}`
+  });
+  if (!tx.ok) {
+    showToast(`Uang tunai tidak cukup! Butuh ${formatRupiah(pricing.totalPrice)}.`, true);
+    return;
+  }
   const res = addItemToInventory(item.id, item.name, item.icon, item.category || 'Konsumsi', 1);
   if (!res.ok) {
-    rpState.cash += pricing.totalPrice;
+    await executeMoneyTransaction({ account: 'cash', delta: pricing.totalPrice, reason: `shop_buy_refund:${item.id}` });
     showToast(`Tas Warga penuh (maksimal ${MAX_INVENTORY_SLOTS} jenis item)!`, true);
     return;
   }
   if (pricing.taxAmt > 0) {
     addOrgTreasury('pemkot', pricing.taxAmt);
   }
-  saveRpState(true);
+  saveRpState(false);
   updateRpHud(true);
   if (typeof playSfxChime === 'function') playSfxChime('cash');
   renderShopMenu();
@@ -2954,7 +2881,8 @@ function getNearestOtherPlayerForGift(maxRadius = 4.0) {
 }
 
 
-function buyWarungItem(itemId) {
+async function buyWarungItem(itemId, consumeNow = false) {
+  if (!checkActionCooldown('warung_buy', 450, true)) return;
   const item = INVENTORY_ITEM_MAP.get(itemId);
   if (!item) return;
   const pricing = applySalesTaxPrice(item.price);
@@ -2962,27 +2890,47 @@ function buyWarungItem(itemId) {
     showToast(`Uang tunai tidak cukup! Butuh ${formatRupiah(pricing.totalPrice)}.`, true);
     return;
   }
-  rpState.inventory = normalizeInventoryArray(rpState.inventory);
-  const alreadyOwned = rpState.inventory.some((it) => it.id === item.id);
-  if (!alreadyOwned && rpState.inventory.length >= MAX_INVENTORY_SLOTS) {
-    showToast(`Tas Warga penuh (maksimal ${MAX_INVENTORY_SLOTS} jenis item)!`, true);
+  if (!consumeNow) {
+    rpState.inventory = normalizeInventoryArray(rpState.inventory);
+    const alreadyOwned = rpState.inventory.some((it) => it.id === item.id);
+    if (!alreadyOwned && rpState.inventory.length >= MAX_INVENTORY_SLOTS) {
+      showToast(`Tas Warga penuh (maksimal ${MAX_INVENTORY_SLOTS} jenis item)!`, true);
+      return;
+    }
+  }
+  const tx = await executeMoneyTransaction({
+    account: 'cash',
+    delta: -pricing.totalPrice,
+    reason: `warung_buy:${item.id}`
+  });
+  if (!tx.ok) {
+    showToast(`Uang tunai tidak cukup! Butuh ${formatRupiah(pricing.totalPrice)}.`, true);
     return;
   }
-  rpState.cash -= pricing.totalPrice;
-  const res = addItemToInventory(item.id, item.name, item.icon, item.category, 1);
-  if (!res.ok) {
-    rpState.cash += pricing.totalPrice;
-    showToast(`Tas Warga penuh (maksimal ${MAX_INVENTORY_SLOTS} jenis item)!`, true);
-    return;
+  if (consumeNow) {
+    if (Number.isFinite(item.hpDelta)) rpState.hp = THREE.MathUtils.clamp(rpState.hp + Number(item.hpDelta), 1, 100);
+    if (Number.isFinite(item.hungerDelta)) rpState.hunger = THREE.MathUtils.clamp(rpState.hunger + Number(item.hungerDelta), 0, 100);
+    if (Number.isFinite(item.thirstDelta)) rpState.thirst = THREE.MathUtils.clamp(rpState.thirst + Number(item.thirstDelta), 0, 100);
+    if (Number.isFinite(item.staminaDelta)) rpState.stamina = THREE.MathUtils.clamp((rpState.stamina ?? 100) + Number(item.staminaDelta), 0, 100);
+    if (typeof cancelLocalEmotePose === 'function') cancelLocalEmotePose(false);
+    if (typeof showLocalRpEmote === 'function') showLocalRpEmote(`* Menikmati ${item.name} *`, 3200);
+    showToast(`${item.icon} Menikmati ${item.name}! Energi & kondisi langsung pulih.`);
+  } else {
+    const res = addItemToInventory(item.id, item.name, item.icon, item.category, 1);
+    if (!res.ok) {
+      await executeMoneyTransaction({ account: 'cash', delta: pricing.totalPrice, reason: `warung_buy_refund:${item.id}` });
+      showToast(`Tas Warga penuh (maksimal ${MAX_INVENTORY_SLOTS} jenis item)!`, true);
+      return;
+    }
+    const taxMsg = pricing.taxAmt > 0 ? ` (termasuk Pajak ${pricing.taxRate}%: ${formatRupiah(pricing.taxAmt)})` : ' (Bebas Pajak 0%)';
+    showToast(`+1 ${item.name} masuk ke Tas [B]${taxMsg}`);
   }
   if (pricing.taxAmt > 0) {
     addOrgTreasury('pemkot', pricing.taxAmt);
   }
-  saveRpState(true);
+  saveRpState(false);
   updateRpHud(true);
   if (typeof playSfxChime === 'function') playSfxChime('cash');
-  const taxMsg = pricing.taxAmt > 0 ? ` (termasuk Pajak ${pricing.taxRate}%: ${formatRupiah(pricing.taxAmt)})` : ' (Bebas Pajak 0%)';
-  showToast(`+1 ${item.name} masuk ke Tas [B]${taxMsg}`);
   if (pricing.taxRate === 12) {
     showToast('⚠️ Peringatan Inflasi: Pajak Belanja Darurat 12% sedang berlaku!', true);
   }
@@ -3678,56 +3626,56 @@ function attachUserJobListenerForCurrentUid(onErr) {
 // =========================================================================
 // 7B. MULTIPLAYER FIREBASE AUTH (GOOGLE & EMAIL) + USERS/{UID} + RTDB
 // =========================================================================
-const loginOverlayEl = document.getElementById('login-overlay');
-const loginSubtitleEl = document.getElementById('login-subtitle');
-const loginStatusNoteEl = document.getElementById('login-status-note');
-const loginErrorEl = document.getElementById('login-error');
-const loginAuthStepEl = document.getElementById('login-auth-step');
-const loginCharStepEl = document.getElementById('login-char-step');
+let loginOverlayEl = null;
+let loginSubtitleEl = null;
+let loginStatusNoteEl = null;
+let loginErrorEl = null;
+let loginAuthStepEl = null;
+let loginCharStepEl = null;
 
-const googleLoginBtn = document.getElementById('google-login-btn');
-const emailAuthFormEl = document.getElementById('email-auth-form');
-const authEmailInputEl = document.getElementById('auth-email-input');
-const authPasswordInputEl = document.getElementById('auth-password-input');
-const emailLoginBtn = document.getElementById('email-login-btn');
-const emailRegisterBtn = document.getElementById('email-register-btn');
+let googleLoginBtn = null;
+let emailAuthFormEl = null;
+let authEmailInputEl = null;
+let authPasswordInputEl = null;
+let emailLoginBtn = null;
+let emailRegisterBtn = null;
 
-const charAccountLabelEl = document.getElementById('char-account-label');
-const charSwitchAccountBtn = document.getElementById('char-switch-account-btn');
-const charCreateFormEl = document.getElementById('char-create-form');
-const charNameInputEl = document.getElementById('char-name-input');
-const charCreateSubmitBtn = document.getElementById('char-create-submit');
-const loginColorGridEl = document.getElementById('login-color-grid');
-const networkBadgeEl = document.getElementById('network-badge');
+let charAccountLabelEl = null;
+let charSwitchAccountBtn = null;
+let charCreateFormEl = null;
+let charNameInputEl = null;
+let charCreateSubmitBtn = null;
+let loginColorGridEl = null;
+let networkBadgeEl = null;
 
-const annBannerEl = document.getElementById('ann-banner');
-const annTitleEl = document.getElementById('ann-title');
-const annTextEl = document.getElementById('ann-text');
+let annBannerEl = null;
+let annTitleEl = null;
+let annTextEl = null;
 
-const adminModalEl = document.getElementById('admin-modal');
-const adminMoneyFormEl = document.getElementById('admin-money-form');
-const adminMoneyTargetEl = document.getElementById('admin-money-target');
-const adminMoneyAmountEl = document.getElementById('admin-money-amount');
-const adminGiveItemFormEl = document.getElementById('admin-give-item-form');
-const adminItemTargetEl = document.getElementById('admin-item-target');
-const adminItemSelectEl = document.getElementById('admin-item-select');
-const adminItemQtyEl = document.getElementById('admin-item-qty');
-const adminHealBtn = document.getElementById('admin-heal-btn');
-const adminFlyBtn = document.getElementById('admin-fly-btn');
-const adminPlayerListEl = document.getElementById('admin-player-list');
-const adminSlotsListEl = document.getElementById('admin-slots-list');
+let adminModalEl = null;
+let adminMoneyFormEl = null;
+let adminMoneyTargetEl = null;
+let adminMoneyAmountEl = null;
+let adminGiveItemFormEl = null;
+let adminItemTargetEl = null;
+let adminItemSelectEl = null;
+let adminItemQtyEl = null;
+let adminHealBtn = null;
+let adminFlyBtn = null;
+let adminPlayerListEl = null;
+let adminSlotsListEl = null;
 const processedActionIds = new Set();
-const flyBadgeEl = document.getElementById('fly-badge');
+let flyBadgeEl = null;
 
-const chatBoxEl = document.getElementById('chat-box');
-const chatMessagesEl = document.getElementById('chat-messages');
-const chatChannelRowEl = document.getElementById('chat-channel-row');
-const chatChIcBtn = document.getElementById('chat-ch-ic');
-const chatChGlobalBtn = document.getElementById('chat-ch-global');
-const chatChannelMetaEl = document.getElementById('chat-channel-meta');
-const chatFormEl = document.getElementById('chat-form');
-const chatInputEl = document.getElementById('chat-input');
-const chatCloseBtn = document.getElementById('chat-close-btn');
+let chatBoxEl = null;
+let chatMessagesEl = null;
+let chatChannelRowEl = null;
+let chatChIcBtn = null;
+let chatChGlobalBtn = null;
+let chatChannelMetaEl = null;
+let chatFormEl = null;
+let chatInputEl = null;
+let chatCloseBtn = null;
 let loggedInAccountMeta = { email: '-', provider: '-' };
 let activeChatChannel = 'ic';
 let lastGlobalChatSentAtMs = 0;
@@ -3735,9 +3683,9 @@ const MAX_CHAT_HISTORY_DB = 28;
 const CHAT_IC_RADIUS_M = 15;
 const GLOBAL_CHAT_COOLDOWN_MS = 2000;
 
-const playerListOverlayEl = document.getElementById('player-list-overlay');
-const playerListMetaEl = document.getElementById('player-list-meta');
-const playerListBodyEl = document.getElementById('player-list-body');
+let playerListOverlayEl = null;
+let playerListMetaEl = null;
+let playerListBodyEl = null;
 
 let hasEnteredGame = false;
 let isAdmin = false;
@@ -3756,6 +3704,155 @@ let nearbyTransferTarget = null;
 const onlinePlayersMap = new Map(); // playerId -> snapshot data
 const renderedChatKeys = new Set();
 const renderedAnnKeys = new Set();
+let announcementsList = [];
+let announcementsInitialLoaded = false;
+const MAX_ANNOUNCEMENTS_LIMIT = 20;
+const LAST_SEEN_ANN_STORAGE_KEY = 'priangan_last_seen_ann_id';
+let announcementsEnteredAt = Date.now();
+let lastSeenAnnouncementId = '';
+try {
+  lastSeenAnnouncementId = String(window.localStorage.getItem(LAST_SEEN_ANN_STORAGE_KEY) || '');
+} catch {}
+
+function saveLastSeenAnnouncementId(annId) {
+  const cleanId = String(annId || '').trim();
+  if (!cleanId) return;
+  lastSeenAnnouncementId = cleanId;
+  try {
+    window.localStorage.setItem(LAST_SEEN_ANN_STORAGE_KEY, cleanId);
+  } catch {}
+}
+
+function shouldTriggerAnnouncementPopup(entry, { isFirstLoad, seenKeys, lastSeenId, enteredAt } = {}) {
+  if (!entry || !entry.id) return false;
+  if (isFirstLoad) return false;
+  if (seenKeys && seenKeys.has(entry.id)) return false;
+  if (lastSeenId && entry.id === lastSeenId) return false;
+  const createdMs = Number(entry.createdAt || 0);
+  if (createdMs > 0 && Number(enteredAt || 0) > 0 && createdMs < Number(enteredAt) - 1500) {
+    return false;
+  }
+  return true;
+}
+
+function formatAnnouncementTime(ts, includeDate = false) {
+  const d = new Date(Number(ts) || Date.now());
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    if (includeDate) {
+      return d.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+    return d.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
+function normalizeAnnouncementsSnapshot(rawObj) {
+  if (!rawObj || typeof rawObj !== 'object') return [];
+  return Object.entries(rawObj)
+    .filter(([id, val]) => Boolean(id) && val && typeof val === 'object' && String(val.text || '').trim().length > 0)
+    .map(([id, val]) => ({
+      id,
+      title: String(val.title || '').trim().slice(0, 80),
+      text: String(val.text || '').trim().slice(0, 500),
+      adminName: String(val.adminName || 'Admin').trim().slice(0, 40) || 'Admin',
+      adminUid: String(val.adminUid || '').trim(),
+      createdAt: Number(val.createdAt || 0) || Date.now()
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, MAX_ANNOUNCEMENTS_LIMIT);
+}
+
+async function publishCityAnnouncement({ title = '', text = '' } = {}) {
+  if (!isAdmin) {
+    if (typeof showToast === 'function') showToast('Hanya Admin yang dapat mengirim pengumuman resmi.', true);
+    return { ok: false, error: 'not_admin' };
+  }
+  const cleanTitle = String(title || '').trim().slice(0, 80);
+  const cleanText = String(text || '').trim().slice(0, 500);
+  if (!cleanText) {
+    if (typeof showToast === 'function') showToast('Isi pengumuman tidak boleh kosong.', true);
+    return { ok: false, error: 'empty_text' };
+  }
+  const payload = {
+    ...(cleanTitle ? { title: cleanTitle } : {}),
+    text: cleanText,
+    adminName: (typeof rpState !== 'undefined' && rpState.playerName) ? rpState.playerName : 'Admin',
+    adminUid: myPlayerId || '',
+    createdAt: Date.now()
+  };
+
+  if (isOnlineConnected && fbApi && fbDb) {
+    try {
+      const pushed = await fbApi.push(fbApi.ref(fbDb, 'announcements'), payload);
+      if (typeof showToast === 'function') showToast('Pengumuman berhasil dipublikasikan!');
+      return { ok: true, id: pushed?.key || '' };
+    } catch {
+      if (typeof showToast === 'function') showToast('Gagal mempublikasikan pengumuman ke Firebase.', true);
+      return { ok: false, error: 'firebase_error' };
+    }
+  }
+
+  // Fallback lokal / offline mode
+  const localId = `local_ann_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const entry = {
+    id: localId,
+    title: cleanTitle,
+    text: cleanText,
+    adminName: payload.adminName,
+    adminUid: payload.adminUid,
+    createdAt: payload.createdAt
+  };
+  announcementsList = [entry, ...announcementsList].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_ANNOUNCEMENTS_LIMIT);
+  renderedAnnKeys.add(localId);
+  saveLastSeenAnnouncementId(localId);
+  if (typeof showServerAnnouncement === 'function') {
+    showServerAnnouncement(cleanText, entry.adminName, { title: cleanTitle, id: localId });
+  }
+  if (activeModal === 'noticeboard' && typeof renderNoticeboardModal === 'function') {
+    renderNoticeboardModal();
+  }
+  if (typeof showToast === 'function') showToast('Pengumuman berhasil dipublikasikan!');
+  return { ok: true, id: localId };
+}
+
+async function deleteCityAnnouncement(annId) {
+  if (!isAdmin) {
+    if (typeof showToast === 'function') showToast('Hanya Admin yang dapat menghapus pengumuman.', true);
+    return { ok: false, error: 'not_admin' };
+  }
+  const cleanId = String(annId || '').trim();
+  if (!cleanId) return { ok: false, error: 'invalid_id' };
+
+  if (isOnlineConnected && fbApi && fbDb && !cleanId.startsWith('local_ann_')) {
+    try {
+      await fbApi.remove(fbApi.ref(fbDb, `announcements/${cleanId}`));
+      if (typeof showToast === 'function') showToast('Pengumuman dihapus.');
+      return { ok: true };
+    } catch {
+      if (typeof showToast === 'function') showToast('Gagal menghapus pengumuman dari Firebase.', true);
+      return { ok: false, error: 'firebase_error' };
+    }
+  }
+
+  announcementsList = announcementsList.filter((item) => item.id !== cleanId);
+  renderedAnnKeys.delete(cleanId);
+  if (activeModal === 'noticeboard' && typeof renderNoticeboardModal === 'function') {
+    renderNoticeboardModal();
+  }
+  if (typeof showToast === 'function') showToast('Pengumuman dihapus.');
+  return { ok: true };
+}
 let fbApp = null;
 let fbApi = null;
 let fbAuthApi = null;
@@ -3779,27 +3876,27 @@ let lastSyncedPayload = null;
 let lastVehicleSyncTimeMs = 0;
 let lastSyncedVehiclePayload = null;
 
-const orgModalEl = document.getElementById('org-modal');
-const orgModalDescEl = document.getElementById('org-modal-desc');
-const orgSelfSummaryEl = document.getElementById('org-self-summary');
-const orgLeaveBtn = document.getElementById('org-leave-btn');
-const orgModalBodyEl = document.getElementById('org-modal-body');
+let orgModalEl = null;
+let orgModalDescEl = null;
+let orgSelfSummaryEl = null;
+let orgLeaveBtn = null;
+let orgModalBodyEl = null;
 
-const balaikotaModalEl = document.getElementById('balaikota-modal');
-const bkTreasuryTextEl = document.getElementById('bk-treasury-text');
-const bkTaxTextEl = document.getElementById('bk-tax-text');
-const bkProgramTextEl = document.getElementById('bk-program-text');
-const bkTabsEl = document.getElementById('bk-tabs');
-const balaikotaModalBodyEl = document.getElementById('balaikota-modal-body');
+let balaikotaModalEl = null;
+let bkTreasuryTextEl = null;
+let bkTaxTextEl = null;
+let bkProgramTextEl = null;
+let bkTabsEl = null;
+let balaikotaModalBodyEl = null;
 
-const inviteModalEl = document.getElementById('invite-modal');
-const inviteMessageTextEl = document.getElementById('invite-message-text');
-const inviteAcceptBtn = document.getElementById('invite-accept-btn');
-const inviteRejectBtn = document.getElementById('invite-reject-btn');
-const inviteCloseBtn = document.getElementById('invite-close-btn');
-const adminLeaderTargetEl = document.getElementById('admin-leader-target');
-const adminAppointOrgSelectEl = document.getElementById('admin-appoint-org-select');
-const adminAppointBtn = document.getElementById('admin-appoint-btn');
+let inviteModalEl = null;
+let inviteMessageTextEl = null;
+let inviteAcceptBtn = null;
+let inviteRejectBtn = null;
+let inviteCloseBtn = null;
+let adminLeaderTargetEl = null;
+let adminAppointOrgSelectEl = null;
+let adminAppointBtn = null;
 
 
 const orgsMap = new Map();
@@ -4612,7 +4709,7 @@ function awardJobEarnings(basePay, prefixLabel, repOptions = null) {
     addOrgTreasury('pemkot', taxAmt);
   }
 
-  rpState.cash += netPay + bonus + umkmBonus;
+  const totalEarn = netPay + bonus + umkmBonus;
   const isDarkJob = rpState.activeJobId === 'pembobol_atm' || rpState.activeJobId === 'pencuri_kendaraan';
   const repKind = repOptions?.repKind || (isDarkJob ? 'street' : 'public');
   const repGain = Math.max(0, Math.round(Number(repOptions?.repAmount ?? 1)));
@@ -4632,14 +4729,19 @@ function awardJobEarnings(basePay, prefixLabel, repOptions = null) {
     repTag = ` · +${repGain} Rep. Publik`;
   }
 
-  saveRpState();
-  updateRpHud(true);
-  if (typeof updateNewbieGuideUI === 'function') updateNewbieGuideUI();
-
-  const bonusText = bonus > 0 ? ` + Bonus ${formatRupiah(bonus)}` : '';
-  const umkmText = umkmBonus > 0 ? ` + Subsidi UMKM 25% (${formatRupiah(umkmBonus)})` : '';
-  const taxText = taxAmt > 0 ? ` (Pajak ${taxRate}%: ${formatRupiah(taxAmt)})` : '';
-  showToast(`${prefixLabel}! +${formatRupiah(netPay)}${bonusText}${umkmText}${taxText}${repTag}`);
+  executeMoneyTransaction({
+    account: 'cash',
+    delta: totalEarn,
+    reason: `job_earn:${rpState.activeJobId || 'misc'}`
+  }).then((res) => {
+    if (!res.ok) return;
+    updateRpHud(true);
+    if (typeof updateNewbieGuideUI === 'function') updateNewbieGuideUI();
+    const bonusText = bonus > 0 ? ` + Bonus ${formatRupiah(bonus)}` : '';
+    const umkmText = umkmBonus > 0 ? ` + Subsidi UMKM 25% (${formatRupiah(umkmBonus)})` : '';
+    const taxText = taxAmt > 0 ? ` (Pajak ${taxRate}%: ${formatRupiah(taxAmt)})` : '';
+    showToast(`${prefixLabel}! +${formatRupiah(netPay)}${bonusText}${umkmText}${taxText}${repTag}`);
+  });
 }
 
 const AUTO_JOB_BY_ORG = {
@@ -4710,19 +4812,23 @@ function getLocalJobLabel() {
 
 function buildLocalSyncPayload() {
   const emoteActive = localRpEmoteUntil > Date.now() && Boolean(localRpEmoteText);
+  const normApp = extractAppearanceFromEntity(rpState);
+  const skinHex = (SKIN_TONE_MAP[normApp.skinTone] && SKIN_TONE_MAP[normApp.skinTone].hex) || rpState.skinColor || '#ecc19e';
   return {
     name: rpState.playerName,
     shirtColor: rpState.topColor,
-    gender: rpState.gender,
-    hairStyle: rpState.hairStyle,
+    gender: normApp.gender,
+    hairStyle: normApp.hairStyle,
+    appearance: { ...normApp },
     outfitId: rpState.outfitId,
     bottomId: rpState.bottomId,
     topColor: rpState.topColor,
     bottomColor: rpState.bottomColor,
+    shoeColor: sanitizeHexColor(rpState.shoeColor, DEFAULT_RP_STATE.shoeColor || '#1e293b'),
     hijabColor: rpState.hijabColor,
-    skinColor: rpState.skinColor || '#f3cfb2',
+    skinColor: skinHex,
     hatType: rpState.hatType,
-    glassesType: rpState.glassesType || 'none',
+    glassesType: normApp.glasses || 'none',
     bagType: rpState.bagType || 'none',
     emotePose: localEmotePose || 'none',
     x: Math.round(player.root.position.x * 1000) / 1000,
@@ -4748,6 +4854,9 @@ function buildLocalSyncPayload() {
     vehicleType: normalizeVehicleType(rpState.vehicleType),
     vehicleColor: sanitizeHexColor(rpState.vehicleColor, '#dc2626'),
     color: sanitizeHexColor(rpState.vehicleColor, '#dc2626'),
+    vehiclePlate: rpState.vehiclePlate || '',
+    isLocked: Boolean(rpState.vehicleLocked),
+    isStored: Boolean(rpState.vehicleStored),
     vehicleX: Math.round(scooter.root.position.x * 1000) / 1000,
     vehicleY: Math.round(scooter.root.position.y * 1000) / 1000,
     vehicleZ: Math.round(scooter.root.position.z * 1000) / 1000,
@@ -4796,6 +4905,9 @@ function syncLocalPlayer(nowMs, force = false) {
       next.activeVehicleId !== lastSyncedPayload.activeVehicleId ||
       next.vehicleType !== lastSyncedPayload.vehicleType ||
       next.vehicleColor !== lastSyncedPayload.vehicleColor ||
+      next.isLocked !== lastSyncedPayload.isLocked ||
+      next.isStored !== lastSyncedPayload.isStored ||
+      next.emotePose !== lastSyncedPayload.emotePose ||
       Math.abs(next.vehicleX - Number(lastSyncedPayload.vehicleX ?? next.vehicleX)) > 0.02 ||
       Math.abs(next.vehicleZ - Number(lastSyncedPayload.vehicleZ ?? next.vehicleZ)) > 0.02 ||
       Math.abs(next.vehicleRotY - Number(lastSyncedPayload.vehicleRotY ?? next.vehicleRotY)) > 0.015 ||
@@ -4814,10 +4926,12 @@ function syncLocalPlayer(nowMs, force = false) {
       next.bottomId !== lastSyncedPayload.bottomId ||
       next.topColor !== lastSyncedPayload.topColor ||
       next.bottomColor !== lastSyncedPayload.bottomColor ||
+      next.shoeColor !== lastSyncedPayload.shoeColor ||
       next.hijabColor !== lastSyncedPayload.hijabColor ||
       next.skinColor !== lastSyncedPayload.skinColor ||
       next.hatType !== lastSyncedPayload.hatType ||
       next.glassesType !== lastSyncedPayload.glassesType ||
+      JSON.stringify(next.appearance || {}) !== JSON.stringify(lastSyncedPayload.appearance || {}) ||
       next.bagType !== lastSyncedPayload.bagType ||
       next.emotePose !== lastSyncedPayload.emotePose ||
       next.paguyubanName !== lastSyncedPayload.paguyubanName ||
@@ -4839,11 +4953,14 @@ async function ensureFirebaseModules() {
   if (fbApi && fbAuthApi && fbDb && (fbAuth || !isValidConfigValue(firebaseConfig.apiKey))) return true;
   if (!isFirebaseConfigured()) return false;
 
-  const [appMod, authMod, dbMod] = await Promise.all([
-    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
-    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
-    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
-  ]);
+  const preloaded = window.Priangan && window.Priangan.firebaseSdk;
+  const [appMod, authMod, dbMod] = (preloaded && preloaded.app && preloaded.auth && preloaded.db)
+    ? [preloaded.app, preloaded.auth, preloaded.db]
+    : await Promise.all([
+        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
+      ]);
 
   fbApi = dbMod;
   fbAuthApi = authMod;
@@ -4944,12 +5061,20 @@ function registerLocalPresence(onErr) {
   lastSyncTimeMs = performance.now();
   onlinePlayersMap.set(myPlayerId, initialPayload);
   fbApi.set(myPlayerRef, initialPayload).catch(onErr || (() => {}));
+  try {
+    Promise.resolve(fbApi.onDisconnect(fbApi.ref(fbDb, `users/${myPlayerId}/vehicleStored`)).set(true)).catch(() => {});
+  } catch {}
   if (myVehicleRef) {
     try { Promise.resolve(fbApi.onDisconnect(myVehicleRef).remove()).catch(() => {}); } catch {}
-    const initialVehPayload = buildLocalVehiclePayload();
-    lastSyncedVehiclePayload = initialVehPayload;
-    lastVehicleSyncTimeMs = lastSyncTimeMs;
-    fbApi.set(myVehicleRef, initialVehPayload).catch(() => {});
+    if (!rpState.vehicleStored && scooter && scooter.root && scooter.root.visible) {
+      const initialVehPayload = buildLocalVehiclePayload();
+      lastSyncedVehiclePayload = initialVehPayload;
+      lastVehicleSyncTimeMs = lastSyncTimeMs;
+      fbApi.set(myVehicleRef, initialVehPayload).catch(() => {});
+    } else {
+      lastSyncedVehiclePayload = null;
+      fbApi.remove(myVehicleRef).catch(() => {});
+    }
   }
   updateNetworkBadge();
   if (isTabOpen) refreshPlayerListUI();
@@ -5137,6 +5262,29 @@ function attachActionsListenerForCurrentUid(onErr) {
         if (typeof playSfxChime === 'function') playSfxChime('cash');
         appendChatMessage({ type: 'sys', text: recvMsg });
       }
+    } else if (act.type === 'admin_set_appearance') {
+      const nextApp = normalizeAppearance(act.appearance || act, act);
+      const nextSkinHex = (SKIN_TONE_MAP[nextApp.skinTone] && SKIN_TONE_MAP[nextApp.skinTone].hex) || rpState.skinColor || '#ecc19e';
+      rpState.appearance = nextApp;
+      rpState.gender = nextApp.gender;
+      rpState.hairStyle = nextApp.hairStyle;
+      rpState.glassesType = nextApp.glasses || 'none';
+      rpState.skinColor = nextSkinHex;
+      if (FASHION_TOPS.some((t) => t.id === act.outfitId)) rpState.outfitId = act.outfitId;
+      if (FASHION_BOTTOMS.some((b) => b.id === act.bottomId)) rpState.bottomId = act.bottomId;
+      if (FASHION_HATS.some((h) => h.id === act.hatType)) rpState.hatType = act.hatType;
+      if (BAG_OPTIONS.some((b) => b.id === act.bagType)) rpState.bagType = act.bagType;
+      if (act.topColor) {
+        const tc = sanitizeHexColor(act.topColor, rpState.topColor);
+        rpState.topColor = tc;
+        rpState.shirtColor = tc;
+      }
+      if (act.bottomColor) rpState.bottomColor = sanitizeHexColor(act.bottomColor, rpState.bottomColor);
+      if (act.shoeColor) rpState.shoeColor = sanitizeHexColor(act.shoeColor, rpState.shoeColor || '#1e293b');
+      if (player) updateCharacterAppearance(player, rpState);
+      saveRpState(true);
+      syncLocalPlayer(performance.now(), true);
+      showToast(`Admin ${act.by || 'Kota Priangan Baru'} memperbarui tampilan karakter Anda secara real-time.`);
     } else if (act.type === 'kick') {
       handleKickedFromServer(act.by);
     }
@@ -5184,7 +5332,7 @@ function attachUserCashListenerForCurrentUid(onErr) {
   currentCashListeningUid = myPlayerId;
   const myCashRef = fbApi.ref(fbDb, `users/${myPlayerId}/cash`);
   myCashUnsub = fbApi.onValue(myCashRef, (snap) => {
-    if (isTransferInFlight) return;
+    if (isTransferInFlight || _moneyTxInFlightCount > 0) return;
     const val = snap.val();
     if (val === null || val === undefined || !Number.isFinite(Number(val))) return;
     const srvCash = Math.max(0, Math.round(Number(val)));
@@ -5418,7 +5566,7 @@ function startRealtimeListeners() {
         }
       }
     }
-    appendChatMessage(val, snap.key);
+    // Feed Pojok Kiri Bawah kini bersifat Read-Only khusus Pengumuman Resmi Admin & info sistem.
   }, handleDbError);
 
   const orgsRef = fbApi.ref(fbDb, 'organizations');
@@ -5747,22 +5895,58 @@ function startRealtimeListeners() {
     if (activeModal === 'plot') renderPlotModal();
   }, handleDbError);
 
-  const recentAnnQuery = fbApi.query(fbApi.ref(fbDb, 'announcements'), fbApi.limitToLast(1));
-  fbApi.onChildAdded(recentAnnQuery, (snap) => {
-    const val = snap.val();
-    if (!val || renderedAnnKeys.has(snap.key)) return;
-    renderedAnnKeys.add(snap.key);
-    const ageMs = Date.now() - Number(val.createdAt || 0);
-    if (ageMs <= 12000 || Number(val.createdAt || 0) >= sessionEnteredAt - 3000) {
-      showServerAnnouncement(val.text, val.adminName || 'Admin');
-      appendChatMessage({
-        type: 'ann',
-        name: val.adminName || 'Admin',
-        text: val.text,
-        isAdmin: true
-      });
+  const annListQuery = fbApi.query(
+    fbApi.ref(fbDb, 'announcements'),
+    fbApi.limitToLast(MAX_ANNOUNCEMENTS_LIMIT)
+  );
+  fbApi.onValue(annListQuery, (snap) => {
+    const val = snap.val() || {};
+    const sorted = normalizeAnnouncementsSnapshot(val);
+    announcementsList = sorted;
+
+    const isFirstLoad = !announcementsInitialLoaded;
+    announcementsInitialLoaded = true;
+
+    const chronological = [...sorted].reverse();
+    if (isFirstLoad) {
+      // Saat baru masuk/login: tandai seluruh pengumuman lama sebagai sudah dilihat agar tidak meledak jadi pop-up beruntun
+      chronological.forEach((entry) => renderedAnnKeys.add(entry.id));
+      if (sorted.length > 0) {
+        const latest = sorted[0];
+        saveLastSeenAnnouncementId(latest.id);
+        recordPublicCityAnnouncement(latest.title ? `${latest.title} — ${latest.text}` : latest.text, latest.adminName);
+      }
     } else {
-      recordPublicCityAnnouncement(val.text, val.adminName || 'Admin');
+      let newestPopupEntry = null;
+      chronological.forEach((entry) => {
+        if (renderedAnnKeys.has(entry.id)) return;
+        const canPopup = shouldTriggerAnnouncementPopup(entry, {
+          isFirstLoad: false,
+          seenKeys: renderedAnnKeys,
+          lastSeenId: lastSeenAnnouncementId,
+          enteredAt: announcementsEnteredAt
+        });
+        renderedAnnKeys.add(entry.id);
+        if (canPopup) {
+          newestPopupEntry = entry;
+        } else {
+          const displayText = entry.title ? `${entry.title} — ${entry.text}` : entry.text;
+          recordPublicCityAnnouncement(displayText, entry.adminName);
+        }
+      });
+      if (newestPopupEntry) {
+        saveLastSeenAnnouncementId(newestPopupEntry.id);
+        showServerAnnouncement(newestPopupEntry.text, newestPopupEntry.adminName, {
+          title: newestPopupEntry.title,
+          id: newestPopupEntry.id
+        });
+      } else if (sorted.length > 0) {
+        saveLastSeenAnnouncementId(sorted[0].id);
+      }
+    }
+
+    if (activeModal === 'noticeboard' && typeof renderNoticeboardModal === 'function') {
+      renderNoticeboardModal();
     }
   }, handleDbError);
 
@@ -6449,6 +6633,7 @@ function setAuthButtonsDisabled(disabled) {
 
 function finishGameEntry() {
   sessionEnteredAt = Date.now();
+  announcementsEnteredAt = sessionEnteredAt;
   userProfileSyncTimer = 0;
   hasEnteredGame = true;
   document.body.classList.add('has-entered-game');
@@ -6483,21 +6668,56 @@ function finishGameEntry() {
   } catch {}
 }
 
-const charGenderGridEl = document.getElementById('char-gender-grid');
-const charHairGridEl = document.getElementById('char-hair-grid');
-const charHijabColorFieldEl = document.getElementById('char-hijab-color-field');
-const charHijabColorGridEl = document.getElementById('char-hijab-color-grid');
-const charSkinColorGridEl = document.getElementById('char-skin-color-grid');
+let charGenderGridEl = null;
+let charHairGridEl = null;
+let charHijabColorFieldEl = null;
+let charHijabColorGridEl = null;
+let charSkinColorGridEl = null;
+let charFacePreviewEl = null;
+let charFacePreviewTitleEl = null;
+let charFacePreviewSubEl = null;
+let charRandomizeBtn = null;
+let charHeadShapeGridEl = null;
+let charEyeStyleSelectEl = null;
+let charEyeColorGridEl = null;
+let charBrowStyleSelectEl = null;
+let charMouthStyleSelectEl = null;
+let charFacialHairFieldEl = null;
+let charFacialHairGridEl = null;
+let charHairColorGridEl = null;
+let charGlassesGridEl = null;
 
-let selectedGender = 'male';
-let selectedHairStyle = 'short';
+let charCreateAppearance = generateDeterministicAppearance('priangan_new_player');
+let selectedGender = charCreateAppearance.gender;
+let selectedHairStyle = charCreateAppearance.hairStyle;
 let selectedHijabColor = DEFAULT_RP_STATE.hijabColor;
-let selectedSkinColor = DEFAULT_RP_STATE.skinColor;
+let selectedSkinColor = (SKIN_TONE_MAP[charCreateAppearance.skinTone] && SKIN_TONE_MAP[charCreateAppearance.skinTone].hex) || DEFAULT_RP_STATE.skinColor;
+
+function updateCharCreateFacePreviewCanvas() {
+  if (charFacePreviewEl && typeof window.Priangan?.drawFaceCanvas === 'function') {
+    window.Priangan.drawFaceCanvas(charFacePreviewEl, charCreateAppearance);
+  }
+  if (charFacePreviewTitleEl) {
+    charFacePreviewTitleEl.textContent = charCreateAppearance.gender === 'female' ? 'Wajah Perempuan' : 'Wajah Laki-laki';
+  }
+  if (charFacePreviewSubEl) {
+    const sk = SKIN_TONE_MAP[charCreateAppearance.skinTone];
+    const hs = HEAD_SHAPES.find((s) => s.id === charCreateAppearance.headShape);
+    const hr = HAIR_OPTIONS.find((h) => h.id === charCreateAppearance.hairStyle);
+    charFacePreviewSubEl.textContent = `${sk ? sk.label : ''} · ${hs ? hs.label : 'Oval'} · ${hr ? hr.name : ''}`;
+  }
+}
 
 function previewCharCreateAppearance() {
+  charCreateAppearance = normalizeAppearance(charCreateAppearance);
+  selectedGender = charCreateAppearance.gender;
+  selectedHairStyle = charCreateAppearance.hairStyle;
+  selectedSkinColor = (SKIN_TONE_MAP[charCreateAppearance.skinTone] && SKIN_TONE_MAP[charCreateAppearance.skinTone].hex) || DEFAULT_RP_STATE.skinColor;
+  updateCharCreateFacePreviewCanvas();
   updateCharacterAppearance(player, {
-    gender: selectedGender,
-    hairStyle: selectedHairStyle,
+    appearance: charCreateAppearance,
+    gender: charCreateAppearance.gender,
+    hairStyle: charCreateAppearance.hairStyle,
     outfitId: 'kaos',
     bottomId: 'default',
     topColor: selectedShirtColor,
@@ -6505,7 +6725,7 @@ function previewCharCreateAppearance() {
     hijabColor: selectedHijabColor,
     skinColor: selectedSkinColor,
     hatType: 'none',
-    glassesType: 'none',
+    glassesType: charCreateAppearance.glasses,
     bagType: 'none'
   });
 }
@@ -6514,70 +6734,195 @@ function selectShirtSwatch(hex) {
   const validHex = sanitizeHexColor(hex, DEFAULT_RP_STATE.topColor);
   selectedShirtColor = validHex;
   previewCharCreateAppearance();
-  loginColorGridEl.querySelectorAll('.fabric-swatch-btn').forEach((el) => {
-    el.classList.toggle('is-selected', el.dataset.color === validHex);
-  });
+  if (loginColorGridEl) {
+    loginColorGridEl.querySelectorAll('.fabric-swatch-btn').forEach((el) => {
+      el.classList.toggle('is-selected', el.dataset.color === validHex);
+    });
+  }
 }
 
 function selectHijabSwatch(hex) {
   const validHex = sanitizeHexColor(hex, DEFAULT_RP_STATE.hijabColor);
   selectedHijabColor = validHex;
   previewCharCreateAppearance();
-  charHijabColorGridEl.querySelectorAll('.fabric-swatch-btn').forEach((el) => {
-    el.classList.toggle('is-selected', el.dataset.color === validHex);
-  });
-}
-
-function selectSkinSwatch(hex) {
-  const validHex = sanitizeHexColor(hex, DEFAULT_RP_STATE.skinColor);
-  selectedSkinColor = validHex;
-  previewCharCreateAppearance();
-  if (charSkinColorGridEl) {
-    charSkinColorGridEl.querySelectorAll('.fabric-swatch-btn').forEach((el) => {
+  if (charHijabColorGridEl) {
+    charHijabColorGridEl.querySelectorAll('.fabric-swatch-btn').forEach((el) => {
       el.classList.toggle('is-selected', el.dataset.color === validHex);
     });
   }
 }
 
-function renderCharHairOptions() {
-  charHairGridEl.innerHTML = '';
-  const opts = selectedGender === 'female'
-    ? [
-        { id: 'long', label: 'Rambut Panjang' },
-        { id: 'hijab', label: 'Berhijab' }
-      ]
-    : [{ id: 'short', label: 'Rambut Pendek' }];
-
-  if (!opts.some((o) => o.id === selectedHairStyle)) {
-    selectedHairStyle = opts[0].id;
-  }
-
-  opts.forEach((opt) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'choice-pill-btn' + (opt.id === selectedHairStyle ? ' is-selected' : '');
-    btn.textContent = opt.label;
-    btn.addEventListener('click', () => {
-      selectedHairStyle = opt.id;
-      renderCharHairOptions();
-      previewCharCreateAppearance();
+function selectSkinSwatch(hexOrId) {
+  const found = SKIN_TONE_MAP[hexOrId] || SKIN_TONES.find((t) => t.hex.toLowerCase() === String(hexOrId || '').toLowerCase()) || SKIN_TONES[2];
+  charCreateAppearance.skinTone = found.id;
+  selectedSkinColor = found.hex;
+  previewCharCreateAppearance();
+  if (charSkinColorGridEl) {
+    charSkinColorGridEl.querySelectorAll('.fabric-swatch-btn').forEach((el) => {
+      el.classList.toggle('is-selected', el.dataset.toneId === found.id);
     });
-    charHairGridEl.appendChild(btn);
-  });
+  }
+}
 
-  charHijabColorFieldEl.style.display = (selectedGender === 'female' && selectedHairStyle === 'hijab')
-    ? 'flex'
-    : 'none';
+function populateSelectOptions(selectEl, items, activeValue) {
+  if (!selectEl) return;
+  selectEl.innerHTML = '';
+  items.forEach((it) => {
+    const opt = document.createElement('option');
+    opt.value = String(it.id);
+    opt.textContent = it.label;
+    if (String(it.id) === String(activeValue)) opt.selected = true;
+    selectEl.appendChild(opt);
+  });
+}
+
+function renderCharGenderPresetControls() {
+  const g = charCreateAppearance.gender === 'female' ? 'female' : 'male';
+  const preset = FACE_PRESETS[g];
+  if (charGenderGridEl) {
+    charGenderGridEl.querySelectorAll('[data-gender]').forEach((el) => {
+      el.classList.toggle('is-selected', el.dataset.gender === g);
+    });
+  }
+  populateSelectOptions(charEyeStyleSelectEl, preset.eyeStyle, charCreateAppearance.eyeStyle);
+  populateSelectOptions(charBrowStyleSelectEl, preset.browStyle, charCreateAppearance.browStyle);
+  populateSelectOptions(charMouthStyleSelectEl, preset.mouthStyle, charCreateAppearance.mouthStyle);
+
+  if (charFacialHairFieldEl) {
+    charFacialHairFieldEl.style.display = g === 'male' ? 'flex' : 'none';
+  }
+  if (charFacialHairGridEl) {
+    charFacialHairGridEl.innerHTML = '';
+    if (g === 'male') {
+      preset.facialHair.forEach((fh) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'choice-pill-btn' + (charCreateAppearance.facialHair === fh.id ? ' is-selected' : '');
+        b.textContent = fh.label;
+        b.addEventListener('click', () => {
+          charCreateAppearance.facialHair = fh.id;
+          renderCharGenderPresetControls();
+          previewCharCreateAppearance();
+        });
+        charFacialHairGridEl.appendChild(b);
+      });
+    }
+  }
+}
+
+function renderCharHairOptions() {
+  if (charHairGridEl) {
+    charHairGridEl.innerHTML = '';
+    HAIR_OPTIONS.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'choice-pill-btn' + (opt.id === charCreateAppearance.hairStyle ? ' is-selected' : '');
+      btn.textContent = opt.name;
+      btn.addEventListener('click', () => {
+        charCreateAppearance.hairStyle = opt.id;
+        selectedHairStyle = opt.id;
+        renderCharHairOptions();
+        previewCharCreateAppearance();
+      });
+      charHairGridEl.appendChild(btn);
+    });
+  }
+  if (charHijabColorFieldEl) charHijabColorFieldEl.style.display = 'none';
+}
+
+function renderAllCharCreateControls() {
+  renderCharGenderPresetControls();
+  if (charSkinColorGridEl) {
+    charSkinColorGridEl.innerHTML = '';
+    SKIN_TONES.forEach((tone) => {
+      const sBtn = document.createElement('button');
+      sBtn.type = 'button';
+      sBtn.dataset.toneId = tone.id;
+      sBtn.dataset.color = tone.hex;
+      sBtn.className = 'fabric-swatch-btn' + (charCreateAppearance.skinTone === tone.id ? ' is-selected' : '');
+      sBtn.style.backgroundColor = tone.hex;
+      sBtn.title = tone.label;
+      sBtn.setAttribute('aria-label', tone.label);
+      sBtn.addEventListener('click', () => selectSkinSwatch(tone.id));
+      charSkinColorGridEl.appendChild(sBtn);
+    });
+  }
+  if (charHeadShapeGridEl) {
+    charHeadShapeGridEl.innerHTML = '';
+    HEAD_SHAPES.forEach((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'choice-pill-btn' + (charCreateAppearance.headShape === s.id ? ' is-selected' : '');
+      b.textContent = s.label;
+      b.title = s.desc;
+      b.addEventListener('click', () => {
+        charCreateAppearance.headShape = s.id;
+        renderAllCharCreateControls();
+        previewCharCreateAppearance();
+      });
+      charHeadShapeGridEl.appendChild(b);
+    });
+  }
+  if (charEyeColorGridEl) {
+    charEyeColorGridEl.innerHTML = '';
+    EYE_COLORS.forEach((ec) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'fabric-swatch-btn' + (charCreateAppearance.eyeColor === ec.id ? ' is-selected' : '');
+      sw.style.backgroundColor = ec.hex;
+      sw.title = ec.label;
+      sw.setAttribute('aria-label', ec.label);
+      sw.addEventListener('click', () => {
+        charCreateAppearance.eyeColor = ec.id;
+        renderAllCharCreateControls();
+        previewCharCreateAppearance();
+      });
+      charEyeColorGridEl.appendChild(sw);
+    });
+  }
+  if (charHairColorGridEl) {
+    charHairColorGridEl.innerHTML = '';
+    HAIR_COLORS.forEach((hc) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'fabric-swatch-btn' + (charCreateAppearance.hairColor === hc.id ? ' is-selected' : '');
+      sw.style.backgroundColor = hc.hex;
+      sw.title = hc.label;
+      sw.setAttribute('aria-label', hc.label);
+      sw.addEventListener('click', () => {
+        charCreateAppearance.hairColor = hc.id;
+        renderAllCharCreateControls();
+        previewCharCreateAppearance();
+      });
+      charHairColorGridEl.appendChild(sw);
+    });
+  }
+  if (charGlassesGridEl) {
+    charGlassesGridEl.innerHTML = '';
+    GLASSES_OPTIONS.forEach((gl) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'choice-pill-btn' + (charCreateAppearance.glasses === gl.id ? ' is-selected' : '');
+      b.textContent = gl.name;
+      b.addEventListener('click', () => {
+        charCreateAppearance.glasses = gl.id;
+        renderAllCharCreateControls();
+        previewCharCreateAppearance();
+      });
+      charGlassesGridEl.appendChild(b);
+    });
+  }
+  renderCharHairOptions();
+  updateCharCreateFacePreviewCanvas();
 }
 
 async function applyLoadedUserProfile(uid, data, user, adminFlag, orgsSnapVal = null, bizSnapVal = null) {
   const safeName = typeof data.name === 'string' && data.name.trim()
     ? data.name.trim().slice(0, 24)
     : (user.displayName ? user.displayName.trim().slice(0, 24) : 'Warga Priangan Baru');
-  const safeGender = data.gender === 'female' ? 'female' : 'male';
-  const safeHairStyle = safeGender === 'male'
-    ? (data.hairStyle === 'long' ? 'long' : 'short')
-    : (data.hairStyle === 'hijab' ? 'hijab' : (data.hairStyle === 'short' ? 'short' : 'long'));
+  const safeAppearance = extractAppearanceFromEntity(data);
+  const safeGender = safeAppearance.gender;
+  const safeHairStyle = safeAppearance.hairStyle;
   const safeOutfitId = FASHION_TOPS.some((t) => t.id === data.outfitId) ? data.outfitId : 'kaos';
   const safeBottomId = FASHION_BOTTOMS.some((b) => b.id === data.bottomId) ? data.bottomId : 'default';
   const safeHatType = FASHION_HATS.some((h) => h.id === data.hatType) ? data.hatType : 'none';
@@ -6657,6 +7002,7 @@ async function applyLoadedUserProfile(uid, data, user, adminFlag, orgsSnapVal = 
   }
 
   rpState.playerName = safeName;
+  rpState.appearance = safeAppearance;
   rpState.gender = safeGender;
   rpState.hairStyle = safeHairStyle;
   rpState.outfitId = safeOutfitId;
@@ -6664,20 +7010,43 @@ async function applyLoadedUserProfile(uid, data, user, adminFlag, orgsSnapVal = 
   rpState.topColor = safeTopColor;
   rpState.shirtColor = safeTopColor;
   rpState.bottomColor = safeBottomColor;
+  rpState.shoeColor = sanitizeHexColor(data.shoeColor, DEFAULT_RP_STATE.shoeColor || '#1e293b');
   rpState.hijabColor = safeHijabColor;
-  rpState.skinColor = sanitizeHexColor(data.skinColor, DEFAULT_RP_STATE.skinColor);
+  rpState.skinColor = (SKIN_TONE_MAP[safeAppearance.skinTone] && SKIN_TONE_MAP[safeAppearance.skinTone].hex) || sanitizeHexColor(data.skinColor, DEFAULT_RP_STATE.skinColor);
   rpState.hatType = safeHatType;
-  rpState.glassesType = GLASSES_OPTIONS.some((g) => g.id === data.glassesType) ? data.glassesType : 'none';
+  rpState.glassesType = safeAppearance.glasses || 'none';
   rpState.bagType = BAG_OPTIONS.some((b) => b.id === data.bagType) ? data.bagType : 'none';
   rpState.outfitPresets = normalizeOutfitPresets(data.outfitPresets);
   rpState.ownedOutfits = safeOwnedOutfits;
   const loadedVehMeta = VEHICLE_MAP.get(safeActiveVehicleId) || VEHICLE_CATALOG[0];
   rpState.ownedVehicles = safeOwnedVehicles;
+  rpState.vehicleMeta = typeof normalizeVehicleMeta === 'function' ? normalizeVehicleMeta(data.vehicleMeta, data.ownedVehicles) : {};
   rpState.activeVehicleId = safeActiveVehicleId;
   rpState.vehicleType = normalizeVehicleType(data.vehicleType || loadedVehMeta.vehicleType || 'motor');
-  rpState.vehicleColor = sanitizeHexColor(data.vehicleColor || data.color, loadedVehMeta.defaultColor || '#dc2626');
+  rpState.vehicleColor = sanitizeHexColor(data.vehicleColor || data.color || rpState.vehicleMeta[safeActiveVehicleId]?.color, loadedVehMeta.defaultColor || '#dc2626');
+  rpState.vehiclePlate = typeof data.vehiclePlate === 'string' && data.vehiclePlate.trim()
+    ? data.vehiclePlate.trim().slice(0, 12)
+    : (rpState.vehicleMeta[safeActiveVehicleId]?.plate || '');
+  rpState.vehicleLocked = Boolean(data.vehicleLocked);
+  rpState.vehicleStored = true;
   rpState.rentedVehicleId = null;
   rpState.rentedVehicleUntil = 0;
+  const resolvedSpawn = resolveSpawnPosForUser(uid, data);
+  rpState.lastPos = { x: resolvedSpawn.x, y: resolvedSpawn.y, z: resolvedSpawn.z, rotY: resolvedSpawn.rotY };
+  _lastSyncedLastPos = { ...rpState.lastPos };
+  if (typeof player !== 'undefined' && player && player.root) {
+    player.root.position.set(resolvedSpawn.x, resolvedSpawn.y, resolvedSpawn.z);
+    player.root.rotation.y = resolvedSpawn.rotY;
+    if (typeof currentFacing !== 'undefined') currentFacing = resolvedSpawn.rotY;
+    if (typeof cameraYaw !== 'undefined') cameraYaw = resolvedSpawn.rotY + Math.PI;
+    if (typeof velocityY !== 'undefined') velocityY = 0;
+    if (typeof isGrounded !== 'undefined') isGrounded = true;
+    if (typeof currentInterior !== 'undefined') currentInterior = null;
+    if (typeof _lookAtPos !== 'undefined' && _lookAtPos && typeof _lookAtPos.set === 'function') {
+      _lookAtPos.set(resolvedSpawn.x, resolvedSpawn.y + 1.35, resolvedSpawn.z);
+    }
+  }
+  saveLastPosBackup(uid, rpState.lastPos);
   rpState.cash = Math.max(0, Math.round(Number(data.cash ?? 50000)));
   rpState.bank = Math.max(0, Math.round(Number(data.bank ?? 250000)));
   rpState.scooterCondition = THREE.MathUtils.clamp(Number(data.scooterCondition ?? 100), 0, 100);
@@ -6791,15 +7160,12 @@ async function handleAuthenticatedUser(user) {
     const suggestedName = (user.displayName || '').trim().slice(0, 24);
     charNameInputEl.value = suggestedName;
     charAccountLabelEl.textContent = `Akun: ${user.email || user.displayName || 'Terverifikasi'}${adminFlag ? ' [ADMIN]' : ''}`;
-    selectedGender = 'male';
-    selectedHairStyle = 'short';
-    charGenderGridEl.querySelectorAll('[data-gender]').forEach((el) => {
-      el.classList.toggle('is-selected', el.dataset.gender === 'male');
-    });
-    renderCharHairOptions();
-    selectHijabSwatch(DEFAULT_RP_STATE.hijabColor);
+    charCreateAppearance = generateDeterministicAppearance(user.uid);
+    selectedGender = charCreateAppearance.gender;
+    selectedHairStyle = charCreateAppearance.hairStyle;
+    selectedSkinColor = (SKIN_TONE_MAP[charCreateAppearance.skinTone] && SKIN_TONE_MAP[charCreateAppearance.skinTone].hex) || DEFAULT_RP_STATE.skinColor;
+    renderAllCharCreateControls();
     selectShirtSwatch(DEFAULT_RP_STATE.topColor);
-    selectSkinSwatch(DEFAULT_RP_STATE.skinColor);
     setLoginError('');
     showLoginStep('char');
     window.setTimeout(() => charNameInputEl.focus(), 20);
@@ -6890,10 +7256,29 @@ async function handleLogout(keepLoginStepMsg = '') {
   isSigningOut = true;
   try {
     if (hasEnteredGame && myPlayerId) {
+      captureCurrentLastPos();
+      rpState.vehicleStored = true;
+      rpState.onDuty = false;
+      rpState.carryProp = 'none';
+      if (typeof activeMission !== 'undefined') activeMission = null;
+      if (typeof activeAction !== 'undefined') activeAction = null;
+      if (typeof cancelLocalEmotePose === 'function') cancelLocalEmotePose(false);
+      if (typeof worldProgSprite !== 'undefined' && worldProgSprite) worldProgSprite.visible = false;
+      if (typeof activeWaypointGroup !== 'undefined' && activeWaypointGroup) activeWaypointGroup.visible = false;
+      if (typeof medicEmergencyBeacon !== 'undefined' && medicEmergencyBeacon) medicEmergencyBeacon.visible = false;
+      if (typeof navBannerEl !== 'undefined' && navBannerEl) navBannerEl.classList.remove('is-visible');
+      if (typeof interactPromptEl !== 'undefined' && interactPromptEl) interactPromptEl.classList.remove('is-visible');
+      if (isDriving) toggleScooterMount();
+      if (typeof scooter !== 'undefined' && scooter && scooter.root) {
+        scooter.root.visible = false;
+      }
+      saveRpState(false);
       await touchHeldSingleSlotLastSeen(true);
       await syncUserProfileToFirebase(true);
+      await syncLastPosToFirebase(true);
+    } else if (isDriving) {
+      toggleScooterMount();
     }
-    if (isDriving) toggleScooterMount();
     if (fbApi) {
       if (myPlayerRef) await fbApi.remove(myPlayerRef).catch(() => {});
       if (myVehicleRef) await fbApi.remove(myVehicleRef).catch(() => {});
@@ -7029,6 +7414,7 @@ async function initFirebaseAuthSession() {
 }
 
 function initFirebaseCore() {
+  bindNetworkDomRefs();
   if (typeof syncCurrentUserDataFromState === "function") {
     syncCurrentUserDataFromState();
   }
@@ -7103,19 +7489,44 @@ function initFirebaseCore() {
   }
   
 
-  // Listener kustomisasi karakter baru
+  // Listener kustomisasi karakter baru (Mega Preset)
   if (charGenderGridEl) charGenderGridEl.querySelectorAll('[data-gender]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      selectedGender = btn.dataset.gender === 'female' ? 'female' : 'male';
-      selectedHairStyle = selectedGender === 'female' ? 'long' : 'short';
-      charGenderGridEl.querySelectorAll('[data-gender]').forEach((el) => {
-        el.classList.toggle('is-selected', el.dataset.gender === selectedGender);
+      const nextGender = btn.dataset.gender === 'female' ? 'female' : 'male';
+      if (charCreateAppearance.gender === nextGender) return;
+      // Refresh fitur wajah sesuai gender tanpa mereset rambut, warna rambut, kulit, bentuk kepala, mata warna, & kacamata
+      charCreateAppearance = normalizeAppearance({
+        ...charCreateAppearance,
+        gender: nextGender,
+        eyeStyle: 0,
+        browStyle: 0,
+        mouthStyle: 0,
+        facialHair: 'none'
       });
-      renderCharHairOptions();
+      selectedGender = nextGender;
+      renderCharGenderPresetControls();
       previewCharCreateAppearance();
     });
   });
-  
+
+  if (charEyeStyleSelectEl) charEyeStyleSelectEl.addEventListener('change', () => {
+    charCreateAppearance.eyeStyle = Number(charEyeStyleSelectEl.value || 0);
+    previewCharCreateAppearance();
+  });
+  if (charBrowStyleSelectEl) charBrowStyleSelectEl.addEventListener('change', () => {
+    charCreateAppearance.browStyle = Number(charBrowStyleSelectEl.value || 0);
+    previewCharCreateAppearance();
+  });
+  if (charMouthStyleSelectEl) charMouthStyleSelectEl.addEventListener('change', () => {
+    charCreateAppearance.mouthStyle = Number(charMouthStyleSelectEl.value || 0);
+    previewCharCreateAppearance();
+  });
+  if (charRandomizeBtn) charRandomizeBtn.addEventListener('click', () => {
+    charCreateAppearance = generateRandomAppearance(charCreateAppearance.gender, false, charCreateAppearance);
+    renderAllCharCreateControls();
+    previewCharCreateAppearance();
+  });
+
   FABRIC_COLORS.forEach((c) => {
     if (loginColorGridEl) {
       const btn = document.createElement('button');
@@ -7128,7 +7539,7 @@ function initFirebaseCore() {
       btn.addEventListener('click', () => selectShirtSwatch(c.hex));
       loginColorGridEl.appendChild(btn);
     }
-  
+
     if (charHijabColorGridEl) {
       const hBtn = document.createElement('button');
       hBtn.type = 'button';
@@ -7141,20 +7552,7 @@ function initFirebaseCore() {
       charHijabColorGridEl.appendChild(hBtn);
     }
   });
-  if (charSkinColorGridEl) {
-    SKIN_TONES.forEach((tone) => {
-      const sBtn = document.createElement('button');
-      sBtn.type = 'button';
-      sBtn.dataset.color = tone.hex;
-      sBtn.className = 'fabric-swatch-btn' + (tone.hex === selectedSkinColor ? ' is-selected' : '');
-      sBtn.style.backgroundColor = tone.hex;
-      sBtn.title = tone.label;
-      sBtn.setAttribute('aria-label', tone.label);
-      sBtn.addEventListener('click', () => selectSkinSwatch(tone.hex));
-      charSkinColorGridEl.appendChild(sBtn);
-    });
-  }
-  renderCharHairOptions();
+  renderAllCharCreateControls();
   
 
   // Listener login Google, Email & Register
@@ -7222,25 +7620,45 @@ function initFirebaseCore() {
       if (!fbApi || !fbDb) throw new Error('Firebase Database belum siap.');
   
       const uid = pendingAuthUser.uid;
+      const finalApp = normalizeAppearance(charCreateAppearance);
+      const finalSkinHex = (SKIN_TONE_MAP[finalApp.skinTone] && SKIN_TONE_MAP[finalApp.skinTone].hex) || DEFAULT_RP_STATE.skinColor;
       rpState.playerName = enteredName;
-      rpState.gender = selectedGender;
-      rpState.hairStyle = selectedHairStyle;
+      rpState.appearance = finalApp;
+      rpState.gender = finalApp.gender;
+      rpState.hairStyle = finalApp.hairStyle;
       rpState.outfitId = 'kaos';
       rpState.bottomId = 'default';
       rpState.topColor = selectedShirtColor;
       rpState.shirtColor = selectedShirtColor;
       rpState.bottomColor = DEFAULT_RP_STATE.bottomColor;
       rpState.hijabColor = selectedHijabColor;
-      rpState.skinColor = selectedSkinColor;
+      rpState.skinColor = finalSkinHex;
       rpState.hatType = 'none';
-      rpState.glassesType = 'none';
+      rpState.glassesType = finalApp.glasses || 'none';
       rpState.bagType = 'none';
       rpState.outfitPresets = normalizeOutfitPresets(null);
       rpState.ownedOutfits = ['top:kaos', 'bot:default', 'hat:none'];
       rpState.ownedVehicles = ['matic'];
+      rpState.vehicleMeta = {};
       rpState.activeVehicleId = 'matic';
       rpState.vehicleType = 'motor';
       rpState.vehicleColor = '#dc2626';
+      rpState.vehiclePlate = '';
+      rpState.vehicleLocked = false;
+      rpState.vehicleStored = true;
+      rpState.lastPos = null;
+      _lastSyncedLastPos = null;
+      if (typeof player !== 'undefined' && player && player.root) {
+        player.root.position.set(DEFAULT_SPAWN_POS.x, DEFAULT_SPAWN_POS.y, DEFAULT_SPAWN_POS.z);
+        player.root.rotation.y = DEFAULT_SPAWN_POS.rotY;
+        if (typeof currentFacing !== 'undefined') currentFacing = DEFAULT_SPAWN_POS.rotY;
+        if (typeof cameraYaw !== 'undefined') cameraYaw = DEFAULT_SPAWN_POS.rotY + Math.PI;
+        if (typeof velocityY !== 'undefined') velocityY = 0;
+        if (typeof isGrounded !== 'undefined') isGrounded = true;
+        if (typeof _lookAtPos !== 'undefined' && _lookAtPos && typeof _lookAtPos.set === 'function') {
+          _lookAtPos.set(DEFAULT_SPAWN_POS.x, DEFAULT_SPAWN_POS.y + 1.35, DEFAULT_SPAWN_POS.z);
+        }
+      }
       rpState.rentedVehicleId = null;
       rpState.rentedVehicleUntil = 0;
       rpState.cash = 50000;
@@ -7323,7 +7741,9 @@ Object.defineProperties(window.Priangan, {
   businessesMap: { get: () => businessesMap, configurable: true },
   housesMap: { get: () => housesMap, configurable: true },
   urbanPlotsMap: { get: () => urbanPlotsMap, configurable: true },
-  paguyubansMap: { get: () => paguyubansMap, configurable: true }
+  paguyubansMap: { get: () => paguyubansMap, configurable: true },
+  announcementsList: { get: () => announcementsList, configurable: true },
+  lastSeenAnnouncementId: { get: () => lastSeenAnnouncementId, configurable: true }
 });
 Object.assign(window.Priangan, {
   initFirebaseCore,
@@ -7336,5 +7756,1572 @@ Object.assign(window.Priangan, {
   ensureFirebaseModules,
   handleLogout,
   performPlayerResign,
-  rejectPendingInvite
+  rejectPendingInvite,
+  publishCityAnnouncement,
+  deleteCityAnnouncement,
+  formatAnnouncementTime,
+  shouldTriggerAnnouncementPopup
 });
+
+
+// =========================================================================
+// 7A-QUIN. PROXIMITY VOICE CHAT (PEERJS + SILENT STREAM + REPLACETRACK)
+// =========================================================================
+const VOICE_CONNECT_RADIUS_M = 25;
+const VOICE_DISCONNECT_RADIUS_M = 28;
+const VOICE_PEER_PREFIX = 'priangan-';
+const VOICE_RTC_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ]
+};
+
+let localVoiceEnabled = false;
+let localVoiceReady = false;
+let localVoiceStream = null;
+let localVoiceTrack = null;
+let silentVoiceStream = null;
+let silentVoiceTrack = null;
+let silentOscillatorNode = null;
+let silentGainNode = null;
+let voicePeerInstance = null;
+let voicePeerOpening = false;
+let voicePermissionDenied = false;
+let voicePermissionPending = false;
+let voiceAudioCtx = null;
+let voiceSourceNode = null;
+let voiceAnalyser = null;
+let voiceFreqData = null;
+let voiceAudioUnlocked = false;
+let voiceAutoplayBlocked = false;
+let localIsSpeaking = false;
+let localSpeakingHoldUntilMs = 0;
+let lastVoiceAnalyzeMs = 0;
+let voiceProximityIntervalId = null;
+let voiceKeyDownAtMs = 0;
+let voiceWasOffOnKeyDown = false;
+const voicePeers = new Map();
+const activeCalls = {};
+const remoteUserVoiceReadyCache = new Map(); // uid -> { ready: boolean, checkedAt: number }
+const voiceCallFailedAtMap = new Map(); // uid -> timestamp ms
+
+function getCurrentVoiceUid() {
+  return (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) || myPlayerId || '';
+}
+
+function createSilentStream() {
+  if (silentVoiceStream && silentVoiceTrack && silentVoiceTrack.readyState === 'live') {
+    return silentVoiceStream;
+  }
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
+      voiceAudioCtx = new AudioCtx();
+    }
+    const osc = voiceAudioCtx.createOscillator();
+    const gain = voiceAudioCtx.createGain();
+    gain.gain.value = 0;
+    const dst = voiceAudioCtx.createMediaStreamDestination();
+    osc.connect(gain);
+    gain.connect(dst);
+    osc.start();
+    silentOscillatorNode = osc;
+    silentGainNode = gain;
+    silentVoiceStream = dst.stream;
+    silentVoiceTrack = dst.stream.getAudioTracks()[0] || null;
+    return silentVoiceStream;
+  } catch {
+    return null;
+  }
+}
+
+function getSilentAudioTrack() {
+  const s = createSilentStream();
+  return (s && s.getAudioTracks()[0]) || silentVoiceTrack || null;
+}
+
+function getOutgoingVoiceStream() {
+  if (localVoiceEnabled && localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
+    return localVoiceStream;
+  }
+  return createSilentStream();
+}
+
+async function replaceActiveCallsAudioTrack(newTrack) {
+  if (!newTrack) return;
+  const calls = Object.values(activeCalls);
+  for (let i = 0; i < calls.length; i++) {
+    const call = calls[i];
+    const pc = call && call.peerConnection;
+    if (!pc || typeof pc.getSenders !== 'function') continue;
+    const senders = pc.getSenders();
+    const audioSender =
+      senders.find((s) => s && s.track && s.track.kind === 'audio') ||
+      senders.find((s) => s && !s.track) ||
+      null;
+    if (audioSender && typeof audioSender.replaceTrack === 'function') {
+      try {
+        await audioSender.replaceTrack(newTrack);
+      } catch {}
+    }
+  }
+}
+
+function computeVoiceProximityVolume(dist) {
+  if (!Number.isFinite(dist)) return 0.85;
+  if (dist >= VOICE_DISCONNECT_RADIUS_M) return 0;
+  return Math.max(0.12, Math.min(1.0, 1 - dist / VOICE_DISCONNECT_RADIUS_M));
+}
+
+function setFirebaseUserVoiceReady(uid, isReady) {
+  if (!fbApi || !fbDb || !uid) return;
+  try {
+    const userRef = fbApi.ref(fbDb, `users/${uid}`);
+    Promise.resolve(fbApi.update(userRef, { voiceReady: Boolean(isReady) })).catch(() => {});
+    if (isReady && typeof fbApi.onDisconnect === 'function') {
+      Promise.resolve(fbApi.onDisconnect(fbApi.ref(fbDb, `users/${uid}/voiceReady`)).set(false)).catch(() => {});
+    }
+  } catch {}
+}
+
+function getNearestVoicePeerConnState() {
+  if (voicePeers.size === 0) {
+    if (voicePeerOpening && localVoiceEnabled) return 'connecting';
+    return null;
+  }
+  let bestConnected = false;
+  let bestConnecting = false;
+  let bestFailed = false;
+  let closestDist = Infinity;
+  let closestState = null;
+
+  voicePeers.forEach((peer, pid) => {
+    const st = peer.connState || 'connecting';
+    const entry = remotePlayers.get(pid);
+    let dist = Infinity;
+    if (entry && player && player.root) {
+      dist = Math.hypot(
+        player.root.position.x - entry.rig.root.position.x,
+        player.root.position.z - entry.rig.root.position.z
+      );
+    }
+    if (st === 'connected') bestConnected = true;
+    else if (st === 'connecting' || st === 'new' || st === 'disconnected') bestConnecting = true;
+    else if (st === 'failed') bestFailed = true;
+
+    if (dist < closestDist) {
+      closestDist = dist;
+      closestState = st;
+    }
+  });
+
+  if (bestConnected) return 'connected';
+  if (bestConnecting) return 'connecting';
+  if (bestFailed) return 'failed';
+  return closestState || null;
+}
+
+function updateVoiceWebRtcStatusUI() {
+  const connState = getNearestVoicePeerConnState();
+  let statusText = '';
+  let statusCls = '';
+
+  if (connState === 'connected') {
+    statusText = 'Suara Tersambung ✅';
+    statusCls = 'is-connected';
+  } else if (connState === 'connecting' || connState === 'new' || connState === 'disconnected') {
+    statusText = 'Menghubungkan...';
+    statusCls = 'is-connecting';
+  } else if (connState === 'failed') {
+    statusText = 'Gagal NAT / Jaringan ❌';
+    statusCls = 'is-failed';
+  }
+
+  if (hudVoiceStatusChipEl) {
+    hudVoiceStatusChipEl.classList.remove('is-visible', 'is-connecting', 'is-connected', 'is-failed');
+    if (statusText) {
+      hudVoiceStatusChipEl.textContent = statusText;
+      hudVoiceStatusChipEl.classList.add('is-visible', statusCls);
+    } else {
+      hudVoiceStatusChipEl.textContent = '';
+    }
+  }
+
+  if (hudVoiceDrawerStatusEl) {
+    hudVoiceDrawerStatusEl.classList.remove('is-visible', 'is-connecting', 'is-connected', 'is-failed');
+    if (statusText) {
+      hudVoiceDrawerStatusEl.textContent = `Voice: ${statusText}`;
+      hudVoiceDrawerStatusEl.classList.add('is-visible', statusCls);
+    } else if (localVoiceReady) {
+      hudVoiceDrawerStatusEl.textContent = localVoiceEnabled
+        ? `Mic On · Radius < ${VOICE_CONNECT_RADIUS_M}m`
+        : `Siaga Terima Suara (< ${VOICE_CONNECT_RADIUS_M}m)`;
+      hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connected');
+    } else if (voicePeerOpening) {
+      hudVoiceDrawerStatusEl.textContent = 'Menghubungkan PeerJS...';
+      hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connecting');
+    } else {
+      hudVoiceDrawerStatusEl.textContent = '';
+    }
+  }
+
+  if (hudAudioUnlockBtnEl) {
+    const shouldShowUnlock = !voiceAudioUnlocked || voiceAutoplayBlocked;
+    hudAudioUnlockBtnEl.classList.toggle('is-visible', shouldShowUnlock);
+  }
+}
+
+function updateVoiceHudButton() {
+  if (qbtnVoiceEl) {
+    qbtnVoiceEl.classList.remove('is-mic-on', 'is-speaking', 'is-denied');
+    if (voicePermissionPending) {
+      qbtnVoiceEl.textContent = '⏳ Izin Mic...';
+      qbtnVoiceEl.setAttribute('aria-pressed', 'false');
+    } else if (localVoiceEnabled) {
+      qbtnVoiceEl.setAttribute('aria-pressed', 'true');
+      qbtnVoiceEl.classList.add('is-mic-on');
+      if (localIsSpeaking) {
+        qbtnVoiceEl.classList.add('is-speaking');
+        qbtnVoiceEl.textContent = '🔊 Bicara';
+      } else {
+        qbtnVoiceEl.textContent = '🎙️ Mic On';
+      }
+    } else {
+      qbtnVoiceEl.setAttribute('aria-pressed', 'false');
+      if (voicePermissionDenied) qbtnVoiceEl.classList.add('is-denied');
+      qbtnVoiceEl.textContent = '🔇 Mic Off';
+    }
+  }
+  if (hudMenuToggleEl) {
+    hudMenuToggleEl.classList.toggle('is-mic-live', Boolean(localVoiceEnabled));
+    hudMenuToggleEl.textContent = localVoiceEnabled
+      ? (localIsSpeaking ? '☰ Menu · 🔊' : '☰ Menu · 🎙️')
+      : '☰ Menu';
+  }
+  updateVoiceWebRtcStatusUI();
+}
+async function unlockRemoteVoiceAudio(fromExplicitButton = false) {
+  let allPlayed = true;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
+        voiceAudioCtx = new AudioCtx();
+      }
+      if (voiceAudioCtx.state === 'suspended') {
+        await voiceAudioCtx.resume().catch(() => {});
+      }
+      if (voiceAudioCtx.state === 'running') {
+        const buf = voiceAudioCtx.createBuffer(1, 1, 22050);
+        const src = voiceAudioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(voiceAudioCtx.destination);
+        src.start(0);
+      }
+    }
+  } catch {}
+
+  const playPromises = [];
+  voicePeers.forEach((peer, pid) => {
+    if (peer.audioEl && peer.audioEl.srcObject) {
+      peer.audioEl.autoplay = true;
+      peer.audioEl.playsInline = true;
+      peer.audioEl.muted = false;
+      const entry = remotePlayers.get(pid);
+      if (entry && player && player.root) {
+        const d = Math.hypot(
+          player.root.position.x - entry.rig.root.position.x,
+          player.root.position.z - entry.rig.root.position.z
+        );
+        peer.audioEl.volume = computeVoiceProximityVolume(d);
+      } else {
+        peer.audioEl.volume = 1.0;
+      }
+      const p = peer.audioEl.play().catch((err) => {
+        if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+          allPlayed = false;
+        }
+      });
+      playPromises.push(p);
+    }
+  });
+  if (playPromises.length > 0) {
+    await Promise.all(playPromises);
+  }
+
+  if (allPlayed) {
+    voiceAudioUnlocked = true;
+    voiceAutoplayBlocked = false;
+  } else {
+    voiceAutoplayBlocked = true;
+  }
+  updateVoiceWebRtcStatusUI();
+  if (fromExplicitButton && allPlayed) {
+    showToast(`🔊 Audio warga aktif! Anda dapat mendengar suara warga (< ${VOICE_CONNECT_RADIUS_M}m).`);
+  }
+}
+
+function handleFirstGameAudioGesture() {
+  if (!hasEnteredGame) return;
+  if (!voiceAudioUnlocked || voiceAutoplayBlocked) {
+    unlockRemoteVoiceAudio(false);
+  }
+}
+function initVoiceAnalyser(stream) {
+  try {
+    if (voiceSourceNode) {
+      try { voiceSourceNode.disconnect(); } catch {}
+      voiceSourceNode = null;
+    }
+    if (voiceAnalyser) {
+      try { voiceAnalyser.disconnect(); } catch {}
+      voiceAnalyser = null;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
+      voiceAudioCtx = new AudioCtx();
+    }
+    if (voiceAudioCtx.state === 'suspended') {
+      voiceAudioCtx.resume().catch(() => {});
+    }
+    voiceSourceNode = voiceAudioCtx.createMediaStreamSource(stream);
+    voiceAnalyser = voiceAudioCtx.createAnalyser();
+    voiceAnalyser.fftSize = 256;
+    voiceAnalyser.smoothingTimeConstant = 0.5;
+    voiceSourceNode.connect(voiceAnalyser);
+    voiceFreqData = new Uint8Array(voiceAnalyser.frequencyBinCount);
+  } catch {
+    voiceAnalyser = null;
+    voiceFreqData = null;
+  }
+}
+
+function sampleLocalVoiceSpeaking(nowMs) {
+  if (!localVoiceEnabled || !voiceAnalyser || !voiceFreqData) {
+    if (localIsSpeaking) {
+      localIsSpeaking = false;
+      localSpeakingHoldUntilMs = 0;
+      updateVoiceHudButton();
+      syncLocalPlayer(nowMs, true);
+    }
+    return;
+  }
+  if (nowMs - lastVoiceAnalyzeMs < 100) return;
+  lastVoiceAnalyzeMs = nowMs;
+
+  voiceAnalyser.getByteTimeDomainData(voiceFreqData);
+  let peak = 0;
+  let sum = 0;
+  for (let i = 0; i < voiceFreqData.length; i++) {
+    const dev = Math.abs(voiceFreqData[i] - 128);
+    if (dev > peak) peak = dev;
+    sum += dev;
+  }
+  const avg = voiceFreqData.length > 0 ? sum / voiceFreqData.length : 0;
+  if (peak >= 8 || avg >= 2.2) {
+    localSpeakingHoldUntilMs = Date.now() + 450;
+  }
+  const nextSpeaking = Date.now() < localSpeakingHoldUntilMs;
+  if (nextSpeaking !== localIsSpeaking) {
+    localIsSpeaking = nextSpeaking;
+    updateVoiceHudButton();
+    syncLocalPlayer(nowMs, true);
+  }
+}
+
+function closeVoicePeer(peerId) {
+  const peer = voicePeers.get(peerId);
+  delete activeCalls[peerId];
+  if (peer) {
+    voicePeers.delete(peerId);
+    if (peer.call) {
+      try {
+        peer.call.off('stream', peer.onStream);
+        peer.call.off('close', peer.onClose);
+        peer.call.off('error', peer.onError);
+        peer.call.close();
+      } catch {}
+    }
+    if (peer.pc && peer.onPcConnChange) {
+      try {
+        peer.pc.removeEventListener('connectionstatechange', peer.onPcConnChange);
+      } catch {}
+    }
+    if (peer.audioEl) {
+      try {
+        peer.audioEl.pause();
+        peer.audioEl.srcObject = null;
+        if (peer.audioEl.parentNode) peer.audioEl.parentNode.removeChild(peer.audioEl);
+      } catch {}
+      peer.audioEl = null;
+    }
+  }
+  updateVoiceWebRtcStatusUI();
+}
+
+function closeAllVoiceCalls() {
+  Array.from(voicePeers.keys()).forEach((pid) => closeVoicePeer(pid));
+}
+
+function bindPeerJsCallHandlers(peerUid, call) {
+  const peerEntry = {
+    peerId: peerUid,
+    call,
+    pc: call.peerConnection || null,
+    audioEl: null,
+    connState: 'connecting',
+    hasStream: false,
+    createdAt: Date.now(),
+    onStream: null,
+    onClose: null,
+    onError: null,
+    onPcConnChange: null
+  };
+  voicePeers.set(peerUid, peerEntry);
+  activeCalls[peerUid] = call;
+
+  peerEntry.onStream = (remoteStream) => {
+    if (voicePeers.get(peerUid) !== peerEntry) return;
+    peerEntry.hasStream = true;
+    peerEntry.connState = 'connected';
+    voiceCallFailedAtMap.delete(peerUid);
+
+    if (!peerEntry.audioEl) {
+      const audio = document.createElement('audio');
+      audio.autoplay = true;
+      audio.playsInline = true;
+      audio.muted = false;
+      audio.style.display = 'none';
+      audio.setAttribute('data-voice-peer', peerUid);
+      document.body.appendChild(audio);
+      peerEntry.audioEl = audio;
+    } else {
+      peerEntry.audioEl.autoplay = true;
+      peerEntry.audioEl.playsInline = true;
+      peerEntry.audioEl.muted = false;
+    }
+    peerEntry.audioEl.srcObject = remoteStream;
+
+    const entry = remotePlayers.get(peerUid);
+    if (entry && player && player.root) {
+      const d = Math.hypot(
+        player.root.position.x - entry.rig.root.position.x,
+        player.root.position.z - entry.rig.root.position.z
+      );
+      peerEntry.audioEl.volume = computeVoiceProximityVolume(d);
+    } else {
+      peerEntry.audioEl.volume = 1.0;
+    }
+
+    if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
+      voiceAudioCtx.resume().catch(() => {});
+    }
+    peerEntry.audioEl.play().then(() => {
+      voiceAudioUnlocked = true;
+      voiceAutoplayBlocked = false;
+      updateVoiceWebRtcStatusUI();
+    }).catch((err) => {
+      if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+        voiceAutoplayBlocked = true;
+      }
+      updateVoiceWebRtcStatusUI();
+    });
+
+    updateVoiceWebRtcStatusUI();
+  };
+
+  peerEntry.onClose = () => {
+    if (voicePeers.get(peerUid) !== peerEntry) return;
+    closeVoicePeer(peerUid);
+  };
+
+  peerEntry.onError = () => {
+    if (voicePeers.get(peerUid) !== peerEntry) return;
+    peerEntry.connState = 'failed';
+    voiceCallFailedAtMap.set(peerUid, Date.now());
+    updateVoiceWebRtcStatusUI();
+  };
+
+  peerEntry.onPcConnChange = () => {
+    if (voicePeers.get(peerUid) !== peerEntry || !peerEntry.pc) return;
+    const st = peerEntry.pc.connectionState;
+    if (st === 'connected') {
+      peerEntry.connState = 'connected';
+      voiceCallFailedAtMap.delete(peerUid);
+    } else if (st === 'failed') {
+      peerEntry.connState = 'failed';
+      voiceCallFailedAtMap.set(peerUid, Date.now());
+    } else if (st === 'closed') {
+      closeVoicePeer(peerUid);
+      return;
+    } else if (!peerEntry.hasStream) {
+      peerEntry.connState = 'connecting';
+    }
+    updateVoiceWebRtcStatusUI();
+  };
+
+  call.on('stream', peerEntry.onStream);
+  call.on('close', peerEntry.onClose);
+  call.on('error', peerEntry.onError);
+
+  if (call.peerConnection) {
+    peerEntry.pc = call.peerConnection;
+    peerEntry.pc.addEventListener('connectionstatechange', peerEntry.onPcConnChange);
+  }
+
+  updateVoiceWebRtcStatusUI();
+  return peerEntry;
+}
+
+function initVoicePeerInstance() {
+  const uid = getCurrentVoiceUid();
+  if (!uid || !hasEnteredGame) return null;
+
+  // Siapkan silent audio stream sejak awal agar selalu siaga menerima suara meski mic off
+  createSilentStream();
+
+  if (voicePeerInstance && !voicePeerInstance.destroyed) {
+    if (voicePeerInstance.open) {
+      localVoiceReady = true;
+      setFirebaseUserVoiceReady(uid, true);
+      syncLocalPlayer(performance.now(), true);
+    }
+    return voicePeerInstance;
+  }
+
+  const PeerCtor = window.Peer;
+  if (typeof PeerCtor !== 'function') {
+    showToast('🎤 Library PeerJS gagal dimuat. Periksa koneksi internet Anda.', true);
+    return null;
+  }
+
+  voicePeerOpening = true;
+  updateVoiceWebRtcStatusUI();
+
+  let peer = null;
+  try {
+    peer = new PeerCtor(VOICE_PEER_PREFIX + uid, {
+      config: VOICE_RTC_CONFIG
+    });
+  } catch {
+    voicePeerOpening = false;
+    voicePeerInstance = null;
+    updateVoiceWebRtcStatusUI();
+    return null;
+  }
+  voicePeerInstance = peer;
+
+  peer.on('open', () => {
+    if (voicePeerInstance !== peer) return;
+    voicePeerOpening = false;
+    localVoiceReady = true;
+    setFirebaseUserVoiceReady(uid, true);
+    syncLocalPlayer(performance.now(), true);
+    updateVoiceWebRtcStatusUI();
+    evaluateVoiceProximity();
+  });
+
+  peer.on('call', (call) => {
+    if (voicePeerInstance !== peer) {
+      try { call.close(); } catch {}
+      return;
+    }
+    const callerUid = String(call.peer || '').replace(/^priangan-/, '');
+    if (!hasEnteredGame || !callerUid || callerUid === uid) {
+      try { call.close(); } catch {}
+      return;
+    }
+    const callerEntry = remotePlayers.get(callerUid);
+    const callerOnline = onlinePlayersMap.get(callerUid);
+    const callerKey = callerEntry
+      ? callerEntry.interiorKey
+      : (typeof callerOnline?.interiorKey === 'string' ? callerOnline.interiorKey : '');
+    if (!isSameWorldInstance(callerKey)) {
+      try { call.close(); } catch {}
+      return;
+    }
+    closeVoicePeer(callerUid);
+    const peerEntry = bindPeerJsCallHandlers(callerUid, call);
+    const outStream = getOutgoingVoiceStream();
+    try {
+      call.answer(outStream || undefined);
+    } catch {
+      closeVoicePeer(callerUid);
+      return;
+    }
+    if (call.peerConnection && !peerEntry.pc) {
+      peerEntry.pc = call.peerConnection;
+      peerEntry.pc.addEventListener('connectionstatechange', peerEntry.onPcConnChange);
+    }
+  });
+
+  peer.on('disconnected', () => {
+    if (voicePeerInstance !== peer) return;
+    localVoiceReady = false;
+    updateVoiceWebRtcStatusUI();
+    if (hasEnteredGame && !peer.destroyed) {
+      window.setTimeout(() => {
+        if (voicePeerInstance === peer && !peer.destroyed && peer.disconnected && hasEnteredGame) {
+          try { peer.reconnect(); } catch {}
+        }
+      }, 1500);
+    }
+  });
+
+  peer.on('close', () => {
+    if (voicePeerInstance !== peer) return;
+    voicePeerOpening = false;
+    localVoiceReady = false;
+    setFirebaseUserVoiceReady(uid, false);
+    updateVoiceWebRtcStatusUI();
+  });
+
+  peer.on('error', (err) => {
+    if (voicePeerInstance !== peer) return;
+    voicePeerOpening = false;
+    const errType = err && err.type ? String(err.type) : '';
+    if (errType === 'peer-unavailable') {
+      const msg = String(err.message || '');
+      const match = msg.match(/priangan-([A-Za-z0-9_-]+)/);
+      if (match && match[1]) {
+        const targetUid = match[1];
+        const existing = voicePeers.get(targetUid);
+        if (existing) {
+          existing.connState = 'failed';
+        }
+        voiceCallFailedAtMap.set(targetUid, Date.now());
+      }
+      updateVoiceWebRtcStatusUI();
+      return;
+    }
+    if (errType === 'unavailable-id') {
+      localVoiceReady = false;
+      setFirebaseUserVoiceReady(uid, false);
+      try { peer.destroy(); } catch {}
+      if (voicePeerInstance === peer) voicePeerInstance = null;
+      // Coba inisialisasi ulang setelah sesi broker lama kadaluarsa
+      window.setTimeout(() => {
+        if (hasEnteredGame && !voicePeerInstance) {
+          initVoicePeerInstance();
+        }
+      }, 3000);
+      return;
+    }
+    updateVoiceWebRtcStatusUI();
+  });
+
+  return peer;
+}
+
+function refreshRemoteUserVoiceReady(pid) {
+  if (!fbApi || !fbDb || !pid) return;
+  const now = Date.now();
+  const cached = remoteUserVoiceReadyCache.get(pid);
+  if (cached && now - cached.checkedAt < 2500) return;
+  remoteUserVoiceReadyCache.set(pid, { ready: cached ? cached.ready : false, checkedAt: now });
+  fbApi.get(fbApi.ref(fbDb, `users/${pid}/voiceReady`)).then((snap) => {
+    remoteUserVoiceReadyCache.set(pid, {
+      ready: Boolean(snap && snap.val() === true),
+      checkedAt: Date.now()
+    });
+  }).catch(() => {});
+}
+
+function isRemotePlayerVoiceReady(pid, pOnline, entry) {
+  if (pOnline && typeof pOnline.voiceReady === 'boolean') {
+    return pOnline.voiceReady;
+  }
+  if (entry && entry.lastData && typeof entry.lastData.voiceReady === 'boolean') {
+    return entry.lastData.voiceReady;
+  }
+  const cached = remoteUserVoiceReadyCache.get(pid);
+  return Boolean(cached && cached.ready);
+}
+
+function evaluateVoiceProximity() {
+  if (!hasEnteredGame || !isOnlineConnected || !fbApi || !fbDb || !myPlayerId || !player || !player.root) return;
+  const myUid = getCurrentVoiceUid();
+  const px = player.root.position.x;
+  const py = player.root.position.y;
+  const pz = player.root.position.z;
+
+  // 1. Putuskan panggilan jika menjauh > 28m (3D jarak termasuk interior Y = -500) atau lawan bicara offline/tidak siap
+  voicePeers.forEach((peer, pid) => {
+    if (!localVoiceReady) {
+      closeVoicePeer(pid);
+      return;
+    }
+    const entry = remotePlayers.get(pid);
+    const pOnline = onlinePlayersMap.get(pid);
+    if (!entry && !pOnline) {
+      closeVoicePeer(pid);
+      return;
+    }
+    const rx = entry ? entry.rig.root.position.x : Number(pOnline?.x);
+    const ry = entry ? entry.rig.root.position.y : Number(pOnline?.y ?? 0.14);
+    const rz = entry ? entry.rig.root.position.z : Number(pOnline?.z);
+    const remoteInteriorKey = entry
+      ? entry.interiorKey
+      : (typeof pOnline?.interiorKey === 'string' ? pOnline.interiorKey : '');
+    if (!isSameWorldInstance(remoteInteriorKey)) {
+      closeVoicePeer(pid);
+      return;
+    }
+    const dist = (Number.isFinite(rx) && Number.isFinite(ry) && Number.isFinite(rz))
+      ? Math.hypot(px - rx, py - ry, pz - rz)
+      : Infinity;
+
+    if (dist > VOICE_DISCONNECT_RADIUS_M) {
+      closeVoicePeer(pid);
+      return;
+    }
+
+    const remoteReady = isRemotePlayerVoiceReady(pid, pOnline, entry);
+    if (pOnline && pOnline.voiceReady === undefined) {
+      refreshRemoteUserVoiceReady(pid);
+    }
+    if (!remoteReady && peer.connState !== 'connecting') {
+      closeVoicePeer(pid);
+      return;
+    }
+
+    if (peer.audioEl) {
+      peer.audioEl.volume = computeVoiceProximityVolume(dist);
+    }
+  });
+
+  // 2. Panggil warga dalam jarak < 25m yang voiceReady === true (hanya myUid < targetUid)
+  // Baik dengan micStream maupun silentStream agar penerima selalu siap mendengar suara secara instan
+  if (localVoiceReady && voicePeerInstance && !voicePeerInstance.destroyed && voicePeerInstance.open) {
+    const outStream = getOutgoingVoiceStream();
+    if (outStream) {
+      const now = Date.now();
+      remotePlayers.forEach((entry, pid) => {
+        if (!pid || pid === myUid) return;
+        if (!isSameWorldInstance(entry.interiorKey)) return;
+        const dist = Math.hypot(
+          px - entry.rig.root.position.x,
+          py - entry.rig.root.position.y,
+          pz - entry.rig.root.position.z
+        );
+        if (dist >= VOICE_CONNECT_RADIUS_M) return;
+
+        const pOnline = onlinePlayersMap.get(pid);
+        if (!pOnline || typeof pOnline.voiceReady !== 'boolean') {
+          refreshRemoteUserVoiceReady(pid);
+        }
+        if (!isRemotePlayerVoiceReady(pid, pOnline, entry)) return;
+
+        if (myUid < pid) {
+          const existing = voicePeers.get(pid);
+          if (existing) {
+            if (existing.connState === 'failed') {
+              const failedAt = voiceCallFailedAtMap.get(pid) || 0;
+              if (now - failedAt >= 6000) {
+                closeVoicePeer(pid);
+              } else {
+                return;
+              }
+            } else {
+              return;
+            }
+          }
+          try {
+            const call = voicePeerInstance.call(VOICE_PEER_PREFIX + pid, outStream);
+            if (call) {
+              bindPeerJsCallHandlers(pid, call);
+            }
+          } catch {
+            voiceCallFailedAtMap.set(pid, now);
+          }
+        }
+      });
+    }
+  }
+
+  updateVoiceWebRtcStatusUI();
+}
+
+function ensureVoiceProximityLoop() {
+  if (voiceProximityIntervalId) return;
+  voiceProximityIntervalId = window.setInterval(evaluateVoiceProximity, 2000);
+}
+
+async function setVoiceMicEnabled(targetOn) {
+  if (!targetOn) {
+    localVoiceEnabled = false;
+    if (localVoiceTrack) localVoiceTrack.enabled = false;
+    localIsSpeaking = false;
+    localSpeakingHoldUntilMs = 0;
+    if (localSpeakingSprite) localSpeakingSprite.visible = false;
+    const silentTrack = getSilentAudioTrack();
+    if (silentTrack) {
+      await replaceActiveCallsAudioTrack(silentTrack);
+    }
+    updateVoiceHudButton();
+    syncLocalPlayer(performance.now(), true);
+    return true;
+  }
+
+  if (!hasEnteredGame) return false;
+  unlockRemoteVoiceAudio(false);
+  initVoicePeerInstance();
+
+  if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
+    localVoiceTrack.enabled = true;
+    localVoiceEnabled = true;
+    if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
+      voiceAudioCtx.resume().catch(() => {});
+    }
+    await replaceActiveCallsAudioTrack(localVoiceTrack);
+    updateVoiceHudButton();
+    syncLocalPlayer(performance.now(), true);
+    evaluateVoiceProximity();
+    return true;
+  }
+
+  if (voicePermissionPending) return false;
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    voicePermissionDenied = true;
+    updateVoiceHudButton();
+    const noMicMsg = '🎤 Mikrofon tidak didukung di browser ini. Anda tetap bisa bermain normal menggunakan chat teks.';
+    showToast(noMicMsg, true);
+    appendChatMessage({ type: 'sys', text: noMicMsg });
+    return false;
+  }
+
+  voicePermissionPending = true;
+  updateVoiceHudButton();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
+    });
+    voicePermissionPending = false;
+    if (!hasEnteredGame) {
+      stream.getTracks().forEach((t) => t.stop());
+      updateVoiceHudButton();
+      return false;
+    }
+    localVoiceStream = stream;
+    localVoiceTrack = stream.getAudioTracks()[0] || null;
+    if (localVoiceTrack) {
+      localVoiceTrack.enabled = true;
+      localVoiceTrack.onended = () => {
+        localVoiceStream = null;
+        localVoiceTrack = null;
+        setVoiceMicEnabled(false);
+      };
+    }
+    voicePermissionDenied = false;
+    initVoiceAnalyser(stream);
+    localVoiceEnabled = true;
+    if (localVoiceTrack) {
+      await replaceActiveCallsAudioTrack(localVoiceTrack);
+    }
+    updateVoiceHudButton();
+    syncLocalPlayer(performance.now(), true);
+    evaluateVoiceProximity();
+    showToast(`🎙️ Mikrofon aktif! Warga dalam radius < ${VOICE_CONNECT_RADIUS_M}m dapat mendengar suara Anda.`);
+    return true;
+  } catch {
+    voicePermissionPending = false;
+    localVoiceEnabled = false;
+    voicePermissionDenied = true;
+    updateVoiceHudButton();
+    const deniedMsg = '🎤 Izin mikrofon ditolak atau tidak tersedia. Anda tetap dapat bermain normal menggunakan chat teks.';
+    showToast(deniedMsg, true);
+    appendChatMessage({ type: 'sys', text: deniedMsg });
+    return false;
+  }
+}
+
+function toggleVoiceMic() {
+  setVoiceMicEnabled(!localVoiceEnabled);
+}
+
+function handleVoiceKeyDown() {
+  voiceKeyDownAtMs = performance.now();
+  voiceWasOffOnKeyDown = !localVoiceEnabled;
+  if (voiceWasOffOnKeyDown) {
+    setVoiceMicEnabled(true);
+  } else {
+    setVoiceMicEnabled(false);
+  }
+}
+
+function handleVoiceKeyUp(forceRelease = false) {
+  if (!voiceKeyDownAtMs) return;
+  const heldMs = performance.now() - voiceKeyDownAtMs;
+  const shouldPushToTalkRelease = voiceWasOffOnKeyDown && !voicePermissionPending && (heldMs >= 280 || forceRelease) && localVoiceEnabled;
+  voiceKeyDownAtMs = 0;
+  voiceWasOffOnKeyDown = false;
+  if (shouldPushToTalkRelease) {
+    setVoiceMicEnabled(false);
+  }
+}
+
+function cleanupVoiceChatFull() {
+  const uid = getCurrentVoiceUid();
+  if (voiceProximityIntervalId) {
+    window.clearInterval(voiceProximityIntervalId);
+    voiceProximityIntervalId = null;
+  }
+
+  closeAllVoiceCalls();
+  remoteUserVoiceReadyCache.clear();
+  voiceCallFailedAtMap.clear();
+
+  if (voicePeerInstance) {
+    try {
+      voicePeerInstance.destroy();
+    } catch {}
+    voicePeerInstance = null;
+  }
+  voicePeerOpening = false;
+  localVoiceReady = false;
+  if (uid) {
+    setFirebaseUserVoiceReady(uid, false);
+  }
+
+  if (silentOscillatorNode) {
+    try {
+      silentOscillatorNode.stop();
+      silentOscillatorNode.disconnect();
+    } catch {}
+    silentOscillatorNode = null;
+  }
+  if (silentGainNode) {
+    try { silentGainNode.disconnect(); } catch {}
+    silentGainNode = null;
+  }
+  if (silentVoiceStream) {
+    silentVoiceStream.getTracks().forEach((t) => {
+      try { t.stop(); } catch {}
+    });
+    silentVoiceStream = null;
+  }
+  silentVoiceTrack = null;
+
+  if (voiceSourceNode) {
+    try { voiceSourceNode.disconnect(); } catch {}
+    voiceSourceNode = null;
+  }
+  if (voiceAnalyser) {
+    try { voiceAnalyser.disconnect(); } catch {}
+    voiceAnalyser = null;
+  }
+  voiceFreqData = null;
+  if (voiceAudioCtx) {
+    try { voiceAudioCtx.close(); } catch {}
+    voiceAudioCtx = null;
+  }
+  if (localVoiceStream) {
+    localVoiceStream.getTracks().forEach((t) => {
+      try { t.stop(); } catch {}
+    });
+    localVoiceStream = null;
+  }
+  localVoiceTrack = null;
+  localVoiceEnabled = false;
+  localIsSpeaking = false;
+  localSpeakingHoldUntilMs = 0;
+  voicePermissionPending = false;
+  voiceAutoplayBlocked = false;
+  voiceKeyDownAtMs = 0;
+  voiceWasOffOnKeyDown = false;
+  if (localSpeakingSprite) localSpeakingSprite.visible = false;
+  updateVoiceHudButton();
+  if (typeof cleanupRadioSystem === 'function') cleanupRadioSystem();
+}
+
+// --- RADIO WALKIE-TALKIE ENGINE (PEERJS + WEB AUDIO PTT TONE) ---
+const RADIO_PEER_PREFIX = 'priangan-radio-';
+let radioPeerInstance = null;
+let radioPeerOpening = false;
+let radioPeerReady = false;
+const radioPeers = new Map();
+const radioCallFailedAt = new Map();
+let radioSilentCtx = null;
+let radioSilentOsc = null;
+let radioSilentGain = null;
+let radioSilentStream = null;
+let radioSilentTrack = null;
+let radioMicStream = null;
+let radioMicTrack = null;
+let radioIntervalId = null;
+let radioToneCtx = null;
+
+const RADIO_OFFICIAL_CHANNELS = {
+  1: { label: 'Polres / Keamanan', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'polres' || rpState.orgId === 'polres' || rpState.orgId === 'bidang_keamanan')) },
+  2: { label: 'Medis RS / EMS', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'ems' || rpState.orgId === 'ems' || rpState.orgId === 'bidang_kesehatan')) },
+  3: { label: 'Pemerintah / Wali Kota', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'walikota' || rpState.orgId === 'pemkot' || rpState.orgId === 'bidang_tatakota' || rpState.orgId === 'bidang_keuangan')) },
+  4: { label: 'Dishub & Patroli Jalan', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'dishub' || rpState.orgId === 'dishub' || rpState.orgId === 'polres' || rpState.orgId === 'pemkot')) },
+  5: { label: 'Bengkel Resmi Kota', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'mekanik' || rpState.orgId === 'mekanik' || rpState.orgId === 'bengkel_pusat')) }
+};
+
+function getRadioChannelMeta(ch) {
+  const n = Math.max(1, Math.min(99, Math.round(Number(ch) || 0)));
+  if (n >= 1 && n <= 5) {
+    const spec = RADIO_OFFICIAL_CHANNELS[n];
+    return { ch: n, locked: true, label: spec ? spec.label : 'Instansi Resmi', allowed: spec ? spec.check() : isAdmin };
+  }
+  return { ch: n, locked: false, label: 'Saluran Publik / Komunitas', allowed: true };
+}
+
+function createRadioSilentStream() {
+  if (radioSilentStream && radioSilentTrack && radioSilentTrack.readyState === 'live') {
+    return radioSilentStream;
+  }
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!radioSilentCtx || radioSilentCtx.state === 'closed') {
+      radioSilentCtx = new AudioCtx();
+    }
+    const dest = radioSilentCtx.createMediaStreamDestination();
+    const osc = radioSilentCtx.createOscillator();
+    const gain = radioSilentCtx.createGain();
+    gain.gain.value = 0.0;
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start();
+    radioSilentOsc = osc;
+    radioSilentGain = gain;
+    radioSilentStream = dest.stream;
+    radioSilentTrack = radioSilentStream.getAudioTracks()[0] || null;
+    return radioSilentStream;
+  } catch {
+    return null;
+  }
+}
+
+function getRadioOutgoingStream() {
+  if (localRadioTransmitting && radioMicStream && radioMicTrack && radioMicTrack.readyState === 'live') {
+    return radioMicStream;
+  }
+  return createRadioSilentStream();
+}
+
+async function replaceRadioCallsTrack(track) {
+  if (!track) return;
+  const jobs = [];
+  radioPeers.forEach((p) => {
+    const pc = p.pc || p.call?.peerConnection;
+    if (!pc || typeof pc.getSenders !== 'function') return;
+    const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'audio') || pc.getSenders()[0];
+    if (sender && typeof sender.replaceTrack === 'function') {
+      jobs.push(sender.replaceTrack(track).catch(() => {}));
+    }
+  });
+  if (jobs.length > 0) await Promise.all(jobs);
+}
+
+function closeRadioPeer(pid) {
+  const p = radioPeers.get(pid);
+  if (!p) return;
+  radioPeers.delete(pid);
+  try { p.call?.close(); } catch {}
+  if (p.audioEl) {
+    try {
+      p.audioEl.pause();
+      p.audioEl.srcObject = null;
+      p.audioEl.remove();
+    } catch {}
+  }
+}
+
+function closeAllRadioPeers() {
+  Array.from(radioPeers.keys()).forEach((pid) => closeRadioPeer(pid));
+}
+
+function bindRadioCallHandlers(pid, call) {
+  const entry = {
+    pid,
+    call,
+    pc: call.peerConnection || null,
+    audioEl: null,
+    state: 'connecting'
+  };
+  radioPeers.set(pid, entry);
+
+  call.on('stream', (remoteStream) => {
+    if (radioPeers.get(pid) !== entry) return;
+    entry.state = 'connected';
+    radioCallFailedAt.delete(pid);
+    const audio = document.createElement('audio');
+    audio.autoplay = true;
+    audio.playsInline = true;
+    audio.muted = false;
+    audio.volume = 0.92;
+    audio.style.display = 'none';
+    document.body.appendChild(audio);
+    audio.srcObject = remoteStream;
+    audio.play().catch(() => {});
+    entry.audioEl = audio;
+    updateWalkieUI();
+  });
+  call.on('close', () => {
+    if (radioPeers.get(pid) === entry) {
+      closeRadioPeer(pid);
+      updateWalkieUI();
+    }
+  });
+  call.on('error', () => {
+    if (radioPeers.get(pid) === entry) {
+      entry.state = 'failed';
+      radioCallFailedAt.set(pid, Date.now());
+    }
+  });
+  return entry;
+}
+
+function initRadioPeerInstance() {
+  const uid = getCurrentVoiceUid();
+  if (!uid || !hasEnteredGame || localRadioChannel <= 0) return null;
+  createRadioSilentStream();
+  if (radioPeerInstance && !radioPeerInstance.destroyed) {
+    if (radioPeerInstance.open) {
+      radioPeerReady = true;
+      evaluateRadioChannelPeers();
+    }
+    return radioPeerInstance;
+  }
+  const PeerCtor = window.Peer;
+  if (typeof PeerCtor !== 'function') return null;
+  radioPeerOpening = true;
+  let peer = null;
+  try {
+    peer = new PeerCtor(RADIO_PEER_PREFIX + uid, { config: VOICE_RTC_CONFIG });
+  } catch {
+    radioPeerOpening = false;
+    radioPeerInstance = null;
+    updateWalkieUI();
+    return null;
+  }
+  radioPeerInstance = peer;
+
+  peer.on('open', () => {
+    if (radioPeerInstance !== peer) return;
+    radioPeerOpening = false;
+    radioPeerReady = true;
+    evaluateRadioChannelPeers();
+    updateWalkieUI();
+  });
+
+  peer.on('call', (call) => {
+    if (radioPeerInstance !== peer || localRadioChannel <= 0) {
+      try { call.close(); } catch {}
+      return;
+    }
+    const callerUid = String(call.peer || '').replace(RADIO_PEER_PREFIX, '');
+    if (!callerUid || callerUid === uid) {
+      try { call.close(); } catch {}
+      return;
+    }
+    const callerData = onlinePlayersMap.get(callerUid);
+    if (callerData && Number(callerData.radioChannel || 0) !== localRadioChannel) {
+      try { call.close(); } catch {}
+      return;
+    }
+    closeRadioPeer(callerUid);
+    const ent = bindRadioCallHandlers(callerUid, call);
+    const outStream = getRadioOutgoingStream();
+    try {
+      call.answer(outStream || undefined);
+    } catch {
+      closeRadioPeer(callerUid);
+      return;
+    }
+    if (call.peerConnection && !ent.pc) ent.pc = call.peerConnection;
+  });
+
+  peer.on('disconnected', () => {
+    if (radioPeerInstance !== peer) return;
+    radioPeerReady = false;
+    updateWalkieUI();
+    if (hasEnteredGame && localRadioChannel > 0 && !peer.destroyed) {
+      window.setTimeout(() => {
+        if (radioPeerInstance === peer && !peer.destroyed && peer.disconnected && hasEnteredGame && localRadioChannel > 0) {
+          try { peer.reconnect(); } catch {}
+        }
+      }, 1500);
+    }
+  });
+
+  peer.on('close', () => {
+    if (radioPeerInstance !== peer) return;
+    radioPeerOpening = false;
+    radioPeerReady = false;
+    updateWalkieUI();
+  });
+
+  peer.on('error', (err) => {
+    if (radioPeerInstance !== peer) return;
+    radioPeerOpening = false;
+    if (err && err.type === 'peer-unavailable') {
+      const m = String(err.message || '').match(/priangan-radio-([A-Za-z0-9_-]+)/);
+      if (m && m[1]) radioCallFailedAt.set(m[1], Date.now());
+    } else if (err && err.type === 'unavailable-id') {
+      radioPeerReady = false;
+      try { peer.destroy(); } catch {}
+      if (radioPeerInstance === peer) radioPeerInstance = null;
+    }
+    updateWalkieUI();
+  });
+  return peer;
+}
+
+function evaluateRadioChannelPeers() {
+  if (!hasEnteredGame || localRadioChannel <= 0) return;
+  const myUid = getCurrentVoiceUid();
+  if (!myUid) return;
+
+  radioPeers.forEach((_, pid) => {
+    const pData = onlinePlayersMap.get(pid);
+    if (!pData || Number(pData.radioChannel || 0) !== localRadioChannel) {
+      closeRadioPeer(pid);
+    }
+  });
+
+  if (!radioPeerReady || !radioPeerInstance || radioPeerInstance.destroyed || !radioPeerInstance.open) return;
+  const outStream = getRadioOutgoingStream();
+  if (!outStream) return;
+  const now = Date.now();
+
+  onlinePlayersMap.forEach((pData, pid) => {
+    if (!pid || pid === myUid) return;
+    if (Number(pData?.radioChannel || 0) !== localRadioChannel) return;
+    if (myUid < pid) {
+      const existing = radioPeers.get(pid);
+      if (existing) {
+        if (existing.state === 'failed' && now - (radioCallFailedAt.get(pid) || 0) >= 6000) {
+          closeRadioPeer(pid);
+        } else {
+          return;
+        }
+      }
+      try {
+        const call = radioPeerInstance.call(RADIO_PEER_PREFIX + pid, outStream);
+        if (call) bindRadioCallHandlers(pid, call);
+      } catch {
+        radioCallFailedAt.set(pid, now);
+      }
+    }
+  });
+  updateWalkieUI();
+}
+
+function setRadioChannel(nextCh) {
+  const n = Math.round(Number(nextCh) || 0);
+  if (n <= 0) {
+    if (localRadioTransmitting) setRadioTransmitActive(false, true);
+    localRadioChannel = 0;
+    closeAllRadioPeers();
+    if (radioIntervalId) {
+      window.clearInterval(radioIntervalId);
+      radioIntervalId = null;
+    }
+    syncLocalPlayer(performance.now(), true);
+    updateWalkieUI();
+    return true;
+  }
+  const clamped = Math.max(1, Math.min(99, n));
+  const meta = getRadioChannelMeta(clamped);
+  if (!meta.allowed) {
+    showToast(`🔒 CH ${String(clamped).padStart(2, '0')} (${meta.label}) khusus petugas On-Duty instansi terkait!`, true);
+    return false;
+  }
+  if (localRadioTransmitting) setRadioTransmitActive(false, true);
+  if (localRadioChannel !== clamped) {
+    closeAllRadioPeers();
+  }
+  localRadioChannel = clamped;
+  if (walkieChInputEl) walkieChInputEl.value = String(clamped);
+  if (walkiePresetSelectEl) {
+    const hasOpt = Array.from(walkiePresetSelectEl.options).some((o) => Number(o.value) === clamped);
+    if (hasOpt) walkiePresetSelectEl.value = String(clamped);
+  }
+  playRadioTone('start');
+  initRadioPeerInstance();
+  if (!radioIntervalId) {
+    radioIntervalId = window.setInterval(evaluateRadioChannelPeers, 2000);
+  }
+  syncLocalPlayer(performance.now(), true);
+  evaluateRadioChannelPeers();
+  updateWalkieUI();
+  showToast(`📻 Radio disetel ke CH ${String(clamped).padStart(2, '0')} (${meta.label}).`);
+  return true;
+}
+
+function enforceRadioChannelAccess() {
+  if (localRadioChannel >= 1 && localRadioChannel <= 5) {
+    const meta = getRadioChannelMeta(localRadioChannel);
+    if (!meta.allowed) {
+      showToast(`📻 Akses CH ${String(localRadioChannel).padStart(2, '0')} dinonaktifkan karena tidak lagi On-Duty.`, true);
+      setRadioChannel(0);
+    }
+  }
+}
+
+async function setRadioTransmitActive(active, silentTone = false) {
+  if (!active) {
+    if (!localRadioTransmitting) return;
+    localRadioTransmitting = false;
+    if (radioMicTrack) radioMicTrack.enabled = false;
+    if (radioSilentTrack) await replaceRadioCallsTrack(radioSilentTrack);
+    if (!silentTone) playRadioTone('end');
+    syncLocalPlayer(performance.now(), true);
+    updateWalkieUI();
+    return;
+  }
+  if (localRadioChannel <= 0 || !hasEnteredGame) return;
+  const meta = getRadioChannelMeta(localRadioChannel);
+  if (!meta.allowed) {
+    enforceRadioChannelAccess();
+    return;
+  }
+  playRadioTone('start');
+  if (!radioMicTrack || radioMicTrack.readyState !== 'live') {
+    try {
+      if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
+        const cloned = localVoiceTrack.clone();
+        cloned.enabled = true;
+        radioMicTrack = cloned;
+        radioMicStream = new MediaStream([cloned]);
+      } else if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const s = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        radioMicStream = s;
+        radioMicTrack = s.getAudioTracks()[0] || null;
+      }
+    } catch {
+      showToast('🎤 Izin mikrofon diperlukan untuk berbicara di Walkie-Talkie.', true);
+      return;
+    }
+  }
+  if (radioMicTrack) radioMicTrack.enabled = true;
+  localRadioTransmitting = true;
+  if (radioMicTrack) await replaceRadioCallsTrack(radioMicTrack);
+  syncLocalPlayer(performance.now(), true);
+  updateWalkieUI();
+}
+
+function updateWalkieUI() {
+  const isOn = localRadioChannel > 0;
+  const chStr = isOn ? `CH ${String(localRadioChannel).padStart(2, '0')}` : 'OFF';
+  const meta = isOn ? getRadioChannelMeta(localRadioChannel) : null;
+  if (walkieFreqDisplayEl) walkieFreqDisplayEl.textContent = chStr;
+  if (walkieChannelBadgeEl) {
+    walkieChannelBadgeEl.textContent = isOn
+      ? (meta.locked ? '🔒 TERKUNCI INSTANSI' : '🌐 PUBLIK')
+      : 'Radio Mati';
+  }
+  if (walkieChannelDescEl) {
+    walkieChannelDescEl.textContent = isOn
+      ? meta.label
+      : 'Pilih frekuensi CH 01–99 lalu tekan On / Set.';
+  }
+  if (walkiePowerBtnEl) {
+    walkiePowerBtnEl.textContent = isOn ? 'Matikan' : 'On / Set';
+    walkiePowerBtnEl.className = isOn ? 'btn-danger' : 'btn-primary';
+  }
+  if (walkiePttBtnEl) {
+    walkiePttBtnEl.disabled = !isOn;
+    walkiePttBtnEl.classList.toggle('is-transmitting', localRadioTransmitting);
+    walkiePttBtnEl.textContent = localRadioTransmitting
+      ? '📡 MENGIRIM SUARA... (Lepas untuk berhenti)'
+      : '🎙️ TAHAN UNTUK BICARA [N]';
+  }
+  if (hudRadioBtnEl) {
+    hudRadioBtnEl.textContent = isOn ? `📻 ${chStr}` : '📻 HT';
+    hudRadioBtnEl.classList.toggle('is-radio-live', isOn);
+    hudRadioBtnEl.classList.toggle('is-active', isWalkieOpen);
+  }
+
+  const listeners = [];
+  let activeSpeakers = [];
+  if (isOn) {
+    listeners.push({ name: rpState.playerName, tx: localRadioTransmitting, isMe: true });
+    if (localRadioTransmitting) activeSpeakers.push(rpState.playerName);
+    onlinePlayersMap.forEach((p, uid) => {
+      if (uid === myPlayerId) return;
+      if (Number(p?.radioChannel || 0) === localRadioChannel) {
+        const nm = p?.name || 'Warga';
+        const tx = Boolean(p?.radioTransmitting);
+        listeners.push({ name: nm, tx, isMe: false });
+        if (tx) activeSpeakers.push(nm);
+      }
+    });
+  }
+  if (walkieTxStatusEl) {
+    if (!isOn) {
+      walkieTxStatusEl.textContent = 'Siaga · 0 rekan di frekuensi';
+    } else if (activeSpeakers.length > 0) {
+      walkieTxStatusEl.textContent = `🔊 Bicara: ${activeSpeakers.join(', ')}`;
+    } else {
+      walkieTxStatusEl.textContent = `Standby · ${listeners.length} personel di ${chStr}`;
+    }
+  }
+  if (walkieListenersListEl) {
+    walkieListenersListEl.innerHTML = '';
+    if (listeners.length > 0) {
+      listeners.forEach((l) => {
+        const row = document.createElement('div');
+        row.textContent = `${l.tx ? '🎙️' : '•'} ${l.name}${l.isMe ? ' (Anda)' : ''}`;
+        walkieListenersListEl.appendChild(row);
+      });
+    }
+  }
+}
+
+function toggleWalkiePanel(forceOpen = null) {
+  if (!hasEnteredGame) return;
+  isWalkieOpen = forceOpen === null ? !isWalkieOpen : Boolean(forceOpen);
+  if (isWalkieOpen) {
+    closeHudMenuDrawer();
+    if (!isMobileTouchMode && document.pointerLockElement === canvas && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch {}
+    }
+    updateWalkieUI();
+  }
+  if (walkiePanelEl) walkiePanelEl.classList.toggle('is-open', isWalkieOpen);
+  if (hudRadioBtnEl) hudRadioBtnEl.classList.toggle('is-active', isWalkieOpen);
+}
+
+function cleanupRadioSystem() {
+  if (radioIntervalId) {
+    window.clearInterval(radioIntervalId);
+    radioIntervalId = null;
+  }
+  localRadioTransmitting = false;
+  localRadioChannel = 0;
+  closeAllRadioPeers();
+  radioCallFailedAt.clear();
+  if (radioPeerInstance) {
+    try { radioPeerInstance.destroy(); } catch {}
+    radioPeerInstance = null;
+  }
+  radioPeerOpening = false;
+  radioPeerReady = false;
+  if (radioMicStream) {
+    radioMicStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+    radioMicStream = null;
+  }
+  radioMicTrack = null;
+  if (radioSilentOsc) {
+    try { radioSilentOsc.stop(); radioSilentOsc.disconnect(); } catch {}
+    radioSilentOsc = null;
+  }
+  if (radioSilentStream) {
+    radioSilentStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+    radioSilentStream = null;
+  }
+  radioSilentTrack = null;
+  updateWalkieUI();
+}
+
+function adminApplyCharacterToPlayer(targetUid, payload) {
+  if (!isAdmin) return false;
+  const uid = String(targetUid || myPlayerId || '').trim();
+  if (!uid || !payload || typeof payload !== 'object') return false;
+
+  const safeApp = normalizeAppearance(payload.appearance || payload, payload);
+  const safeSkinHex = (SKIN_TONE_MAP[safeApp.skinTone] && SKIN_TONE_MAP[safeApp.skinTone].hex) || '#ecc19e';
+  const safeOutfitId = FASHION_TOPS.some((t) => t.id === payload.outfitId) ? payload.outfitId : 'kaos';
+  const safeBottomId = FASHION_BOTTOMS.some((b) => b.id === payload.bottomId) ? payload.bottomId : 'default';
+  const safeHatType = FASHION_HATS.some((h) => h.id === payload.hatType) ? payload.hatType : 'none';
+  const safeBagType = BAG_OPTIONS.some((b) => b.id === payload.bagType) ? payload.bagType : 'none';
+  const safeTopColor = sanitizeHexColor(payload.topColor || payload.shirtColor, DEFAULT_RP_STATE.topColor);
+  const safeBottomColor = sanitizeHexColor(payload.bottomColor, DEFAULT_RP_STATE.bottomColor);
+  const safeShoeColor = sanitizeHexColor(payload.shoeColor, DEFAULT_RP_STATE.shoeColor || '#1e293b');
+
+  const patch = {
+    appearance: { ...safeApp },
+    gender: safeApp.gender,
+    hairStyle: safeApp.hairStyle,
+    glassesType: safeApp.glasses || 'none',
+    skinColor: safeSkinHex,
+    outfitId: safeOutfitId,
+    bottomId: safeBottomId,
+    hatType: safeHatType,
+    bagType: safeBagType,
+    topColor: safeTopColor,
+    shirtColor: safeTopColor,
+    bottomColor: safeBottomColor,
+    shoeColor: safeShoeColor
+  };
+
+  if (uid === myPlayerId) {
+    Object.assign(rpState, patch);
+    if (player) updateCharacterAppearance(player, rpState);
+    saveRpState(true);
+    syncLocalPlayer(performance.now(), true);
+    return true;
+  }
+
+  // Update visual lokal langsung untuk pemain target di layar admin
+  const prevOnline = onlinePlayersMap.get(uid) || {};
+  const merged = { ...prevOnline, ...patch };
+  onlinePlayersMap.set(uid, merged);
+  const rpEntry = remotePlayers.get(uid);
+  if (rpEntry && rpEntry.rig) {
+    updateCharacterAppearance(rpEntry.rig, merged);
+  }
+
+  // Sinkron real-time ke Firebase RTDB
+  if (fbApi && fbDb) {
+    fbApi.update(fbApi.ref(fbDb, `players/${uid}`), { ...patch, updatedAt: Date.now() }).catch(() => {});
+    fbApi.push(fbApi.ref(fbDb, `admin_actions/${uid}`), {
+      type: 'admin_set_appearance',
+      by: rpState.playerName || 'Admin',
+      ...patch,
+      createdAt: Date.now()
+    }).catch(() => {});
+  }
+  return true;
+}
+
+Object.defineProperties(window.Priangan, {
+  peer: { get: () => voicePeerInstance, configurable: true },
+  voicePeer: { get: () => voicePeerInstance, configurable: true },
+  radioPeer: { get: () => radioPeerInstance, configurable: true },
+  voicePeers: { get: () => voicePeers, configurable: true },
+  radioPeers: { get: () => radioPeers, configurable: true }
+});
+Object.assign(window.Priangan, {
+  initNetwork: initFirebaseCore,
+  initVoicePeerInstance,
+  initRadioPeerInstance,
+  evaluateVoiceProximity,
+  evaluateRadioChannelPeers,
+  setRadioChannel,
+  enforceRadioChannelAccess,
+  setRadioTransmitActive,
+  cleanupVoiceChatFull,
+  cleanupRadioSystem,
+  toggleVoiceMic,
+  getRadioChannelMeta,
+  adminApplyCharacterToPlayer,
+  DEFAULT_SPAWN_POS,
+  sanitizeLastPos,
+  captureCurrentLastPos,
+  syncLastPosToFirebase,
+  loadLastPosBackup,
+  resolveSpawnPosForUser,
+  executeMoneyTransaction,
+  transferBetweenCashAndBank
+});
+window.setRadioChannel = setRadioChannel;
+window.toggleVoiceMic = toggleVoiceMic;
+window.handleLogout = handleLogout;
+window.performPlayerResign = performPlayerResign;
+window.rejectPendingInvite = rejectPendingInvite;
+window.adminApplyCharacterToPlayer = adminApplyCharacterToPlayer;

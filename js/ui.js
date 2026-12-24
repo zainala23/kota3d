@@ -1,8 +1,315 @@
 // =========================================================================
-// js/voice-and-ui.js — PeerJS Proximity Voice, Priangan Phone, Radio Walkie-Talkie, HUD, Admin & Kontrol
+// js/ui.js — Pembuatan Dinamis HUD, Menu Collapsible, KTP/SIM, Phone, Walkie, Admin & Kontrol
 // =========================================================================
 window.Priangan = window.Priangan || {};
 
+// =========================================================================
+// PEMBANGUN DOM DINAMIS (HUD, Menu Collapsible, Phone, Walkie, KTP/SIM, Admin & Modal)
+// =========================================================================
+const PRIANGAN_UI_TEMPLATE = "<!-- Tombol Menu Utama Kompak Pojok Kiri Atas & Laci Menu (PC & HP) -->\n  <nav class=\"hud-quick-bar\" id=\"hud-quick-bar\" aria-label=\"Menu Kota\">\n    <div class=\"hud-top-left-row\">\n      <button type=\"button\" class=\"hud-menu-toggle\" id=\"hud-menu-toggle\" aria-expanded=\"false\" aria-controls=\"hud-menu-drawer\" title=\"Buka Menu Kota\">☰ Menu</button>\n      <div class=\"hud-clock-chip\" id=\"hud-city-clock\" title=\"Waktu Kota Tersinkronisasi Server\">☀️ 08:00 · Pagi</div>\n      <button type=\"button\" class=\"hud-icon-pill-btn\" id=\"hud-phone-btn\" title=\"Buka Priangan Phone [P]\" aria-label=\"Priangan Phone\">📱 HP [P]</button>\n      <button type=\"button\" class=\"hud-icon-pill-btn\" id=\"hud-radio-btn\" title=\"Buka Radio Walkie-Talkie\" aria-label=\"Radio Walkie-Talkie\">📻 HT</button>\n      <div class=\"emote-picker-wrap\">\n        <button type=\"button\" class=\"hud-icon-pill-btn\" id=\"hud-emote-btn\" title=\"Ekspresi &amp; Pose Nongkrong\" aria-label=\"Pose Emote\" aria-expanded=\"false\">🕺 Pose</button>\n        <div class=\"emote-picker-pop\" id=\"emote-picker-pop\" role=\"menu\"></div>\n      </div>\n      <div class=\"hud-voice-status-chip\" id=\"hud-voice-status-chip\" role=\"status\" aria-live=\"polite\"></div>\n      <button type=\"button\" class=\"hud-audio-unlock-btn is-visible\" id=\"hud-audio-unlock-btn\" title=\"Izinkan pemutaran suara warga di perangkat ini\">🔊 Aktifkan Audio Warga</button>\n    </div>\n    <div class=\"hud-menu-drawer\" id=\"hud-menu-drawer\" role=\"menu\">\n      <button type=\"button\" class=\"qbtn qbtn-inv\" id=\"qbtn-inventory\" title=\"Tas Warga [B]\" aria-label=\"Tas Warga\"><span>🎒</span><span class=\"qbtn-label\">Tas [B]</span></button>\n      <button type=\"button\" class=\"qbtn qbtn-job\" id=\"qbtn-job-menu\" title=\"Menu Kerja &amp; Layanan [J]\" aria-label=\"Menu Kerja\"><span>💼</span><span class=\"qbtn-label\">Kerja [J]</span></button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-gps\" title=\"Navigasi Lokasi (GPS) [M]\" aria-label=\"Navigasi Lokasi GPS\"><span>📍</span><span class=\"qbtn-label\">GPS [M]</span></button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-org\" title=\"Organisasi & Instansi [O]\" aria-label=\"Organisasi & Instansi\">\n        <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <path d=\"M3 21h18\" />\n          <path d=\"M5 21V7l8-4v18\" />\n          <path d=\"M19 21V11l-6-4\" />\n          <path d=\"M9 9v.01M9 12v.01M9 15v.01M9 18v.01\" />\n        </svg>\n        <span class=\"qbtn-label\">Instansi [O]</span>\n      </button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-transfer\" title=\"Transfer Uang Antar-Warga [K]\" aria-label=\"Transfer Uang\"><span>💸</span><span class=\"qbtn-label\">Transfer [K]</span></button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-vehicle\" title=\"Garasi &amp; Kendaraan [G]\" aria-label=\"Garasi Kendaraan\"><span>🚗</span><span class=\"qbtn-label\">Garasi [G]</span></button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-house\" title=\"Rumah Pribadi &amp; Properti Kota\" aria-label=\"Rumah Pribadi\"><span>🏠</span><span class=\"qbtn-label\">Rumah</span></button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-players\" title=\"Warga Online [Tab]\" aria-label=\"Warga Online\">\n        <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <path d=\"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2\" />\n          <circle cx=\"9\" cy=\"7\" r=\"4\" />\n          <path d=\"M23 21v-2a4 4 0 0 0-3-3.87\" />\n          <path d=\"M16 3.13a4 4 0 0 1 0 7.75\" />\n        </svg>\n        <span class=\"qbtn-label\">Warga [Tab]</span>\n      </button>\n      <button type=\"button\" class=\"qbtn-voice\" id=\"qbtn-voice\" title=\"Proximity Voice Chat [V] — Klik atau tahan V untuk bicara\" aria-pressed=\"false\">🔇 Mic Off</button>\n      <div class=\"hud-voice-drawer-status\" id=\"hud-voice-drawer-status\" role=\"status\" aria-live=\"polite\"></div>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-chat\" title=\"Tampilkan / Sembunyikan Chat [T]\" aria-label=\"Toggle Chat\">\n        <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\" />\n        </svg>\n        <span class=\"qbtn-label\">Chat [T]</span>\n      </button>\n      <button type=\"button\" class=\"qbtn-mode-hp\" id=\"qbtn-touch-mode\" title=\"Aktifkan / Matikan Mode HP (Layar Sentuh)\" aria-pressed=\"false\">Mode HP</button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-fullscreen\" title=\"Masuk Layar Penuh (Fullscreen)\" aria-label=\"Toggle Layar Penuh\" aria-pressed=\"false\">⛶ Layar Penuh</button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-hide-hud\" title=\"Mode Bersih / Sembunyikan HUD [H]\" aria-label=\"Sembunyikan HUD\">\n        <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <path d=\"M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z\" />\n          <circle cx=\"12\" cy=\"12\" r=\"3\" />\n        </svg>\n        <span class=\"qbtn-label\">Sembunyi HUD</span>\n      </button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-guide\" title=\"Panduan Warga Baru\" aria-label=\"Panduan Warga Baru\"><span>📖</span><span class=\"qbtn-label\">Panduan</span></button>\n      <button type=\"button\" class=\"qbtn\" id=\"qbtn-settings\" title=\"Pengaturan [Esc]\" aria-label=\"Pengaturan\">\n        <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <circle cx=\"12\" cy=\"12\" r=\"3\" />\n          <path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z\" />\n        </svg>\n        <span class=\"qbtn-label\">Pengaturan</span>\n      </button>\n      <button type=\"button\" class=\"qbtn tata-ruang-only-ui\" id=\"qbtn-tata-ruang\" title=\"Tata Ruang &amp; Pemekaran Kota [Y]\" aria-label=\"Tata Ruang Kota\"><span>🏗️</span><span class=\"qbtn-label\">Tata Ruang</span></button>\n      <button type=\"button\" class=\"qbtn is-admin-qbtn admin-only-ui\" id=\"qbtn-admin\" title=\"Panel Admin [F2]\" aria-label=\"Panel Admin\">\n        <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n          <path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\" />\n        </svg>\n        <span class=\"qbtn-label\">Admin [F2]</span>\n      </button>\n    </div>\n  </nav>\n\n  <!-- Pengingat Orientasi Landscape untuk HP Tegak (Portrait) -->\n  <div class=\"portrait-hint\" id=\"portrait-hint\" role=\"status\">\n    <span>Putar layar ke posisi mendatar (Landscape) untuk pengalaman terbaik</span>\n    <button type=\"button\" class=\"portrait-hint-close\" id=\"portrait-hint-close\" aria-label=\"Tutup pengingat\">✕</button>\n  </div>\n\n  <!-- Overlay Kontrol Layar Sentuh (Virtual Joystick + Tombol Aksi) -->\n  <div class=\"touch-controls-layer\" id=\"touch-controls-layer\" aria-label=\"Kontrol Layar Sentuh\">\n    <div class=\"touch-joystick-base\" id=\"touch-joystick-base\">\n      <div class=\"touch-joystick-knob\" id=\"touch-joystick-knob\"></div>\n    </div>\n    <div class=\"touch-actions\">\n      <div class=\"touch-context-row\">\n        <button type=\"button\" class=\"touch-ctx-btn is-scooter\" id=\"touch-btn-scooter\">Naik Motor [F]</button>\n        <button type=\"button\" class=\"touch-ctx-btn is-interact\" id=\"touch-btn-interact\">Interaksi [E]</button>\n      </div>\n      <div class=\"touch-primary-row\">\n        <button type=\"button\" class=\"touch-action-btn is-sprint\" id=\"touch-btn-sprint\" aria-pressed=\"false\">\n          <span>Lari</span>\n        </button>\n        <button type=\"button\" class=\"touch-action-btn is-jump\" id=\"touch-btn-jump\">\n          <svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n            <path d=\"M12 19V5\" />\n            <path d=\"m5 12 7-7 7 7\" />\n          </svg>\n          <span id=\"touch-jump-label\">Lompat</span>\n        </button>\n      </div>\n    </div>\n  </div>\n\n  <!-- Kontainer Atas Tengah (Keluar Gedung, Navigasi, Darurat Medis & Mode Tata Ruang) -->\n  <div class=\"hud-tc-stack\" id=\"hud-tc-stack\">\n    <button type=\"button\" class=\"interior-exit-hud-btn\" id=\"interior-exit-hud-btn\" title=\"Keluar dari gedung ke kota [E / X]\">🚪 Keluar dari Gedung [X]</button>\n    <div class=\"nav-banner\" id=\"nav-banner\" aria-live=\"polite\">\n      <div class=\"nav-arrow\" id=\"nav-arrow\">&#8593;</div>\n      <div class=\"nav-info\">\n        <div class=\"nav-label\" id=\"nav-label\">Menuju Lokasi</div>\n        <div class=\"nav-dist\" id=\"nav-dist\">Jarak: 0 m</div>\n      </div>\n      <button type=\"button\" class=\"nav-cancel\" id=\"nav-cancel-btn\">Batal</button>\n    </div>\n    <div class=\"medic-alert-banner\" id=\"medic-alert-banner\" role=\"status\">\n      <span id=\"medic-alert-text\">DARURAT MEDIS: Warga membutuhkan pertolongan!</span>\n      <button type=\"button\" class=\"alert-banner-btn\" id=\"medic-alert-nav-btn\">Arahkan</button>\n    </div>\n    <div class=\"downed-banner\" id=\"downed-banner\" role=\"alert\">\n      <span id=\"downed-timer-text\">Anda pingsan! Menunggu Paramedis...</span>\n      <button type=\"button\" class=\"alert-banner-btn\" id=\"downed-respawn-btn\" disabled>Tunggu 20d</button>\n    </div>\n    <div class=\"cuffed-banner\" id=\"cuffed-banner\" role=\"status\">\n      <span id=\"cuffed-timer-text\">Anda diborgol petugas keamanan</span>\n    </div>\n    <div class=\"crime-alert-banner\" id=\"crime-alert-banner\" role=\"alert\">\n      <span id=\"crime-alert-text\">🚨 ALARM KRIMINAL: Laporan kejahatan terdeteksi!</span>\n      <button type=\"button\" class=\"crime-alert-nav-btn\" id=\"crime-alert-nav-btn\">Kejar TKP</button>\n    </div>\n    <div class=\"tata-ruang-badge\" id=\"tata-ruang-badge\" role=\"status\">\n      <span>🏗️ Mode Tata Ruang Aktif · Marker Kavling Terlihat</span>\n      <button type=\"button\" class=\"crime-alert-nav-btn\" id=\"tata-ruang-panel-open-btn\">Panel Tata Ruang</button>\n    </div>\n    <div class=\"hud-policy-banner\" id=\"hud-policy-banner\" role=\"status\"></div>\n    <div class=\"race-hud-chip\" id=\"race-hud-chip\" role=\"status\">🏁 Time Trial Sirkuit · 0.0d · Checkpoint 1/4</div>\n  </div>\n\n  <!-- HUD Status Warga Priangan Baru Ringkas & Semi-Transparan (Pojok Kanan Atas) -->\n  <aside class=\"hud-rp\" aria-label=\"Status Warga Priangan Baru\">\n    <div class=\"hud-identity-row\">\n      <span class=\"hud-player-name\" id=\"hud-name-text\">Warga</span>\n      <span class=\"hud-role-pill\" id=\"hud-job-text\">Warga</span>\n    </div>\n\n    <div class=\"stat-mini-grid\">\n      <div class=\"stat-mini-item\" title=\"Kesehatan (HP)\">\n        <div class=\"stat-mini-head\">\n          <span class=\"stat-mini-icon\" aria-hidden=\"true\">❤️</span>\n          <span class=\"stat-val\" id=\"hud-hp-text\">100%</span>\n        </div>\n        <div class=\"stat-track\">\n          <div class=\"stat-fill hp\" id=\"hud-hp-bar\" style=\"width: 100%;\"></div>\n        </div>\n      </div>\n\n      <div class=\"stat-mini-item\" title=\"Kelaparan (Hunger)\">\n        <div class=\"stat-mini-head\">\n          <span class=\"stat-mini-icon\" aria-hidden=\"true\">🍗</span>\n          <span class=\"stat-val\" id=\"hud-hunger-text\">100%</span>\n        </div>\n        <div class=\"stat-track\">\n          <div class=\"stat-fill hunger\" id=\"hud-hunger-bar\" style=\"width: 100%;\"></div>\n        </div>\n      </div>\n\n      <div class=\"stat-mini-item\" title=\"Kehausan (Thirst)\">\n        <div class=\"stat-mini-head\">\n          <span class=\"stat-mini-icon\" aria-hidden=\"true\">💧</span>\n          <span class=\"stat-val\" id=\"hud-thirst-text\">100%</span>\n        </div>\n        <div class=\"stat-track\">\n          <div class=\"stat-fill thirst\" id=\"hud-thirst-bar\" style=\"width: 100%;\"></div>\n        </div>\n      </div>\n\n      <div class=\"stat-mini-item\" title=\"Stamina &amp; Energi\">\n        <div class=\"stat-mini-head\">\n          <span class=\"stat-mini-icon\" aria-hidden=\"true\">⚡</span>\n          <span class=\"stat-val\" id=\"hud-stamina-text\">100%</span>\n        </div>\n        <div class=\"stat-track\">\n          <div class=\"stat-fill stamina\" id=\"hud-stamina-bar\" style=\"width: 100%;\"></div>\n        </div>\n      </div>\n    </div>\n\n    <hr class=\"money-divider\" />\n\n    <div class=\"money-compact-grid\">\n      <div class=\"money-cell\">\n        <span class=\"money-label\">Rp</span>\n        <span class=\"money-amount\" id=\"hud-cash-text\">Rp 50.000</span>\n      </div>\n      <div class=\"money-cell is-bank\">\n        <span class=\"money-label\">ATM</span>\n        <span class=\"money-amount bank\" id=\"hud-bank-text\">Rp 250.000</span>\n      </div>\n    </div>\n\n    <div class=\"hud-role-row\">\n      <span class=\"hud-role-rank\" id=\"hud-org-text\">Warga Biasa</span>\n      <span class=\"hud-duty-chip\" id=\"hud-duty-chip\">ON DUTY</span>\n    </div>\n  </aside>\n\n  <div class=\"ann-banner\" id=\"ann-banner\" role=\"alert\" aria-live=\"assertive\">\n    <div class=\"ann-title\" id=\"ann-title\">PENGUMUMAN SERVER</div>\n    <div class=\"ann-text\" id=\"ann-text\"></div>\n  </div>\n\n  <!-- Kontainer Status Pojok Kanan Bawah (Flex Vertikal Anti-Tumpuk) -->\n  <div class=\"hud-br-stack\" id=\"hud-br-stack\">\n    <div class=\"fly-badge\" id=\"fly-badge\">Mode Terbang / Noclip Aktif · Spasi Naik · C Turun</div>\n    <div class=\"vehicle-badge\" id=\"vehicle-badge\">Motor Matic · 0 km/j</div>\n    <div class=\"fps-counter\" id=\"fps-counter\" aria-live=\"off\">60 FPS</div>\n    <div class=\"network-badge\" id=\"network-badge\">Status: Offline Mode (Isi Config Firebase untuk Online)</div>\n  </div>\n\n  <!-- Kotak Chat Roleplay (Pojok Kiri Bawah) -->\n  <section class=\"chat-box\" id=\"chat-box\" aria-label=\"Chat Roleplay Priangan Baru\">\n    <div class=\"chat-messages\" id=\"chat-messages\"></div>\n    <div class=\"chat-hint\" id=\"chat-hint\"></div>\n    <div class=\"chat-channel-row\" id=\"chat-channel-row\">\n      <div class=\"chat-channel-btns\">\n        <button type=\"button\" class=\"chat-channel-btn is-active\" id=\"chat-ch-ic\" data-channel=\"ic\">[IC / Ngomong Dekat]</button>\n        <button type=\"button\" class=\"chat-channel-btn\" id=\"chat-ch-global\" data-channel=\"global\">[Warga / Global]</button>\n      </div>\n      <span class=\"chat-channel-meta\" id=\"chat-channel-meta\">Radius &lt; 15m · Bubble 5d</span>\n    </div>\n    <form class=\"chat-input-row\" id=\"chat-form\">\n      <input\n        type=\"text\"\n        class=\"chat-input\"\n        id=\"chat-input\"\n        maxlength=\"160\"\n        autocomplete=\"off\"\n        placeholder=\"Ngomong dekat (<15m), /me, /do...\"\n      />\n      <button type=\"submit\" class=\"chat-send-btn\">Kirim</button>\n      <button type=\"button\" class=\"chat-close-btn\" id=\"chat-close-btn\" title=\"Tutup [Esc]\" aria-label=\"Tutup chat\">✕</button>\n    </form>\n  </section>\n\n  <!-- Daftar Warga Online (Tahan TAB atau Tombol Warga di HP) -->\n  <div class=\"player-list-overlay\" id=\"player-list-overlay\" aria-label=\"Daftar Pemain Online\">\n    <div class=\"player-list-card\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\">Warga Online Kota Priangan Baru</h2>\n          <p class=\"modal-desc\" id=\"player-list-meta\">1 Warga di Alun-Alun Priangan Baru</p>\n        </div>\n        <div style=\"display: flex; gap: 6px; align-items: center;\">\n          <button type=\"button\" class=\"btn-gold\" id=\"player-list-transfer-btn\" style=\"padding: 6px 10px; font-size: 12px;\">💸 Transfer Uang</button>\n          <button type=\"button\" class=\"modal-close\" id=\"player-list-close-btn\" title=\"Tutup [TAB]\" aria-label=\"Tutup daftar warga\">✕</button>\n        </div>\n      </div>\n      <div class=\"menu-list scroll-list\" id=\"player-list-body\" style=\"max-height: 56vh;\"></div>\n    </div>\n  </div>\n\n  <!-- Layar Login Akun Permanen (Google & Email/Password + Buat Karakter Baru) -->\n  <div class=\"login-backdrop is-open\" id=\"login-overlay\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"login-title\">\n    <div class=\"login-card\">\n      <h1 class=\"login-title\" id=\"login-title\">Kota Priangan Baru 3D RP</h1>\n      <p class=\"login-subtitle\" id=\"login-subtitle\">Masuk atau daftar akun untuk menyimpan uang, pangkat, dan progres karakter secara permanen.</p>\n\n      <div class=\"login-status-note\" id=\"login-status-note\"></div>\n      <div class=\"login-error\" id=\"login-error\"></div>\n\n      <!-- Langkah 1: Login Google / Email & Password -->\n      <div class=\"login-step is-active\" id=\"login-auth-step\">\n        <button type=\"button\" class=\"btn-google\" id=\"google-login-btn\">\n          <svg width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" aria-hidden=\"true\">\n            <path fill=\"#EA4335\" d=\"M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z\"/>\n            <path fill=\"#4285F4\" d=\"M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z\"/>\n            <path fill=\"#FBBC05\" d=\"M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.01 24.01 0 0 0 0 21.56l7.98-6.19z\"/>\n            <path fill=\"#34A853\" d=\"M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z\"/>\n          </svg>\n          <span>Masuk dengan Akun Google</span>\n        </button>\n\n        <div class=\"login-divider\">atau gunakan Email &amp; Password</div>\n\n        <form id=\"email-auth-form\">\n          <div class=\"login-field\">\n            <label class=\"login-label\" for=\"auth-email-input\">Email</label>\n            <input\n              type=\"email\"\n              class=\"login-input\"\n              id=\"auth-email-input\"\n              autocomplete=\"email\"\n              required\n              placeholder=\"warga@prianganbaru.id\"\n            />\n          </div>\n          <div class=\"login-field\">\n            <label class=\"login-label\" for=\"auth-password-input\">Password</label>\n            <input\n              type=\"password\"\n              class=\"login-input\"\n              id=\"auth-password-input\"\n              autocomplete=\"current-password\"\n              required\n              minlength=\"6\"\n              placeholder=\"Minimal 6 karakter\"\n            />\n          </div>\n          <div class=\"login-btn-row\">\n            <button type=\"submit\" class=\"btn-primary\" id=\"email-login-btn\">Masuk (Login)</button>\n            <button type=\"button\" class=\"btn-secondary\" id=\"email-register-btn\">Daftar Akun Baru</button>\n          </div>\n        </form>\n      </div>\n\n      <!-- Langkah 2: Pembuatan Karakter Pertama Kali (Jika users/{uid} belum ada) -->\n      <div class=\"login-step\" id=\"login-char-step\">\n        <div class=\"char-account-bar\">\n          <span id=\"char-account-label\">Akun terverifikasi</span>\n          <button type=\"button\" class=\"char-account-switch\" id=\"char-switch-account-btn\">Ganti Akun</button>\n        </div>\n        <form id=\"char-create-form\">\n          <div class=\"login-field\">\n            <label class=\"login-label\" for=\"char-name-input\">Nama Karakter RP</label>\n            <input\n              type=\"text\"\n              class=\"login-input\"\n              id=\"char-name-input\"\n              maxlength=\"24\"\n              required\n              placeholder=\"Contoh: Asep Sunandar\"\n            />\n          </div>\n          <div class=\"face-preview-header\">\n            <canvas id=\"char-face-preview\" class=\"face-preview-canvas\" width=\"256\" height=\"256\" data-preview-bg=\"1\"></canvas>\n            <div class=\"face-preview-meta\">\n              <div class=\"face-preview-title\" id=\"char-face-preview-title\">Wajah Karakter</div>\n              <div class=\"face-preview-sub\" id=\"char-face-preview-sub\">Tersinkron ke 3D &amp; multiplayer</div>\n              <button type=\"button\" class=\"btn-secondary randomize-btn\" id=\"char-randomize-btn\">🎲 Acak Wajah</button>\n            </div>\n          </div>\n          <div class=\"login-field\">\n            <span class=\"login-label\">Pilih Gender Karakter</span>\n            <div class=\"gender-grid\" id=\"char-gender-grid\">\n              <button type=\"button\" class=\"choice-pill-btn is-selected\" data-gender=\"male\">Laki-laki</button>\n              <button type=\"button\" class=\"choice-pill-btn\" data-gender=\"female\">Perempuan</button>\n            </div>\n          </div>\n          <div class=\"login-field\" id=\"char-skin-color-field\">\n            <span class=\"login-label\">Warna Kulit (8 Pilihan Nusantara)</span>\n            <div class=\"fabric-palette-grid swatch-grid-8\" id=\"char-skin-color-grid\"></div>\n          </div>\n          <div class=\"login-field\">\n            <span class=\"login-label\">Bentuk Kepala (5 Pilihan)</span>\n            <div class=\"choice-pill-row appearance-grid-compact\" id=\"char-head-shape-grid\"></div>\n          </div>\n          <div class=\"appearance-select-pair\">\n            <div class=\"login-field\">\n              <label class=\"login-label\" for=\"char-eye-style-select\">Gaya Mata (8)</label>\n              <select class=\"appearance-select\" id=\"char-eye-style-select\"></select>\n            </div>\n            <div class=\"login-field\">\n              <label class=\"login-label\" for=\"char-brow-style-select\">Gaya Alis (6)</label>\n              <select class=\"appearance-select\" id=\"char-brow-style-select\"></select>\n            </div>\n          </div>\n          <div class=\"appearance-select-pair\">\n            <div class=\"login-field\">\n              <label class=\"login-label\" for=\"char-mouth-style-select\">Mulut / Bibir (8)</label>\n              <select class=\"appearance-select\" id=\"char-mouth-style-select\"></select>\n            </div>\n            <div class=\"login-field\">\n              <span class=\"login-label\">Warna Mata (5)</span>\n              <div class=\"fabric-palette-grid swatch-grid-5\" id=\"char-eye-color-grid\"></div>\n            </div>\n          </div>\n          <div class=\"login-field\" id=\"char-facial-hair-field\">\n            <span class=\"login-label\">Kumis / Jenggot / Brewok (Khusus Laki-laki)</span>\n            <div class=\"choice-pill-row appearance-grid-compact\" id=\"char-facial-hair-grid\"></div>\n          </div>\n          <div class=\"login-field\">\n            <span class=\"login-label\">Gaya Rambut Unisex (14 Model)</span>\n            <div class=\"choice-pill-row appearance-grid-hair\" id=\"char-hair-grid\"></div>\n          </div>\n          <div class=\"login-field\">\n            <span class=\"login-label\">Warna Rambut (10 Pilihan)</span>\n            <div class=\"fabric-palette-grid swatch-grid-5\" id=\"char-hair-color-grid\"></div>\n          </div>\n          <div class=\"login-field\">\n            <span class=\"login-label\">Kacamata (5 Pilihan)</span>\n            <div class=\"choice-pill-row appearance-grid-compact\" id=\"char-glasses-grid\"></div>\n          </div>\n          <div class=\"login-field\" id=\"char-hijab-color-field\" style=\"display: none;\">\n            <span class=\"login-label\">Pilih Warna Hijab</span>\n            <div class=\"fabric-palette-grid\" id=\"char-hijab-color-grid\"></div>\n          </div>\n          <div class=\"login-field\">\n            <span class=\"login-label\">Pilih Warna Baju / Jaket Karakter</span>\n            <div class=\"fabric-palette-grid\" id=\"login-color-grid\"></div>\n          </div>\n          <button type=\"submit\" class=\"btn-primary login-submit\" id=\"char-create-submit\">\n            Buat Karakter &amp; Masuk Kota Priangan Baru\n          </button>\n        </form>\n      </div>\n      <div class=\"login-saweria-footer\">\n        <div class=\"login-credit-title\">Dikembangkan oleh Zainal Arifin Maulana (ZAM Studio)</div>\n        <div class=\"login-credit-tech\">Built with Three.js &amp; Firebase</div>\n        <a class=\"login-saweria-link\" href=\"https://saweria.co/zainalarip\" target=\"_blank\" rel=\"noopener noreferrer\">\n          ☕ Dukung Pengembangan Server (Saweria)\n        </a>\n      </div>\n    </div>\n  </div>\n\n  <div class=\"crosshair\" id=\"crosshair\" aria-hidden=\"true\"></div>\n  <div class=\"toast-stack\" id=\"toast-stack\" aria-live=\"polite\"></div>\n  <div class=\"interact-prompt\" id=\"interact-prompt\"></div>\n\n  <div class=\"pointer-hint is-hidden\" id=\"pointer-hint\">\n    Klik kanvas untuk mengunci kursor &amp; memutar kamera\n  </div>\n\n  <!-- Modal Toko Gerobak Kaki Lima Priangan Baru -->\n  <div class=\"modal-backdrop\" id=\"shop-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"shop-modal-title\">\n    <div class=\"modal-card\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"shop-modal-title\">Jajanan Kaki Lima Priangan Baru</h2>\n          <p class=\"modal-desc\">Beli makanan atau minuman langsung masuk ke Tas Warga [B], lalu gunakan kapan saja.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"shop-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Uang Tunai: <strong class=\"money-amount\" id=\"shop-cash-text\">Rp 50.000</strong></span>\n        <span>Isi Tas: <strong id=\"shop-slots-text\" style=\"color: #7dd3fc;\">0 / 12 Slot</strong></span>\n      </div>\n      <div class=\"menu-list\" id=\"shop-menu-list\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Tas Warga (Inventaris Pribadi 12 Slot) -->\n  <div class=\"modal-backdrop\" id=\"inventory-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"inventory-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"inventory-modal-title\">🎒 Tas Warga Priangan Baru</h2>\n          <p class=\"modal-desc\">Simpan barang bawaan &amp; alat kerja Anda (tersimpan otomatis di akun).</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"inventory-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Kapasitas Tas: <strong id=\"inventory-slots-text\" style=\"color: #fde047;\">0 / 12 Slot</strong></span>\n        <span>Tunai: <strong id=\"inventory-cash-text\" style=\"color: #86efac;\">Rp 50.000</strong></span>\n      </div>\n      <div class=\"inv-grid\" id=\"inventory-grid\"></div>\n      <div class=\"inv-detail-card\" id=\"inventory-detail-card\">\n        <div class=\"inv-detail-head\">\n          <div>\n            <div class=\"inv-detail-title\" id=\"inventory-sel-title\">Pilih item di tas</div>\n            <div class=\"inv-detail-sub\" id=\"inventory-sel-desc\">Klik salah satu slot item untuk menggunakan, memberikan, atau membuangnya.</div>\n          </div>\n          <span class=\"menu-price\" id=\"inventory-sel-qty\"></span>\n        </div>\n        <div class=\"inv-action-row\" id=\"inventory-action-row\" style=\"display: none;\">\n          <button type=\"button\" class=\"btn-primary\" id=\"inv-use-btn\">Gunakan</button>\n          <button type=\"button\" class=\"btn-gold\" id=\"inv-give-btn\">Berikan ke Warga Terdekat</button>\n          <button type=\"button\" class=\"btn-danger\" id=\"inv-drop-btn\">Buang</button>\n        </div>\n        <div class=\"inv-confirm-strip\" id=\"inventory-drop-confirm\">\n          <span id=\"inventory-drop-confirm-text\">Yakin buang item ini?</span>\n          <div class=\"inv-confirm-btns\">\n            <button type=\"button\" class=\"btn-danger\" id=\"inv-drop-one-btn\">Buang 1</button>\n            <button type=\"button\" class=\"btn-danger\" id=\"inv-drop-all-btn\">Buang Semua</button>\n            <button type=\"button\" class=\"btn-secondary\" id=\"inv-drop-cancel-btn\">Batal</button>\n          </div>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Warung Priangan Baru (Belanja Barang RP ke Tas Warga) -->\n  <div class=\"modal-backdrop\" id=\"warung-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"warung-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"warung-modal-title\">🏪 Warung Priangan Baru</h2>\n          <p class=\"modal-desc\">Beli minuman, makanan, serta perlengkapan kerja RP langsung masuk ke Tas Warga.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"warung-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Uang Tunai: <strong class=\"money-amount\" id=\"warung-cash-text\">Rp 50.000</strong></span>\n        <span>Isi Tas: <strong id=\"warung-slots-text\" style=\"color: #7dd3fc;\">0 / 12 Slot</strong></span>\n      </div>\n      <div class=\"menu-list scroll-list\" id=\"warung-menu-list\" style=\"max-height: 55vh;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Menu Aksi Pekerjaan Terpadu [J] (Gudang/Loker & Penawaran Antar-Pemain) -->\n  <div class=\"modal-backdrop\" id=\"job-menu-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"job-menu-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"job-menu-title\">💼 Menu Aksi Pekerjaan</h2>\n          <p class=\"modal-desc\" id=\"job-menu-desc\">Ambil stok dari Loker Kantor dan tawarkan layanan langsung ke warga terdekat (&lt; 4 meter).</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"job-menu-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Tunai Anda: <strong class=\"money-amount\" id=\"job-menu-cash-text\">Rp 50.000</strong></span>\n        <span>Isi Tas [B]: <strong id=\"job-menu-slots-text\" style=\"color: #7dd3fc;\">0 / 12 Slot</strong></span>\n      </div>\n      <div class=\"scroll-list\" id=\"job-menu-body\" style=\"max-height: 62vh; margin-top: 8px; padding-right: 4px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Loket Layanan Mandiri (Cadangan 2x Harga saat Pegawai Offline) -->\n  <div class=\"modal-backdrop\" id=\"self-service-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"self-service-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"self-service-title\">🏧 Loket Layanan Mandiri</h2>\n          <p class=\"modal-desc\" id=\"self-service-desc\">Layanan otomatis kantor saat petugas sedang offline.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"self-service-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Uang Tunai: <strong class=\"money-amount\" id=\"self-service-cash-text\">Rp 50.000</strong></span>\n        <span>Isi Tas [B]: <strong id=\"self-service-slots-text\" style=\"color: #7dd3fc;\">0 / 12 Slot</strong></span>\n      </div>\n      <div class=\"kiosk-status-banner\" id=\"self-service-status-banner\"></div>\n      <div class=\"menu-list scroll-list\" id=\"self-service-menu-list\" style=\"max-height: 48vh;\"></div>\n    </div>\n  </div>\n\n  <!-- Pop-up Penawaran Real-Time Antar-Pemain (offers/{uid}) -->\n  <div class=\"offer-popup\" id=\"offer-popup\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"offer-popup-title\">\n    <div class=\"offer-popup-card\">\n      <div class=\"offer-popup-head\" id=\"offer-popup-title\">📋 Penawaran Layanan / Produk Masuk</div>\n      <div class=\"offer-popup-msg\" id=\"offer-popup-msg\"></div>\n      <div class=\"modal-balance-bar\" style=\"margin-top: 0;\">\n        <span>Tunai Anda: <strong class=\"money-amount\" id=\"offer-popup-cash-text\">Rp 50.000</strong></span>\n        <span id=\"offer-popup-split-note\" style=\"font-size: 11px; color: #93c5fd;\">Transaksi Real-Time</span>\n      </div>\n      <div class=\"offer-popup-actions\">\n        <button type=\"button\" class=\"btn-primary\" id=\"offer-accept-btn\">Terima &amp; Bayar</button>\n        <button type=\"button\" class=\"btn-danger\" id=\"offer-reject-btn\">Tolak</button>\n      </div>\n    </div>\n  </div>\n\n  <!-- Pop-up Konfirmasi Mengundurkan Diri (Resign) -->\n  <div class=\"offer-popup\" id=\"resign-confirm-modal\" style=\"z-index: 10008;\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"resign-confirm-title\">\n    <div class=\"offer-popup-card\" style=\"border-color: rgba(248, 113, 113, 0.7);\">\n      <div class=\"offer-popup-head\" id=\"resign-confirm-title\" style=\"color: #fca5a5;\">⚠️ Konfirmasi Mengundurkan Diri</div>\n      <div class=\"offer-popup-msg\" id=\"resign-confirm-msg\">Apakah Anda yakin ingin mengundurkan diri?</div>\n      <div class=\"offer-popup-actions\">\n        <button type=\"button\" class=\"btn-danger\" id=\"resign-confirm-btn\">Ya, Mengundurkan Diri</button>\n        <button type=\"button\" class=\"btn-secondary\" id=\"resign-cancel-btn\">Batal</button>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal ATM Sederhana -->\n  <div class=\"modal-backdrop\" id=\"atm-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"atm-modal-title\">\n    <div class=\"modal-card\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"atm-modal-title\">Mesin ATM Asia Afrika</h2>\n          <p class=\"modal-desc\">Kelola uang tunai dan saldo bank Anda secara instan.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"atm-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <div>\n          <span class=\"money-label\">Tunai: </span>\n          <span class=\"money-amount\" id=\"atm-cash-text\">Rp 50.000</span>\n        </div>\n        <div>\n          <span class=\"money-label\">Bank: </span>\n          <span class=\"money-amount bank\" id=\"atm-bank-text\">Rp 250.000</span>\n        </div>\n      </div>\n\n      <div class=\"atm-section\">\n        <div class=\"atm-section-label\">Tarik Tunai (Bank ke Tunai)</div>\n        <div class=\"atm-grid\">\n          <button type=\"button\" class=\"btn-atm\" data-atm-action=\"withdraw\" data-amount=\"25000\">Rp 25.000</button>\n          <button type=\"button\" class=\"btn-atm\" data-atm-action=\"withdraw\" data-amount=\"50000\">Rp 50.000</button>\n          <button type=\"button\" class=\"btn-atm\" data-atm-action=\"withdraw\" data-amount=\"100000\">Rp 100.000</button>\n        </div>\n      </div>\n\n      <div class=\"atm-section\">\n        <div class=\"atm-section-label\">Setor Tunai (Tunai ke Bank)</div>\n        <div class=\"atm-grid\">\n          <button type=\"button\" class=\"btn-atm deposit\" data-atm-action=\"deposit\" data-amount=\"25000\">Rp 25.000</button>\n          <button type=\"button\" class=\"btn-atm deposit\" data-atm-action=\"deposit\" data-amount=\"50000\">Rp 50.000</button>\n          <button type=\"button\" class=\"btn-atm deposit\" data-atm-action=\"deposit\" data-amount=\"100000\">Rp 100.000</button>\n        </div>\n      </div>\n\n      <div class=\"atm-section\">\n        <div class=\"atm-section-label\">Layanan Transfer Antar-Warga (m-Banking)</div>\n        <button type=\"button\" class=\"btn-gold\" id=\"atm-open-transfer-btn\" style=\"width: 100%; margin-top: 4px;\">💸 Transfer Uang Antar-Player</button>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Transfer Uang Antar-Player (Tatap Muka < 4m & m-Banking Online) -->\n  <div class=\"modal-backdrop\" id=\"transfer-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"transfer-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"transfer-modal-title\">💸 Transfer Uang Antar-Warga</h2>\n          <p class=\"modal-desc\">Kirim uang tunai langsung ke warga terdekat (&lt; 4 meter) atau jarak jauh via daftar warga online.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"transfer-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Uang Tunai Anda: <strong class=\"money-amount\" id=\"transfer-cash-text\">Rp 50.000</strong></span>\n        <span id=\"transfer-mode-badge\" style=\"font-size: 11px; color: #7dd3fc;\">Transaksi Atomik Real-Time</span>\n      </div>\n\n      <div class=\"transfer-tab-row\" role=\"tablist\">\n        <button type=\"button\" class=\"transfer-tab-btn is-active\" id=\"transfer-tab-nearby\" data-transfer-mode=\"nearby\">🤝 Tatap Muka (&lt; 4m)</button>\n        <button type=\"button\" class=\"transfer-tab-btn\" id=\"transfer-tab-online\" data-transfer-mode=\"online\">📱 Warga Online (m-Banking)</button>\n      </div>\n\n      <div class=\"menu-list scroll-list\" id=\"transfer-recipient-list\" style=\"max-height: 190px; margin-top: 10px;\"></div>\n\n      <form class=\"transfer-form-box\" id=\"transfer-form\">\n        <div style=\"display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;\">\n          <span style=\"font-size: 12px; color: #cbd5e1;\">Penerima Dipilih:</span>\n          <strong id=\"transfer-selected-label\" style=\"font-size: 13px; color: #fde047;\">Belum memilih penerima</strong>\n        </div>\n        <div class=\"transfer-quick-grid\">\n          <button type=\"button\" class=\"btn-secondary\" data-transfer-preset=\"10000\">Rp 10.000</button>\n          <button type=\"button\" class=\"btn-secondary\" data-transfer-preset=\"25000\">Rp 25.000</button>\n          <button type=\"button\" class=\"btn-secondary\" data-transfer-preset=\"50000\">Rp 50.000</button>\n          <button type=\"button\" class=\"btn-secondary\" data-transfer-preset=\"100000\">Rp 100.000</button>\n        </div>\n        <div style=\"display: flex; gap: 8px; align-items: center; flex-wrap: wrap;\">\n          <input\n            type=\"number\"\n            class=\"login-input\"\n            id=\"transfer-amount-input\"\n            min=\"1\"\n            step=\"1\"\n            inputmode=\"numeric\"\n            placeholder=\"Masukkan nominal bulat (contoh: 15000)\"\n            style=\"flex: 1; min-width: 180px;\"\n            required\n          />\n          <button type=\"submit\" class=\"btn-primary\" id=\"transfer-submit-btn\">💸 Kirim Uang</button>\n        </div>\n      </form>\n    </div>\n  </div>\n\n  <!-- Modal Menu Interaksi Petugas Keamanan Real-Time (Bidang Keamanan On Duty) -->\n  <div class=\"modal-backdrop\" id=\"police-rp-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"police-rp-title\">\n    <div class=\"modal-card\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"police-rp-title\">Tindakan Petugas Keamanan</h2>\n          <p class=\"modal-desc\" id=\"police-rp-target-desc\">Target Warga di Jarak Dekat</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"police-rp-close-btn\">✕</button>\n      </div>\n      <div class=\"ktp-card\" id=\"police-rp-ktp-box\">\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Nama Warga</span><span class=\"ktp-val\" id=\"ktp-name\">-</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Nomor ID (UID)</span><span class=\"ktp-val\" id=\"ktp-uid\" style=\"font-size: 11px; color: #7dd3fc;\">-</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Instansi &amp; Pangkat</span><span class=\"ktp-val\" id=\"ktp-org\">-</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Profesi &amp; Shift</span><span class=\"ktp-val\" id=\"ktp-job\">-</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Paguyuban / Komunitas</span><span class=\"ktp-val\" id=\"ktp-paguyuban\">-</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Reputasi Publik</span><span class=\"ktp-val\" id=\"ktp-public-rep\" style=\"color: #86efac;\">0</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Reputasi Jalanan</span><span class=\"ktp-val\" id=\"ktp-street-rep\" style=\"color: #fca5a5;\">0</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Kepemilikan SIM</span><span class=\"ktp-val\" id=\"ktp-sim\">-</span></div>\n        <div class=\"ktp-row\"><span class=\"ktp-label\">Kesehatan &amp; Status</span><span class=\"ktp-val\" id=\"ktp-status\">-</span></div>\n      </div>\n      <div class=\"menu-list\" style=\"margin-top: 12px;\">\n        <button type=\"button\" class=\"btn-primary\" id=\"police-btn-ktp\">Periksa Identitas (KTP &amp; SIM)</button>\n        <button type=\"button\" class=\"btn-gold\" id=\"police-btn-fine\">Beri Tilang / Denda (Rp 15.000 ke Kas Pemkot)</button>\n        <button type=\"button\" class=\"btn-gold\" id=\"police-btn-nosim-fine\" style=\"display: none;\">Denda Administratif Tanpa SIM (Status Siaga)</button>\n        <button type=\"button\" class=\"btn-danger\" id=\"police-btn-cuff\">Borgol / Tahan Sementara (30 Detik)</button>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Bursa Kerja Priangan Baru (4 Kategori Pekerjaan) -->\n  <div class=\"modal-backdrop\" id=\"job-center-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"job-center-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"job-center-title\">Bursa Kerja Priangan Baru</h2>\n          <p class=\"modal-desc\">4 Kategori Pekerjaan · Bebas, Instansi Publik, Bisnis Komunitas &amp; Sisi Gelap.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"job-center-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span class=\"money-label\">Profesi Aktif Saat Ini</span>\n        <span class=\"job-status-val\" id=\"job-center-active-text\">Belum Bekerja</span>\n      </div>\n      <div class=\"scroll-list\" id=\"job-center-list\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Admin Control Panel (Pintasan F2, Khusus isAdmin === true) -->\n  <div class=\"modal-backdrop\" id=\"admin-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"admin-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"admin-modal-title\">Admin Control Panel · Kota Priangan Baru</h2>\n          <p class=\"modal-desc\">Gunakan perintah /ann [pesan] di chat untuk pengumuman server.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"admin-close-btn\">✕</button>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Tambah Uang (Spawn Money)</div>\n        <form class=\"admin-inline-form\" id=\"admin-money-form\">\n          <select class=\"admin-control-input\" id=\"admin-money-target\"></select>\n          <input\n            type=\"number\"\n            class=\"admin-control-input\"\n            id=\"admin-money-amount\"\n            min=\"1000\"\n            max=\"10000000\"\n            step=\"5000\"\n            value=\"100000\"\n          />\n          <button type=\"submit\" class=\"btn-gold\">Kirim Rupiah</button>\n        </form>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Beri Item Tas Warga ke Pemain</div>\n        <form class=\"admin-inline-form\" id=\"admin-give-item-form\">\n          <select class=\"admin-control-input\" id=\"admin-item-target\"></select>\n          <select class=\"admin-control-input\" id=\"admin-item-select\"></select>\n          <input\n            type=\"number\"\n            class=\"admin-control-input\"\n            id=\"admin-item-qty\"\n            min=\"1\"\n            max=\"50\"\n            step=\"1\"\n            value=\"1\"\n            style=\"max-width: 84px;\"\n          />\n          <button type=\"submit\" class=\"btn-primary\">Beri Item</button>\n        </form>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Teleportasi Cepat (4 Zona Kota Priangan Baru)</div>\n        <div class=\"admin-btn-grid\">\n          <button type=\"button\" class=\"btn-secondary\" data-tp-loc=\"alun\">Pusat (Alun-Alun)</button>\n          <button type=\"button\" class=\"btn-secondary\" data-tp-loc=\"utara\">Utara (Balai Kota &amp; Dinas)</button>\n          <button type=\"button\" class=\"btn-secondary\" data-tp-loc=\"timur\">Timur (Niaga, Dealer &amp; Gudang)</button>\n          <button type=\"button\" class=\"btn-secondary\" data-tp-loc=\"selatan_barat\">Selatan-Barat (Danau &amp; Tambang)</button>\n          <button type=\"button\" class=\"btn-secondary\" data-tp-loc=\"penadah\">Gang Penadah (Chop Shop)</button>\n          <button type=\"button\" class=\"btn-secondary\" data-tp-loc=\"balaikota\">Balai Kota Priangan Baru</button>\n        </div>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Status &amp; Moderasi Cepat</div>\n        <div class=\"admin-btn-grid\">\n          <button type=\"button\" class=\"btn-primary\" id=\"admin-heal-btn\">Pulihkan Status (100%)</button>\n          <button type=\"button\" class=\"btn-secondary\" id=\"admin-fly-btn\">Mode Terbang / Noclip: OFF</button>\n        </div>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Tetapkan Pimpinan Kota / Kepala Instansi / Usaha</div>\n        <select class=\"admin-control-input\" id=\"admin-leader-target\" style=\"width: 100%;\"></select>\n        <select class=\"admin-control-input\" id=\"admin-appoint-org-select\" style=\"width: 100%; margin-top: 7px;\">\n          <option value=\"pemkot\">Wali Kota Priangan Baru (pemkot)</option>\n          <option value=\"polres\">Kepolisian / Polres (polres)</option>\n          <option value=\"ems\">Dinas Kesehatan / EMS (ems)</option>\n          <option value=\"mekanik\">Mekanik Bengkel Kota (mekanik)</option>\n          <option value=\"warung_kafe\">Pengusaha Warung &amp; Kafe (warung_kafe)</option>\n          <option value=\"dealer\">Dealer Otomotif (dealer)</option>\n          <option value=\"jurnalis_taksi\">Jurnalis Media &amp; Taksi (jurnalis_taksi)</option>\n          <option value=\"warga\">Reset ke Warga Biasa</option>\n        </select>\n        <div class=\"admin-btn-grid\" style=\"margin-top: 7px;\">\n          <button type=\"button\" class=\"btn-gold\" id=\"admin-appoint-btn\">Lantik Jabatan Terpilih</button>\n          <button type=\"button\" class=\"btn-danger\" data-appoint-org=\"warga\">Reset ke Warga Biasa</button>\n        </div>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Pemekaran Kawasan Perumahan Tanpa Batas (Gratis Admin)</div>\n        <div class=\"menu-effect\" id=\"admin-housing-stats-text\" style=\"margin-bottom: 8px;\">Total Rumah: 6 unit · Tersedia: 6 unit</div>\n        <div class=\"admin-btn-grid\">\n          <button type=\"button\" class=\"btn-gold\" id=\"admin-expand-housing-btn\">🏗️ Mekarkan Kawasan Perumahan (+2 Unit Baru)</button>\n          <button type=\"button\" class=\"btn-secondary\" id=\"admin-tp-latest-house-btn\">📍 Teleport ke Perumahan Terbaru</button>\n        </div>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Manajemen Slot Jabatan &amp; Usaha Terbatas (Real-Time)</div>\n        <div class=\"scroll-list\" id=\"admin-slots-list\" style=\"max-height: 210px; margin-top: 6px;\"></div>\n      </div>\n\n      <div class=\"admin-section\">\n        <div class=\"admin-section-title\">Kelola Pemain Online</div>\n        <div class=\"scroll-list\" id=\"admin-player-list\" style=\"max-height: 190px; margin-top: 6px;\"></div>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Panel Organisasi & Manajemen Bawahan (Tombol O) -->\n  <div class=\"modal-backdrop\" id=\"org-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"org-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"org-modal-title\">Organisasi &amp; Instansi Priangan Baru</h2>\n          <p class=\"modal-desc\" id=\"org-modal-desc\">Hierarki pemerintahan kota, juragan bisnis, dan warga.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"org-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span class=\"money-label\" id=\"org-self-summary\">Status: Warga Biasa</span>\n        <button type=\"button\" class=\"btn-danger\" id=\"org-leave-btn\" style=\"display: none;\">Keluar Instansi</button>\n      </div>\n      <div class=\"scroll-list\" id=\"org-modal-body\" style=\"max-height: 62vh;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Panel Pemerintahan Kota / Balai Kota Priangan Baru (Tombol E di Balai Kota) -->\n  <div class=\"modal-backdrop\" id=\"balaikota-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"balaikota-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"balaikota-modal-title\">Balai Kota Priangan Baru · Tata Kelola &amp; Kebijakan</h2>\n          <p class=\"modal-desc\" id=\"balaikota-modal-desc\">Kebijakan fiskal, program prioritas, ketertiban kota &amp; papan transparansi publik.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"balaikota-close-btn\">✕</button>\n      </div>\n      <div class=\"policy-tabs\" id=\"bk-tabs\" role=\"tablist\" aria-label=\"Menu Balai Kota\">\n        <button type=\"button\" class=\"settings-tab-btn is-active\" data-bk-tab=\"govern\" role=\"tab\" aria-selected=\"true\">🏛️ Tata Kelola Wali Kota</button>\n        <button type=\"button\" class=\"settings-tab-btn\" data-bk-tab=\"public\" role=\"tab\" aria-selected=\"false\">📋 Kebijakan Wali Kota Saat Ini</button>\n      </div>\n      <div class=\"modal-stat-grid\" style=\"grid-template-columns: repeat(3, 1fr);\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Kas Kota (cityTreasury)</span>\n          <span class=\"modal-stat-val\" id=\"bk-treasury-text\">Rp 0</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Tarif Pajak Belanja</span>\n          <span class=\"modal-stat-val\" id=\"bk-tax-text\">5%</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Program &amp; Siaga Kota</span>\n          <span class=\"modal-stat-val\" id=\"bk-program-text\" style=\"font-size: 12px; color: #86efac;\">Reguler</span>\n        </div>\n      </div>\n      <div class=\"scroll-list\" id=\"balaikota-modal-body\" style=\"max-height: 54vh;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Konfirmasi Perekrutan Anggota / Manajer -->\n  <div class=\"modal-backdrop\" id=\"invite-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"invite-modal-title\">\n    <div class=\"modal-card\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"invite-modal-title\">Tawaran Bergabung Instansi</h2>\n          <p class=\"modal-desc\">Konfirmasi perekrutan jabatan baru di Kota Priangan Baru.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"invite-close-btn\" title=\"Tolak\" aria-label=\"Tolak tawaran\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\" style=\"margin-top: 14px;\">\n        <span id=\"invite-message-text\" style=\"color: #f8fafc; line-height: 1.45;\"></span>\n      </div>\n      <div class=\"admin-btn-grid\" style=\"margin-top: 16px;\">\n        <button type=\"button\" class=\"btn-danger\" id=\"invite-reject-btn\">Tolak Tawaran</button>\n        <button type=\"button\" class=\"btn-success\" id=\"invite-accept-btn\">Terima &amp; Gabung</button>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Pengepul Hasil Ikan & Tambang -->\n  <div class=\"modal-backdrop\" id=\"pengepul-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"pengepul-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"pengepul-modal-title\">Pengepul Hasil Ikan &amp; Tambang</h2>\n          <p class=\"modal-desc\">Jual ikan hasil pancingan dan batu/bijih tambang dari Tas Warga [B] menjadi uang tunai.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"pengepul-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Uang Tunai Anda</span>\n          <span class=\"modal-stat-val\" id=\"pengepul-cash-text\">Rp 50.000</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Hasil Panen di Tas</span>\n          <span class=\"modal-stat-val\" id=\"pengepul-count-text\">0 Item</span>\n        </div>\n      </div>\n      <div class=\"scroll-list\" id=\"pengepul-items-list\" style=\"max-height: 48vh; margin-top: 12px;\"></div>\n      <div style=\"margin-top: 12px; display: flex; justify-content: flex-end;\">\n        <button type=\"button\" class=\"btn-gold\" id=\"pengepul-sell-all-btn\">Jual Semua Hasil Ikan &amp; Tambang</button>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Garasi & Showroom Kendaraan [G] -->\n  <div class=\"modal-backdrop\" id=\"vehicle-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"vehicle-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"vehicle-modal-title\">Showroom &amp; Garasi Kendaraan</h2>\n          <p class=\"modal-desc\" id=\"vehicle-modal-desc\">Pilih kendaraan milik Anda yang siap dikendarai atau beli langsung dari Dealer Otomotif.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"vehicle-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Uang Tunai Anda</span>\n          <span class=\"modal-stat-val\" id=\"vehicle-cash-text\">Rp 50.000</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Kendaraan Aktif</span>\n          <span class=\"modal-stat-val\" id=\"vehicle-active-text\">Motor Matic</span>\n        </div>\n      </div>\n      <div id=\"vehicle-color-bar\" style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.2);\"></div>\n      <div class=\"scroll-list\" id=\"vehicle-list\" style=\"max-height: 50vh; margin-top: 10px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Navigasi Lokasi (GPS Mini) [M] -->\n  <div class=\"modal-backdrop\" id=\"gps-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"gps-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"gps-modal-title\">📍 Navigasi Lokasi (GPS Kota Priangan Baru)</h2>\n          <p class=\"modal-desc\">Pilih bangunan atau zona kerja di bawah ini untuk memunculkan penunjuk arah 3D &amp; jarak meter secara langsung.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"gps-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\" style=\"margin-top: 12px; gap: 10px; flex-wrap: wrap;\">\n        <span class=\"money-label\" id=\"gps-active-text\">GPS Saat Ini: Tidak ada tujuan aktif</span>\n        <button type=\"button\" class=\"btn-danger\" id=\"gps-cancel-active-btn\" style=\"display: none;\">Batalkan GPS</button>\n      </div>\n      <div class=\"scroll-list\" id=\"gps-list\" style=\"max-height: 58vh; margin-top: 12px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Papan Informasi Publik Alun-Alun -->\n  <div class=\"modal-backdrop\" id=\"public-info-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"public-info-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"public-info-modal-title\">📰 Papan Informasi Publik Kota Priangan Baru</h2>\n          <p class=\"modal-desc\">Transparansi Kebijakan Wali Kota, Saldo Kas Kota &amp; Siaran Berita Jurnalis terkini.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"public-info-close-btn\">✕</button>\n      </div>\n      <div class=\"scroll-list\" id=\"public-info-body\" style=\"max-height: 62vh; margin-top: 12px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Pembelian & Pengelolaan Rumah Pribadi -->\n  <div class=\"modal-backdrop\" id=\"house-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"house-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"house-modal-title\">🏡 Properti &amp; Rumah Pribadi Kota Priangan Baru</h2>\n          <p class=\"modal-desc\">100% dana pembelian rumah langsung masuk ke Kas Kota (cityTreasury) untuk pembangunan &amp; layanan warga.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"house-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\" style=\"grid-template-columns: repeat(3, 1fr);\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Uang Tunai Anda</span>\n          <span class=\"modal-stat-val\" id=\"house-cash-text\">Rp 0</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Kas Kota (cityTreasury)</span>\n          <span class=\"modal-stat-val\" id=\"house-treasury-text\">Rp 0</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Stok Rumah Tersedia</span>\n          <span class=\"modal-stat-val\" id=\"house-vacant-text\">6 / 6 Unit</span>\n        </div>\n      </div>\n      <div id=\"house-detail-card\" style=\"margin-top: 12px;\"></div>\n      <div class=\"scroll-list\" id=\"house-list\" style=\"max-height: 44vh; margin-top: 12px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Halte Angkot Priangan Baru (Fast Travel Antar Kawasan) -->\n  <div class=\"modal-backdrop\" id=\"angkot-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"angkot-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"angkot-modal-title\">Halte Angkot Priangan Baru · Rute Cepat</h2>\n          <p class=\"modal-desc\" id=\"angkot-modal-desc\">Pilih halte tujuan untuk berpindah cepat antar kawasan Kota Priangan Baru.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"angkot-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Halte Keberangkatan</span>\n          <span class=\"modal-stat-val\" id=\"angkot-origin-text\">Halte Alun-Alun</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Tarif Angkot · Tunai Anda</span>\n          <span class=\"modal-stat-val\" id=\"angkot-fare-cash-text\">Rp 3.000 · Rp 50.000</span>\n        </div>\n      </div>\n      <div class=\"scroll-list\" id=\"angkot-routes-list\" style=\"max-height: 55vh; margin-top: 12px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Panel Tata Ruang & Pemekaran Kota -->\n  <div class=\"modal-backdrop\" id=\"tata-ruang-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"tata-ruang-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"tata-ruang-modal-title\">Dinas Tata Ruang &amp; Pemekaran Kota Priangan Baru</h2>\n          <p class=\"modal-desc\">Buka blok perumahan baru dan aktifkan mode pembangunan kavling warga.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"tata-ruang-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\" style=\"grid-template-columns: repeat(3, 1fr);\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Kas Dinas Tata Kota</span>\n          <span class=\"modal-stat-val\" id=\"tr-treasury-text\">Rp 0</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Wilayah Terbuka</span>\n          <span class=\"modal-stat-val\" id=\"tr-blocks-text\">2 Blok Perumahan</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Mode Marker Kavling</span>\n          <span class=\"modal-stat-val\" id=\"tr-mode-status-text\">Nonaktif</span>\n        </div>\n      </div>\n      <div class=\"menu-list\" style=\"margin-top: 14px;\">\n        <button type=\"button\" class=\"btn-primary\" id=\"tr-toggle-mode-btn\">Aktifkan Mode Tata Ruang</button>\n        <div class=\"admin-btn-grid\">\n          <button type=\"button\" class=\"btn-gold\" id=\"tr-expand-housing-btn\">Pemekaran +1 Blok Perumahan (Rp 150.000)</button>\n          <button type=\"button\" class=\"btn-secondary\" id=\"tr-tp-housing-btn\">Teleport ke Blok Perumahan Terbaru</button>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Pembangunan Kavling Tata Ruang -->\n  <div class=\"modal-backdrop\" id=\"plot-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"plot-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"plot-modal-title\">Tata Ruang Kavling</h2>\n          <p class=\"modal-desc\" id=\"plot-modal-desc\">Pilih bangunan untuk dibangun di kavling ini.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"plot-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Status Kavling</span>\n          <span class=\"modal-stat-val\" id=\"plot-status-text\">Kavling Kosong</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Kas Dinas Tata Kota</span>\n          <span class=\"modal-stat-val\" id=\"plot-treasury-text\">Rp 0</span>\n        </div>\n      </div>\n      <div class=\"scroll-list\" id=\"plot-actions-list\" style=\"max-height: 52vh; margin-top: 12px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Toko Pakaian & Distro Priangan Baru -->\n  <div class=\"modal-backdrop\" id=\"fashion-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"fashion-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"fashion-modal-title\">Butik &amp; Distro Priangan Baru</h2>\n          <p class=\"modal-desc\">Coba preview pakaian pada karakter Anda sebelum membeli. Pajak transaksi masuk ke Kas Pemkot.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"fashion-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Uang Tunai Anda</span>\n          <span class=\"modal-stat-val\" id=\"fashion-cash-text\">Rp 50.000</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Saldo Bank</span>\n          <span class=\"modal-stat-val\" id=\"fashion-bank-text\">Rp 250.000</span>\n        </div>\n      </div>\n      <div class=\"fashion-preview-bar\">\n        <span id=\"fashion-preview-summary\">Preview aktif sesuai pakaian Anda</span>\n        <button type=\"button\" class=\"btn-secondary\" id=\"fashion-reset-preview-btn\" style=\"min-height: 30px; padding: 4px 10px; font-size: 11px;\">Reset Preview</button>\n      </div>\n      <div class=\"fashion-tab-row\" id=\"fashion-tab-row\">\n        <button type=\"button\" class=\"fashion-tab-btn is-active\" data-fashion-tab=\"tops\">Atasan / Baju</button>\n        <button type=\"button\" class=\"fashion-tab-btn\" data-fashion-tab=\"bottoms\">Bawahan (Celana/Rok)</button>\n        <button type=\"button\" class=\"fashion-tab-btn\" data-fashion-tab=\"hats\">Topi &amp; Aksesoris</button>\n        <button type=\"button\" class=\"fashion-tab-btn\" data-fashion-tab=\"hair\">Rambut (14)</button>\n      </div>\n      <div class=\"fashion-palette-box\">\n        <div class=\"fashion-palette-head\">\n          <span>Palet Warna Kain (10 Pilihan)</span>\n          <div class=\"color-target-row\" id=\"fashion-color-target-row\">\n            <button type=\"button\" class=\"color-target-btn is-active\" data-color-target=\"top\">Baju</button>\n            <button type=\"button\" class=\"color-target-btn\" data-color-target=\"hair\">Rambut</button>\n            <button type=\"button\" class=\"color-target-btn\" data-color-target=\"hijab\" style=\"display:none;\">Hijab</button>\n            <button type=\"button\" class=\"color-target-btn\" data-color-target=\"bottom\">Bawahan</button>\n          </div>\n        </div>\n        <div class=\"fabric-palette-grid\" id=\"fashion-color-grid\"></div>\n      </div>\n      <div class=\"scroll-list\" id=\"fashion-catalog-list\" style=\"max-height: 38vh; margin-top: 10px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Lemari Pakaian Pribadi (Wardrobe) -->\n  <div class=\"modal-backdrop\" id=\"wardrobe-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"wardrobe-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"wardrobe-modal-title\">Lemari Pakaian Pribadi</h2>\n          <p class=\"modal-desc\" id=\"wardrobe-modal-desc\">Ganti pakaian, bawahan, topi, atau warna kain yang sudah Anda miliki secara gratis.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"wardrobe-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Lokasi Lemari</span>\n          <span class=\"modal-stat-val\" id=\"wardrobe-location-text\">Ruang Ganti &amp; Lemari Pakaian</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Koleksi Dimiliki</span>\n          <span class=\"modal-stat-val\" id=\"wardrobe-count-text\">2 Item</span>\n        </div>\n      </div>\n      <div class=\"preset-grid\" id=\"wardrobe-presets-row\"></div>\n      <div class=\"fashion-tab-row\" id=\"wardrobe-tab-row\">\n        <button type=\"button\" class=\"fashion-tab-btn wardrobe-tab-btn is-active\" data-wardrobe-tab=\"tops\">Atasan</button>\n        <button type=\"button\" class=\"fashion-tab-btn wardrobe-tab-btn\" data-wardrobe-tab=\"bottoms\">Bawahan</button>\n        <button type=\"button\" class=\"fashion-tab-btn wardrobe-tab-btn\" data-wardrobe-tab=\"hats\">Topi / Helm</button>\n        <button type=\"button\" class=\"fashion-tab-btn wardrobe-tab-btn\" data-wardrobe-tab=\"face\">Wajah</button>\n        <button type=\"button\" class=\"fashion-tab-btn wardrobe-tab-btn\" data-wardrobe-tab=\"hair\">Rambut (14)</button>\n        <button type=\"button\" class=\"fashion-tab-btn wardrobe-tab-btn\" data-wardrobe-tab=\"accessories\">Aksesori</button>\n      </div>\n      <div class=\"fashion-palette-box\">\n        <div class=\"fashion-palette-head\">\n          <span>Ganti Warna Kain &amp; Kulit (Gratis)</span>\n          <div class=\"color-target-row\" id=\"wardrobe-color-target-row\">\n            <button type=\"button\" class=\"color-target-btn is-active\" data-color-target=\"top\">Baju</button>\n            <button type=\"button\" class=\"color-target-btn\" data-color-target=\"hijab\">Hijab</button>\n            <button type=\"button\" class=\"color-target-btn\" data-color-target=\"bottom\">Bawahan</button>\n            <button type=\"button\" class=\"color-target-btn\" data-color-target=\"skin\">Kulit</button>\n          </div>\n        </div>\n        <div class=\"fabric-palette-grid\" id=\"wardrobe-color-grid\"></div>\n      </div>\n      <div class=\"scroll-list\" id=\"wardrobe-items-list\" style=\"max-height: 36vh; margin-top: 10px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Dapur Masak Rumah Griya Priangan -->\n  <div class=\"modal-backdrop\" id=\"kitchen-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"kitchen-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"kitchen-modal-title\">🍳 Dapur Masak Rumah Griya Priangan</h2>\n          <p class=\"modal-desc\">Olah bahan mentah dari Warung / hasil pancing menjadi bekal makanan &amp; kopi pemulih lapar, haus, dan stamina.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"kitchen-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Isi Tas [B]: <strong id=\"kitchen-slots-text\" style=\"color: #7dd3fc;\">0 / 12 Slot</strong></span>\n        <span>Stamina Saat Ini: <strong id=\"kitchen-stamina-text\" style=\"color: #fde047;\">100%</strong></span>\n      </div>\n      <div class=\"scroll-list\" id=\"kitchen-recipes-list\" style=\"max-height: 55vh; margin-top: 10px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Brankas / Lemari Penyimpanan Rumah (Stash) -->\n  <div class=\"modal-backdrop\" id=\"stash-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"stash-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"stash-modal-title\">🔐 Brankas &amp; Lemari Penyimpanan Rumah</h2>\n          <p class=\"modal-desc\">Simpan barang cadangan di rumah agar kapasitas Tas Warga [B] tetap lega saat bekerja.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"stash-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Kapasitas Tas [B]</span>\n          <span class=\"modal-stat-val\" id=\"stash-inv-count-text\">0 / 12 Slot</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Isi Brankas Rumah</span>\n          <span class=\"modal-stat-val\" id=\"stash-box-count-text\">0 / 24 Slot</span>\n        </div>\n      </div>\n      <div class=\"admin-btn-grid\" style=\"margin-top: 10px; align-items: start;\">\n        <div class=\"admin-section\" style=\"margin-top: 0;\">\n          <div class=\"admin-section-title\">🎒 Tas Warga (Klik Simpan ke Rumah)</div>\n          <div class=\"scroll-list\" id=\"stash-inv-list\" style=\"max-height: 44vh;\"></div>\n        </div>\n        <div class=\"admin-section\" style=\"margin-top: 0;\">\n          <div class=\"admin-section-title\">🔐 Brankas Rumah (Klik Ambil ke Tas)</div>\n          <div class=\"scroll-list\" id=\"stash-box-list\" style=\"max-height: 44vh;\"></div>\n        </div>\n      </div>\n    </div>\n  </div>\n\n  <!-- Modal Pendaftaran Paguyuban & Donasi Kas Kota (Balai Kota) -->\n  <div class=\"modal-backdrop\" id=\"paguyuban-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"paguyuban-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"paguyuban-modal-title\">🤝 Meja Pendaftaran Paguyuban &amp; Kontribusi Warga</h2>\n          <p class=\"modal-desc\">Daftarkan komunitas resmi (syarat minimal 3 warga berkumpul &lt; 8m, biaya Rp 50.000 ke Kas Kota) — otomatis muncul di KTP &amp; Grup Priangan Phone.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"paguyuban-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-stat-grid\" style=\"grid-template-columns: repeat(3, 1fr);\">\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Paguyuban Anda</span>\n          <span class=\"modal-stat-val\" id=\"pgy-self-name\" style=\"font-size: 12px;\">Belum Bergabung</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Warga Terdekat (&lt; 8m)</span>\n          <span class=\"modal-stat-val\" id=\"pgy-nearby-count\">1 / 3 Warga</span>\n        </div>\n        <div class=\"modal-stat-box\">\n          <span class=\"modal-stat-label\">Reputasi Publik Anda</span>\n          <span class=\"modal-stat-val\" id=\"pgy-public-rep\" style=\"color: #86efac;\">0</span>\n        </div>\n      </div>\n      <div class=\"scroll-list\" id=\"paguyuban-modal-body\" style=\"max-height: 55vh; margin-top: 10px;\"></div>\n    </div>\n  </div>\n\n  <!-- Modal Pasar Gelap Gang Penadah (Street Rep >= 10) -->\n  <div class=\"modal-backdrop\" id=\"blackmarket-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"blackmarket-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"blackmarket-modal-title\">🕶️ Pasar Gelap Gang Penadah</h2>\n          <p class=\"modal-desc\">Katalog perlengkapan khusus warga dengan Reputasi Jalanan &ge; 10.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"blackmarket-close-btn\">✕</button>\n      </div>\n      <div class=\"modal-balance-bar\">\n        <span>Uang Tunai: <strong class=\"money-amount\" id=\"blackmarket-cash-text\">Rp 50.000</strong></span>\n        <span>Reputasi Jalanan: <strong id=\"blackmarket-rep-text\" style=\"color: #fca5a5;\">0</strong></span>\n      </div>\n      <div class=\"scroll-list\" id=\"blackmarket-list\" style=\"max-height: 52vh; margin-top: 10px;\"></div>\n    </div>\n  </div>\n\n  <!-- Panduan Warga Baru (Checklist 4 Langkah) -->\n  <aside class=\"newbie-guide-box\" id=\"newbie-guide-box\" aria-label=\"Panduan Warga Baru\">\n    <div class=\"newbie-guide-head\">\n      <span>📖 Panduan Warga Baru</span>\n      <button type=\"button\" class=\"newbie-guide-close\" id=\"newbie-guide-close-btn\" title=\"Tutup Panduan\">✕</button>\n    </div>\n    <div id=\"newbie-guide-steps\"></div>\n  </aside>\n\n  <!-- Modal Pengaturan Game (Settings) -->\n  <div class=\"modal-backdrop\" id=\"settings-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"settings-modal-title\">\n    <div class=\"modal-card wide\">\n      <div class=\"modal-head\">\n        <div>\n          <h2 class=\"modal-title\" id=\"settings-modal-title\">Pengaturan Kota Priangan Baru RP</h2>\n          <p class=\"modal-desc\">Setelan tersimpan otomatis di peramban dan langsung diterapkan ke game.</p>\n        </div>\n        <button type=\"button\" class=\"modal-close\" id=\"settings-close-btn\" title=\"Tutup [ESC]\" aria-label=\"Tutup pengaturan\">✕</button>\n      </div>\n\n      <div class=\"settings-tabs\" role=\"tablist\" aria-label=\"Kategori Pengaturan\">\n        <button type=\"button\" class=\"settings-tab-btn is-active\" data-settings-tab=\"grafis\" role=\"tab\" aria-selected=\"true\">Grafis &amp; Performa</button>\n        <button type=\"button\" class=\"settings-tab-btn\" data-settings-tab=\"kontrol\" role=\"tab\" aria-selected=\"false\">Kontrol &amp; Kamera</button>\n        <button type=\"button\" class=\"settings-tab-btn\" data-settings-tab=\"kebijakan\" role=\"tab\" aria-selected=\"false\">Kebijakan Kota</button>\n        <button type=\"button\" class=\"settings-tab-btn\" data-settings-tab=\"akun\" role=\"tab\" aria-selected=\"false\">Akun &amp; Panduan</button>\n      </div>\n\n      <!-- Tab 1: Grafis & Performa -->\n      <div class=\"settings-panel is-active\" id=\"settings-panel-grafis\">\n        <div class=\"settings-group\">\n          <div class=\"settings-group-title\">Kualitas Grafis</div>\n          <div class=\"settings-group-desc\">Mengatur resolusi render (pixel ratio), jarak kabut, dan jarak muat blok dinamis.</div>\n          <div class=\"settings-seg-row\" id=\"settings-quality-group\">\n            <button type=\"button\" class=\"settings-seg-btn\" data-quality=\"low\">Rendah (Hemat Daya)</button>\n            <button type=\"button\" class=\"settings-seg-btn is-active\" data-quality=\"medium\">Sedang (Laptop)</button>\n            <button type=\"button\" class=\"settings-seg-btn\" data-quality=\"high\">Tinggi (PC)</button>\n          </div>\n        </div>\n\n        <div class=\"settings-group\">\n          <div class=\"settings-toggle-row\">\n            <div>\n              <div class=\"settings-group-title\">Tampilkan FPS Counter</div>\n              <div class=\"settings-group-desc\">Pantau kelancaran frame rate di pojok layar secara real-time.</div>\n            </div>\n            <button type=\"button\" class=\"settings-switch-btn\" id=\"settings-fps-toggle\" aria-pressed=\"false\">OFF</button>\n          </div>\n        </div>\n\n        <div class=\"settings-group\">\n          <div class=\"settings-toggle-row\">\n            <div>\n              <div class=\"settings-group-title\">Tampilkan Nametag Pemain</div>\n              <div class=\"settings-group-desc\">Menyembunyikan atau menampilkan papan nama di atas kepala warga lain.</div>\n            </div>\n            <button type=\"button\" class=\"settings-switch-btn is-on\" id=\"settings-nametag-toggle\" aria-pressed=\"true\">ON</button>\n          </div>\n        </div>\n\n        <div class=\"settings-group\">\n          <div class=\"settings-toggle-row\">\n            <div>\n              <div class=\"settings-group-title\">Suara Suasana &amp; SFX Ringan</div>\n              <div class=\"settings-group-desc\">Notifikasi HP, efek memasak/belanja, dan suasana malam alam terbuka via Web Audio.</div>\n            </div>\n            <button type=\"button\" class=\"settings-switch-btn is-on\" id=\"settings-ambient-toggle\" aria-pressed=\"true\">ON</button>\n          </div>\n        </div>\n\n        <div class=\"settings-group\">\n          <div class=\"settings-toggle-row\">\n            <div>\n              <div class=\"settings-group-title\">Mode Layar Penuh (Fullscreen)</div>\n              <div class=\"settings-group-desc\">Perluas tampilan ke seluruh layar (otomatis kunci lanskap pada Mode HP).</div>\n            </div>\n            <button type=\"button\" class=\"settings-switch-btn\" id=\"settings-fullscreen-toggle\" aria-pressed=\"false\">⛶ Fullscreen</button>\n          </div>\n        </div>\n      </div>\n\n      <!-- Tab 2: Kontrol & Kamera -->\n      <div class=\"settings-panel\" id=\"settings-panel-kontrol\">\n        <div class=\"settings-group\">\n          <div class=\"settings-range-head\">\n            <span class=\"settings-group-title\">Sensitivitas Kamera</span>\n            <span class=\"settings-range-val\" id=\"settings-sens-val\">1.0x</span>\n          </div>\n          <input type=\"range\" class=\"settings-range\" id=\"settings-sens-range\" min=\"0.2\" max=\"2.5\" step=\"0.1\" value=\"1.0\" />\n          <div class=\"settings-group-desc\">Berlaku untuk gerakan mouse (PC) maupun geser layar sentuh (HP).</div>\n        </div>\n\n        <div class=\"settings-group\">\n          <div class=\"settings-group-title\">Mode Kontrol Sentuh (HP)</div>\n          <div class=\"settings-group-desc\">Tampilkan Virtual Joystick &amp; tombol aksi layar sentuh.</div>\n          <div class=\"settings-seg-row\" id=\"settings-touch-group\">\n            <button type=\"button\" class=\"settings-seg-btn is-active\" data-touch-mode=\"auto\">Otomatis</button>\n            <button type=\"button\" class=\"settings-seg-btn\" data-touch-mode=\"on\">Selalu Aktif</button>\n            <button type=\"button\" class=\"settings-seg-btn\" data-touch-mode=\"off\">Nonaktif (PC)</button>\n          </div>\n        </div>\n\n        <div class=\"settings-group\">\n          <div class=\"settings-group-title\">Posisi Kamera Third-Person</div>\n          <div class=\"settings-group-desc\">Pilih jarak sudut pandang karakter saat berjalan di kota.</div>\n          <div class=\"settings-seg-row two-col\" id=\"settings-cam-group\">\n            <button type=\"button\" class=\"settings-seg-btn is-active\" data-cam-pos=\"normal\">Normal (6.2m)</button>\n            <button type=\"button\" class=\"settings-seg-btn\" data-cam-pos=\"far\">Agak Jauh (8.4m)</button>\n          </div>\n        </div>\n      </div>\n\n      <!-- Tab 3: Akun & Panduan Singkat -->\n      <div class=\"settings-panel\" id=\"settings-panel-akun\">\n        <div class=\"settings-account-card\">\n          <div class=\"settings-acc-row\">\n            <span class=\"settings-acc-label\">Akun Login</span>\n            <span class=\"settings-acc-val\" id=\"settings-acc-email\">-</span>\n          </div>\n          <div class=\"settings-acc-row\">\n            <span class=\"settings-acc-label\">User ID (UID)</span>\n            <span class=\"settings-acc-val\" id=\"settings-acc-uid\" style=\"font-size: 11px; color: #7dd3fc;\">-</span>\n          </div>\n          <div class=\"settings-acc-row\">\n            <span class=\"settings-acc-label\">Status &amp; Jabatan</span>\n            <span class=\"settings-acc-val\" id=\"settings-acc-role\" style=\"color: #fde047;\">Warga</span>\n          </div>\n        </div>\n\n        <div class=\"settings-action-row\">\n          <button type=\"button\" class=\"btn-primary\" id=\"settings-gps-btn\">📍 Navigasi Lokasi (GPS)</button>\n          <button type=\"button\" class=\"btn-primary\" id=\"settings-self-ktp-btn\">🪪 Cek KTP &amp; Reputasi</button>\n          <button type=\"button\" class=\"btn-secondary\" id=\"settings-open-guide-btn\">📖 Panduan Warga Baru</button>\n          <button type=\"button\" class=\"btn-secondary\" id=\"settings-unstuck-btn\">Reset Posisi (Unstuck)</button>\n          <button type=\"button\" class=\"btn-danger\" id=\"settings-resign-btn\">Mengundurkan Diri (Resign)</button>\n          <button type=\"button\" class=\"btn-danger\" id=\"settings-logout-btn\">Keluar Akun (Logout)</button>\n        </div>\n\n        <div class=\"saweria-support-card\">\n          <div class=\"settings-group-title\" style=\"color: #fde68a;\">Tentang &amp; Kredit Game</div>\n          <div class=\"credits-meta-list\">\n            <div class=\"credits-meta-row\">\n              <span class=\"credits-meta-label\">Creator &amp; Lead Developer</span>\n              <span class=\"credits-meta-val\">Zainal Arifin Maulana (ZAM Studio)</span>\n            </div>\n            <div class=\"credits-meta-row\">\n              <span class=\"credits-meta-label\">Versi Game</span>\n              <span class=\"credits-meta-val\">v1.0 Priangan Baru RP Edition</span>\n            </div>\n            <div class=\"credits-meta-row\">\n              <span class=\"credits-meta-label\">Engine &amp; Backend</span>\n              <span class=\"credits-meta-val\">Three.js (Low-Poly WebGL) &amp; Firebase Realtime Database</span>\n            </div>\n          </div>\n          <div class=\"saweria-support-desc\">Dukung Pengembangan:</div>\n          <div class=\"saweria-action-row\">\n            <a class=\"btn-saweria-warm\" href=\"https://saweria.co/zainalarip\" target=\"_blank\" rel=\"noopener noreferrer\">\n              ☕ Traktir Kopi / Dukung via Saweria\n            </a>\n            <button type=\"button\" class=\"btn-secondary saweria-copy-btn\" id=\"settings-saweria-copy-btn\">Salin Link Saweria</button>\n          </div>\n        </div>\n\n        <div class=\"settings-group\">\n          <div class=\"settings-group-title\">Panduan Tombol &amp; Perintah RP</div>\n          <div class=\"settings-guide-grid\">\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Gerak Karakter</span><span class=\"settings-guide-key\">W A S D</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Berlari (Sprint)</span><span class=\"settings-guide-key\">Shift</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Melompat</span><span class=\"settings-guide-key\">Spasi</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Putar Kamera</span><span class=\"settings-guide-key\">Klik + Mouse</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Interaksi / Shift Kerja</span><span class=\"settings-guide-key\">E</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Naik / Turun Motor</span><span class=\"settings-guide-key\">F</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Chat Roleplay</span><span class=\"settings-guide-key\">T / Enter</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Warga Online</span><span class=\"settings-guide-key\">Tab</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Organisasi &amp; Pemkot</span><span class=\"settings-guide-key\">O</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Mode Bersih (Hide HUD)</span><span class=\"settings-guide-key\">H</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Tas Warga (Inventaris)</span><span class=\"settings-guide-key\">B</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Menu Aksi Pekerjaan</span><span class=\"settings-guide-key\">J</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Priangan Phone (HP)</span><span class=\"settings-guide-key\">P</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Pengaturan / Radio HT</span><span class=\"settings-guide-key\">Esc / N</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Garasi Kendaraan / Admin</span><span class=\"settings-guide-key\">G / F2</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Navigasi Lokasi (GPS)</span><span class=\"settings-guide-key\">M</span></div>\n            <div class=\"settings-guide-item\"><span class=\"settings-guide-label\">Respawn Darurat (Pingsan)</span><span class=\"settings-guide-key\">R</span></div>\n          </div>\n          <div class=\"settings-cmd-note\">\n            Perintah Chat: <strong>/me [aksi]</strong> (aksi karakter), <strong>/do [situasi]</strong> (deskripsi lingkungan), <strong>/ooc [pesan]</strong> (obrolan luar karakter), <strong>/ann [info]</strong> (khusus Admin).\n          </div>\n        </div>\n      </div>\n\n      <!-- Tab 4: Papan Informasi Kebijakan Publik (Kebijakan Wali Kota Saat Ini) -->\n      <div class=\"settings-panel\" id=\"settings-panel-kebijakan\">\n        <div id=\"settings-policy-board\" style=\"display: flex; flex-direction: column; gap: 10px;\"></div>\n      </div>\n    </div>\n  </div>\n\n  <!-- Priangan Phone (HP Virtual Warga, Tombol P / Ikon HUD) -->\n  <aside class=\"priangan-phone-panel\" id=\"priangan-phone-panel\" aria-label=\"Priangan Phone\">\n    <div class=\"phone-statusbar\">\n      <div class=\"phone-status-meta\">\n        <span id=\"phone-status-time\">08:00 WIB · Pagi</span>\n        <span id=\"phone-status-signal\">Sinyal: 4G</span>\n      </div>\n      <button type=\"button\" class=\"phone-close-btn\" id=\"phone-close-btn\" aria-label=\"Tutup Priangan Phone\">✕</button>\n    </div>\n    <div class=\"phone-header-bar\">\n      <div>\n        <div class=\"phone-app-title\" id=\"phone-app-title\">Priangan Phone</div>\n        <div class=\"phone-app-sub\" id=\"phone-app-sub\">Pesan &amp; Komunitas Warga</div>\n      </div>\n    </div>\n    <div class=\"phone-body\" id=\"phone-body\"></div>\n    <nav class=\"phone-dock\" aria-label=\"Aplikasi Priangan Phone\">\n      <button type=\"button\" class=\"phone-dock-btn is-active\" data-phone-app=\"chat\"><span>💬</span><span>Pesan</span></button>\n      <button type=\"button\" class=\"phone-dock-btn\" data-phone-app=\"dispatch\"><span>🚨</span><span>Layanan</span></button>\n      <button type=\"button\" class=\"phone-dock-btn\" data-phone-app=\"mbanking\"><span>💳</span><span>M-Bank</span></button>\n      <button type=\"button\" class=\"phone-dock-btn\" data-phone-app=\"news\"><span>📰</span><span>News</span></button>\n      <button type=\"button\" class=\"phone-dock-btn\" data-phone-app=\"radio\"><span>📻</span><span>Radio</span></button>\n    </nav>\n  </aside>\n\n  <!-- Panel Radio Walkie-Talkie Frekuensi (CH 01 - CH 99, Berbasis PeerJS) -->\n  <aside class=\"walkie-panel\" id=\"walkie-panel\" aria-label=\"Radio Walkie-Talkie Frekuensi\">\n    <div class=\"walkie-head\">\n      <div>\n        <div style=\"font-size: 14px; font-weight: 800; color: #fde047;\">📻 Radio Walkie-Talkie</div>\n        <div style=\"font-size: 11px; color: #94a3b8;\">Frekuensi CH 01–05 Instansi · CH 06–99 Publik</div>\n      </div>\n      <button type=\"button\" class=\"phone-close-btn\" id=\"walkie-close-btn\" aria-label=\"Tutup Radio\">✕</button>\n    </div>\n    <div class=\"walkie-lcd\">\n      <div class=\"walkie-freq-row\">\n        <span class=\"walkie-freq-val\" id=\"walkie-freq-display\">OFF</span>\n        <span style=\"font-size: 11px; font-weight: 700;\" id=\"walkie-channel-badge\">Radio Mati</span>\n      </div>\n      <div style=\"font-size: 11.5px; color: #ecfccb;\" id=\"walkie-channel-desc\">Pilih frekuensi lalu nyalakan HT untuk terhubung lintas peta.</div>\n      <div style=\"font-size: 11px; color: #bef264;\" id=\"walkie-tx-status\">Siaga · 0 rekan di frekuensi</div>\n    </div>\n    <div class=\"walkie-tune-row\">\n      <button type=\"button\" class=\"walkie-step-btn\" id=\"walkie-ch-down\" aria-label=\"Turunkan frekuensi\">−</button>\n      <input type=\"number\" class=\"phone-input\" id=\"walkie-ch-input\" min=\"1\" max=\"99\" value=\"6\" style=\"text-align: center; font-weight: 800; font-variant-numeric: tabular-nums;\" aria-label=\"Nomor Frekuensi Radio\" />\n      <button type=\"button\" class=\"walkie-step-btn\" id=\"walkie-ch-up\" aria-label=\"Naikkan frekuensi\">+</button>\n      <button type=\"button\" class=\"btn-primary\" id=\"walkie-power-btn\" style=\"min-height: 40px; padding: 6px 12px;\">On / Set</button>\n    </div>\n    <select class=\"phone-select\" id=\"walkie-preset-select\" aria-label=\"Preset Saluran Radio\">\n      <option value=\"1\">CH 01 · Polres / Keamanan (On-Duty)</option>\n      <option value=\"2\">CH 02 · Medis RS / EMS (On-Duty)</option>\n      <option value=\"3\">CH 03 · Pemerintah / Wali Kota (On-Duty)</option>\n      <option value=\"4\">CH 04 · Dishub Patroli (On-Duty)</option>\n      <option value=\"5\">CH 05 · Bengkel Resmi (On-Duty)</option>\n      <option value=\"6\" selected>CH 06 · Publik Konvoi &amp; Komunitas</option>\n      <option value=\"10\">CH 10 · Ojek &amp; Taksi Priangan</option>\n      <option value=\"25\">CH 25 · Paguyuban Warga</option>\n    </select>\n    <button type=\"button\" class=\"walkie-ptt-btn\" id=\"walkie-ptt-btn\" disabled>🎙️ TAHAN UNTUK BICARA [N]</button>\n    <div id=\"walkie-listeners-list\" style=\"font-size: 11px; color: #cbd5e1; max-height: 82px; overflow-y: auto;\"></div>\n  </aside>\n\n  <div class=\"webgl-fallback\" id=\"webgl-fallback\">\n    <div>\n      <h2 style=\"font-size: 18px; margin-bottom: 8px;\">WebGL Tidak Tersedia</h2>\n      <p style=\"font-size: 14px; color: #cbd5e1;\">\n        Perangkat atau peramban Anda belum mengaktifkan dukungan grafis 3D WebGL.\n      </p>\n    </div>\n  </div>";
+
+function mountPrianganUI() {
+  let root = document.getElementById('priangan-ui-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'priangan-ui-root';
+    document.body.appendChild(root);
+  }
+  if (root.dataset.mounted === '1') return root;
+  root.innerHTML = PRIANGAN_UI_TEMPLATE;
+  root.dataset.mounted = '1';
+  return root;
+}
+
+
+function bindUiDomRefs() {
+  hudNameText = document.getElementById('hud-name-text');
+  hudHpText = document.getElementById('hud-hp-text');
+  hudHpBar = document.getElementById('hud-hp-bar');
+  hudHungerText = document.getElementById('hud-hunger-text');
+  hudHungerBar = document.getElementById('hud-hunger-bar');
+  hudThirstText = document.getElementById('hud-thirst-text');
+  hudThirstBar = document.getElementById('hud-thirst-bar');
+  hudStaminaText = document.getElementById('hud-stamina-text');
+  hudStaminaBar = document.getElementById('hud-stamina-bar');
+  hudCashText = document.getElementById('hud-cash-text');
+  hudBankText = document.getElementById('hud-bank-text');
+  hudJobText = document.getElementById('hud-job-text');
+  hudOrgText = document.getElementById('hud-org-text');
+  vehicleBadgeEl = document.getElementById('vehicle-badge');
+  hudQuickBarEl = document.getElementById('hud-quick-bar');
+  hudMenuToggleEl = document.getElementById('hud-menu-toggle');
+  hudVoiceStatusChipEl = document.getElementById('hud-voice-status-chip');
+  hudAudioUnlockBtnEl = document.getElementById('hud-audio-unlock-btn');
+  hudVoiceDrawerStatusEl = document.getElementById('hud-voice-drawer-status');
+  hudMenuDrawerEl = document.getElementById('hud-menu-drawer');
+  qbtnSettingsEl = document.getElementById('qbtn-settings');
+  qbtnOrgEl = document.getElementById('qbtn-org');
+  qbtnPlayersEl = document.getElementById('qbtn-players');
+  qbtnChatEl = document.getElementById('qbtn-chat');
+  qbtnHideHudEl = document.getElementById('qbtn-hide-hud');
+  qbtnTouchModeEl = document.getElementById('qbtn-touch-mode');
+  qbtnInventoryEl = document.getElementById('qbtn-inventory');
+  qbtnJobMenuEl = document.getElementById('qbtn-job-menu');
+  qbtnVehicleEl = document.getElementById('qbtn-vehicle');
+  qbtnTataRuangEl = document.getElementById('qbtn-tata-ruang');
+  qbtnAdminEl = document.getElementById('qbtn-admin');
+  navBannerEl = document.getElementById('nav-banner');
+  navArrowEl = document.getElementById('nav-arrow');
+  navLabelEl = document.getElementById('nav-label');
+  navDistEl = document.getElementById('nav-dist');
+  navCancelBtn = document.getElementById('nav-cancel-btn');
+  interactPromptEl = document.getElementById('interact-prompt');
+  toastStackEl = document.getElementById('toast-stack');
+  shopModalEl = document.getElementById('shop-modal');
+  shopCloseBtn = document.getElementById('shop-close-btn');
+  shopCashText = document.getElementById('shop-cash-text');
+  shopSlotsTextEl = document.getElementById('shop-slots-text');
+  shopMenuListEl = document.getElementById('shop-menu-list');
+  jobMenuModalEl = document.getElementById('job-menu-modal');
+  jobMenuCloseBtn = document.getElementById('job-menu-close-btn');
+  jobMenuCashTextEl = document.getElementById('job-menu-cash-text');
+  jobMenuSlotsTextEl = document.getElementById('job-menu-slots-text');
+  jobMenuBodyEl = document.getElementById('job-menu-body');
+  selfServiceModalEl = document.getElementById('self-service-modal');
+  selfServiceCloseBtn = document.getElementById('self-service-close-btn');
+  selfServiceCashTextEl = document.getElementById('self-service-cash-text');
+  selfServiceSlotsTextEl = document.getElementById('self-service-slots-text');
+  selfServiceStatusBannerEl = document.getElementById('self-service-status-banner');
+  selfServiceMenuListEl = document.getElementById('self-service-menu-list');
+  offerPopupEl = document.getElementById('offer-popup');
+  offerPopupMsgEl = document.getElementById('offer-popup-msg');
+  offerPopupCashTextEl = document.getElementById('offer-popup-cash-text');
+  offerPopupSplitNoteEl = document.getElementById('offer-popup-split-note');
+  offerAcceptBtn = document.getElementById('offer-accept-btn');
+  offerRejectBtn = document.getElementById('offer-reject-btn');
+  inventoryModalEl = document.getElementById('inventory-modal');
+  inventoryCloseBtn = document.getElementById('inventory-close-btn');
+  inventorySlotsTextEl = document.getElementById('inventory-slots-text');
+  inventoryCashTextEl = document.getElementById('inventory-cash-text');
+  inventoryGridEl = document.getElementById('inventory-grid');
+  inventorySelTitleEl = document.getElementById('inventory-sel-title');
+  inventorySelDescEl = document.getElementById('inventory-sel-desc');
+  inventorySelQtyEl = document.getElementById('inventory-sel-qty');
+  inventoryActionRowEl = document.getElementById('inventory-action-row');
+  invUseBtn = document.getElementById('inv-use-btn');
+  invGiveBtn = document.getElementById('inv-give-btn');
+  invDropBtn = document.getElementById('inv-drop-btn');
+  inventoryDropConfirmEl = document.getElementById('inventory-drop-confirm');
+  inventoryDropConfirmTextEl = document.getElementById('inventory-drop-confirm-text');
+  invDropOneBtn = document.getElementById('inv-drop-one-btn');
+  invDropAllBtn = document.getElementById('inv-drop-all-btn');
+  invDropCancelBtn = document.getElementById('inv-drop-cancel-btn');
+  warungModalEl = document.getElementById('warung-modal');
+  warungCloseBtn = document.getElementById('warung-close-btn');
+  warungCashTextEl = document.getElementById('warung-cash-text');
+  warungSlotsTextEl = document.getElementById('warung-slots-text');
+  warungMenuListEl = document.getElementById('warung-menu-list');
+  atmModalEl = document.getElementById('atm-modal');
+  atmCloseBtn = document.getElementById('atm-close-btn');
+  atmCashText = document.getElementById('atm-cash-text');
+  atmBankText = document.getElementById('atm-bank-text');
+  policeRpModalEl = document.getElementById('police-rp-modal');
+  policeRpCloseBtn = document.getElementById('police-rp-close-btn');
+  policeRpTargetDescEl = document.getElementById('police-rp-target-desc');
+  policeRpKtpBoxEl = document.getElementById('police-rp-ktp-box');
+  ktpNameEl = document.getElementById('ktp-name');
+  ktpUidEl = document.getElementById('ktp-uid');
+  ktpOrgEl = document.getElementById('ktp-org');
+  ktpJobEl = document.getElementById('ktp-job');
+  ktpPaguyubanEl = document.getElementById('ktp-paguyuban');
+  ktpPublicRepEl = document.getElementById('ktp-public-rep');
+  ktpStreetRepEl = document.getElementById('ktp-street-rep');
+  ktpSimEl = document.getElementById('ktp-sim');
+  ktpStatusEl = document.getElementById('ktp-status');
+  policeBtnKtpEl = document.getElementById('police-btn-ktp');
+  policeBtnFineEl = document.getElementById('police-btn-fine');
+  policeBtnNoSimFineEl = document.getElementById('police-btn-nosim-fine');
+  policeBtnCuffEl = document.getElementById('police-btn-cuff');
+  hudDutyChipEl = document.getElementById('hud-duty-chip');
+  hudPolicyBannerEl = document.getElementById('hud-policy-banner');
+  settingsPolicyBoardEl = document.getElementById('settings-policy-board');
+  medicAlertBannerEl = document.getElementById('medic-alert-banner');
+  medicAlertTextEl = document.getElementById('medic-alert-text');
+  downedBannerEl = document.getElementById('downed-banner');
+  downedTimerTextEl = document.getElementById('downed-timer-text');
+  downedRespawnBtn = document.getElementById('downed-respawn-btn');
+  cuffedBannerEl = document.getElementById('cuffed-banner');
+  cuffedTimerTextEl = document.getElementById('cuffed-timer-text');
+  jobCenterModalEl = document.getElementById('job-center-modal');
+  jobCenterCloseBtn = document.getElementById('job-center-close-btn');
+  jobCenterActiveText = document.getElementById('job-center-active-text');
+  jobCenterListEl = document.getElementById('job-center-list');
+  pengepulModalEl = document.getElementById('pengepul-modal');
+  pengepulCloseBtn = document.getElementById('pengepul-close-btn');
+  pengepulCashTextEl = document.getElementById('pengepul-cash-text');
+  pengepulCountTextEl = document.getElementById('pengepul-count-text');
+  pengepulItemsListEl = document.getElementById('pengepul-items-list');
+  pengepulSellAllBtn = document.getElementById('pengepul-sell-all-btn');
+  vehicleModalEl = document.getElementById('vehicle-modal');
+  vehicleCloseBtn = document.getElementById('vehicle-close-btn');
+  vehicleCashTextEl = document.getElementById('vehicle-cash-text');
+  vehicleActiveTextEl = document.getElementById('vehicle-active-text');
+  vehicleColorBarEl = document.getElementById('vehicle-color-bar');
+  vehicleListEl = document.getElementById('vehicle-list');
+  qbtnGpsEl = document.getElementById('qbtn-gps');
+  gpsModalEl = document.getElementById('gps-modal');
+  gpsCloseBtn = document.getElementById('gps-close-btn');
+  gpsActiveTextEl = document.getElementById('gps-active-text');
+  gpsCancelActiveBtn = document.getElementById('gps-cancel-active-btn');
+  gpsListEl = document.getElementById('gps-list');
+  publicInfoModalEl = document.getElementById('public-info-modal');
+  publicInfoCloseBtn = document.getElementById('public-info-close-btn');
+  publicInfoBodyEl = document.getElementById('public-info-body');
+  qbtnHouseEl = document.getElementById('qbtn-house');
+  qbtnTransferEl = document.getElementById('qbtn-transfer');
+  qbtnVoiceEl = document.getElementById('qbtn-voice');
+  houseModalEl = document.getElementById('house-modal');
+  houseCloseBtn = document.getElementById('house-close-btn');
+  houseCashTextEl = document.getElementById('house-cash-text');
+  houseTreasuryTextEl = document.getElementById('house-treasury-text');
+  houseVacantTextEl = document.getElementById('house-vacant-text');
+  houseDetailCardEl = document.getElementById('house-detail-card');
+  houseListEl = document.getElementById('house-list');
+  transferModalEl = document.getElementById('transfer-modal');
+  transferCloseBtn = document.getElementById('transfer-close-btn');
+  transferCashTextEl = document.getElementById('transfer-cash-text');
+  transferModeBadgeEl = document.getElementById('transfer-mode-badge');
+  transferTabNearbyBtn = document.getElementById('transfer-tab-nearby');
+  transferTabOnlineBtn = document.getElementById('transfer-tab-online');
+  transferRecipientListEl = document.getElementById('transfer-recipient-list');
+  transferFormEl = document.getElementById('transfer-form');
+  transferSelectedLabelEl = document.getElementById('transfer-selected-label');
+  transferAmountInputEl = document.getElementById('transfer-amount-input');
+  transferSubmitBtn = document.getElementById('transfer-submit-btn');
+  atmOpenTransferBtn = document.getElementById('atm-open-transfer-btn');
+  playerListTransferBtn = document.getElementById('player-list-transfer-btn');
+  adminHousingStatsTextEl = document.getElementById('admin-housing-stats-text');
+  adminExpandHousingBtn = document.getElementById('admin-expand-housing-btn');
+  adminTpLatestHouseBtn = document.getElementById('admin-tp-latest-house-btn');
+  settingsGpsBtn = document.getElementById('settings-gps-btn');
+  fashionModalEl = document.getElementById('fashion-modal');
+  fashionCloseBtn = document.getElementById('fashion-close-btn');
+  fashionCashTextEl = document.getElementById('fashion-cash-text');
+  fashionBankTextEl = document.getElementById('fashion-bank-text');
+  fashionPreviewSummaryEl = document.getElementById('fashion-preview-summary');
+  fashionResetPreviewBtn = document.getElementById('fashion-reset-preview-btn');
+  fashionTabRowEl = document.getElementById('fashion-tab-row');
+  fashionColorTargetRowEl = document.getElementById('fashion-color-target-row');
+  fashionColorGridEl = document.getElementById('fashion-color-grid');
+  fashionCatalogListEl = document.getElementById('fashion-catalog-list');
+  wardrobeModalEl = document.getElementById('wardrobe-modal');
+  wardrobeCloseBtn = document.getElementById('wardrobe-close-btn');
+  wardrobeLocationTextEl = document.getElementById('wardrobe-location-text');
+  wardrobeCountTextEl = document.getElementById('wardrobe-count-text');
+  wardrobePresetsRowEl = document.getElementById('wardrobe-presets-row');
+  wardrobeTabRowEl = document.getElementById('wardrobe-tab-row');
+  wardrobeColorTargetRowEl = document.getElementById('wardrobe-color-target-row');
+  wardrobeColorGridEl = document.getElementById('wardrobe-color-grid');
+  wardrobeItemsListEl = document.getElementById('wardrobe-items-list');
+  kitchenModalEl = document.getElementById('kitchen-modal');
+  kitchenCloseBtn = document.getElementById('kitchen-close-btn');
+  kitchenSlotsTextEl = document.getElementById('kitchen-slots-text');
+  kitchenStaminaTextEl = document.getElementById('kitchen-stamina-text');
+  kitchenRecipesListEl = document.getElementById('kitchen-recipes-list');
+  stashModalEl = document.getElementById('stash-modal');
+  stashCloseBtn = document.getElementById('stash-close-btn');
+  stashInvCountTextEl = document.getElementById('stash-inv-count-text');
+  stashBoxCountTextEl = document.getElementById('stash-box-count-text');
+  stashInvListEl = document.getElementById('stash-inv-list');
+  stashBoxListEl = document.getElementById('stash-box-list');
+  paguyubanModalEl = document.getElementById('paguyuban-modal');
+  paguyubanCloseBtn = document.getElementById('paguyuban-close-btn');
+  pgySelfNameEl = document.getElementById('pgy-self-name');
+  pgyNearbyCountEl = document.getElementById('pgy-nearby-count');
+  pgyPublicRepEl = document.getElementById('pgy-public-rep');
+  paguyubanModalBodyEl = document.getElementById('paguyuban-modal-body');
+  blackmarketModalEl = document.getElementById('blackmarket-modal');
+  blackmarketCloseBtn = document.getElementById('blackmarket-close-btn');
+  bmCashTextEl = document.getElementById('blackmarket-cash-text');
+  bmStreetRepTextEl = document.getElementById('blackmarket-rep-text');
+  blackmarketListEl = document.getElementById('blackmarket-list');
+  tataRuangModalEl = document.getElementById('tata-ruang-modal');
+  tataRuangCloseBtn = document.getElementById('tata-ruang-close-btn');
+  tataRuangBadgeEl = document.getElementById('tata-ruang-badge');
+  tataRuangBadgePanelBtn = document.getElementById('tata-ruang-panel-open-btn');
+  trTreasuryTextEl = document.getElementById('tr-treasury-text');
+  trBlocksTextEl = document.getElementById('tr-blocks-text');
+  trModeStatusTextEl = document.getElementById('tr-mode-status-text');
+  trToggleModeBtn = document.getElementById('tr-toggle-mode-btn');
+  trExpandHousingBtn = document.getElementById('tr-expand-housing-btn');
+  trTpHousingBtn = document.getElementById('tr-tp-housing-btn');
+  qbtnFullscreenEl = document.getElementById('qbtn-fullscreen');
+  settingsModalEl = document.getElementById('settings-modal');
+  settingsCloseBtn = document.getElementById('settings-close-btn');
+  settingsFpsToggleBtn = document.getElementById('settings-fps-toggle');
+  settingsNametagToggleBtn = document.getElementById('settings-nametag-toggle');
+  settingsFullscreenToggleBtn = document.getElementById('settings-fullscreen-toggle');
+  settingsSensRangeEl = document.getElementById('settings-sens-range');
+  settingsSensValEl = document.getElementById('settings-sens-val');
+  settingsAccEmailEl = document.getElementById('settings-acc-email');
+  settingsAccUidEl = document.getElementById('settings-acc-uid');
+  settingsAccRoleEl = document.getElementById('settings-acc-role');
+  settingsUnstuckBtn = document.getElementById('settings-unstuck-btn');
+  settingsResignBtn = document.getElementById('settings-resign-btn');
+  settingsLogoutBtn = document.getElementById('settings-logout-btn');
+  settingsSaweriaCopyBtn = document.getElementById('settings-saweria-copy-btn');
+  resignConfirmModalEl = document.getElementById('resign-confirm-modal');
+  resignConfirmMsgEl = document.getElementById('resign-confirm-msg');
+  resignConfirmBtn = document.getElementById('resign-confirm-btn');
+  resignCancelBtn = document.getElementById('resign-cancel-btn');
+  plotModalEl = document.getElementById('plot-modal');
+  plotCloseBtn = document.getElementById('plot-close-btn');
+  plotTitleEl = document.getElementById('plot-modal-title');
+  plotDescEl = document.getElementById('plot-modal-desc');
+  plotStatusTextEl = document.getElementById('plot-status-text');
+  plotTreasuryTextEl = document.getElementById('plot-treasury-text');
+  plotActionsListEl = document.getElementById('plot-actions-list');
+  angkotModalEl = document.getElementById('angkot-modal');
+  angkotCloseBtn = document.getElementById('angkot-close-btn');
+  angkotOriginTextEl = document.getElementById('angkot-origin-text');
+  angkotFareCashTextEl = document.getElementById('angkot-fare-cash-text');
+  angkotRoutesListEl = document.getElementById('angkot-routes-list');
+  raceHudChipEl = document.getElementById('race-hud-chip');
+  newbieGuideBoxEl = document.getElementById('newbie-guide-box');
+  newbieGuideCloseBtn = document.getElementById('newbie-guide-close-btn');
+  newbieGuideStepsEl = document.getElementById('newbie-guide-steps');
+  qbtnGuideEl = document.getElementById('qbtn-guide');
+  hudPhoneBtnEl = document.getElementById('hud-phone-btn');
+  hudRadioBtnEl = document.getElementById('hud-radio-btn');
+  prianganPhonePanelEl = document.getElementById('priangan-phone-panel');
+  phoneCloseBtnEl = document.getElementById('phone-close-btn');
+  phoneAppTitleEl = document.getElementById('phone-app-title');
+  phoneAppSubEl = document.getElementById('phone-app-sub');
+  phoneBodyEl = document.getElementById('phone-body');
+  phoneStatusSignalEl = document.getElementById('phone-status-signal');
+  phoneDockBtns = Array.from(document.querySelectorAll('.phone-dock-btn'));
+  walkiePanelEl = document.getElementById('walkie-panel');
+  walkieCloseBtnEl = document.getElementById('walkie-close-btn');
+  walkieFreqDisplayEl = document.getElementById('walkie-freq-display');
+  walkieChannelBadgeEl = document.getElementById('walkie-channel-badge');
+  walkieChannelDescEl = document.getElementById('walkie-channel-desc');
+  walkieTxStatusEl = document.getElementById('walkie-tx-status');
+  walkieChDownBtn = document.getElementById('walkie-ch-down');
+  walkieChUpBtn = document.getElementById('walkie-ch-up');
+  walkieChInputEl = document.getElementById('walkie-ch-input');
+  walkiePowerBtnEl = document.getElementById('walkie-power-btn');
+  walkiePresetSelectEl = document.getElementById('walkie-preset-select');
+  walkiePttBtnEl = document.getElementById('walkie-ptt-btn');
+  walkieListenersListEl = document.getElementById('walkie-listeners-list');
+  hudEmoteBtnEl = document.getElementById('hud-emote-btn');
+  emotePickerPopEl = document.getElementById('emote-picker-pop');
+  playerListCloseBtn = document.getElementById('player-list-close-btn');
+  portraitHintCloseBtn = document.getElementById('portrait-hint-close');
+  touchJoyBaseEl = document.getElementById('touch-joystick-base');
+  touchJoyKnobEl = document.getElementById('touch-joystick-knob');
+  touchBtnInteract = document.getElementById('touch-btn-interact');
+  touchBtnScooter = document.getElementById('touch-btn-scooter');
+  touchBtnSprint = document.getElementById('touch-btn-sprint');
+  touchBtnJump = document.getElementById('touch-btn-jump');
+  touchJumpLabelEl = document.getElementById('touch-jump-label');
+  settingsAmbientToggleBtn = document.getElementById('settings-ambient-toggle');
+}
 // =========================================================================
 // 8. INPUT KEYBOARD, MOTOR MATIC (F), ADMIN (F2), SETTINGS & KAMERA
 // =========================================================================
@@ -10,198 +317,236 @@ const keys = Object.create(null);
 let isPointerLocked = false;
 let lastPointerUnlockAt = 0;
 let isHudHidden = false;
+const CAMERA_PITCH_MIN = -0.3;
+const CAMERA_PITCH_MAX = 1.2;
 let cameraYaw = 0.32;     // sudut horizontal kamera
 let cameraPitch = 0.28;   // sudut vertikal kamera
 const CAMERA_DIST = 6.2;
 const MOUSE_SENSITIVITY = 0.0022;
+let isModalOpen = false;
+let isUIBlocking = false;
+let isDraggingCamera = false;
+let cameraDelta = { x: 0, y: 0 };
+let lastModalClosedAtMs = 0;
+
+function clampSafeCameraPitch(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0.26;
+  return THREE.MathUtils.clamp(num, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+}
+
+function isEventInsideUiModal(e) {
+  const t = e && e.target;
+  if (!t || typeof t.closest !== 'function') return false;
+  return Boolean(t.closest(
+    '.modal-backdrop, .modal-overlay, .dealer-overlay, .modal-card, .dealer-panel, .noticeboard-card, #noticeboard-modal, #dealer-modal, #char-studio-overlay, .player-list-overlay, .priangan-phone-panel, .walkie-panel, .ann-banner'
+  ));
+}
+
+function resetCameraInputState({ restorePov = false } = {}) {
+  isDraggingCamera = false;
+  cameraDelta.x = 0;
+  cameraDelta.y = 0;
+  for (const k in keys) keys[k] = false;
+  if (typeof resetTouchInputs === 'function') {
+    resetTouchInputs();
+  }
+  if (!Number.isFinite(cameraYaw)) {
+    cameraYaw = (typeof player !== 'undefined' && player?.root) ? player.root.rotation.y : 0;
+  }
+  cameraPitch = clampSafeCameraPitch(cameraPitch);
+  if (restorePov && window.Priangan && typeof window.Priangan.restoreActiveCameraPov === 'function') {
+    window.Priangan.restoreActiveCameraPov();
+  }
+}
 
 
-const hudNameText = document.getElementById('hud-name-text');
-const hudHpText = document.getElementById('hud-hp-text');
-const hudHpBar = document.getElementById('hud-hp-bar');
-const hudHungerText = document.getElementById('hud-hunger-text');
-const hudHungerBar = document.getElementById('hud-hunger-bar');
-const hudThirstText = document.getElementById('hud-thirst-text');
-const hudThirstBar = document.getElementById('hud-thirst-bar');
-const hudStaminaText = document.getElementById('hud-stamina-text');
-const hudStaminaBar = document.getElementById('hud-stamina-bar');
-const hudCashText = document.getElementById('hud-cash-text');
-const hudBankText = document.getElementById('hud-bank-text');
-const hudJobText = document.getElementById('hud-job-text');
-const hudOrgText = document.getElementById('hud-org-text');
-const vehicleBadgeEl = document.getElementById('vehicle-badge');
+let hudNameText = null;
+let hudHpText = null;
+let hudHpBar = null;
+let hudHungerText = null;
+let hudHungerBar = null;
+let hudThirstText = null;
+let hudThirstBar = null;
+let hudStaminaText = null;
+let hudStaminaBar = null;
+let hudCashText = null;
+let hudBankText = null;
+let hudJobText = null;
+let hudOrgText = null;
+let vehicleBadgeEl = null;
 
-const hudQuickBarEl = document.getElementById('hud-quick-bar');
-const hudMenuToggleEl = document.getElementById('hud-menu-toggle');
-const hudVoiceStatusChipEl = document.getElementById('hud-voice-status-chip');
-const hudAudioUnlockBtnEl = document.getElementById('hud-audio-unlock-btn');
-const hudVoiceDrawerStatusEl = document.getElementById('hud-voice-drawer-status');
-const hudMenuDrawerEl = document.getElementById('hud-menu-drawer');
-const qbtnSettingsEl = document.getElementById('qbtn-settings');
-const qbtnOrgEl = document.getElementById('qbtn-org');
-const qbtnPlayersEl = document.getElementById('qbtn-players');
-const qbtnChatEl = document.getElementById('qbtn-chat');
-const qbtnHideHudEl = document.getElementById('qbtn-hide-hud');
-const qbtnTouchModeEl = document.getElementById('qbtn-touch-mode');
-const qbtnInventoryEl = document.getElementById('qbtn-inventory');
-const qbtnJobMenuEl = document.getElementById('qbtn-job-menu');
-const qbtnVehicleEl = document.getElementById('qbtn-vehicle');
-const qbtnTataRuangEl = document.getElementById('qbtn-tata-ruang');
-const qbtnAdminEl = document.getElementById('qbtn-admin');
+let hudQuickBarEl = null;
+let hudMenuToggleEl = null;
+let hudVoiceStatusChipEl = null;
+let hudAudioUnlockBtnEl = null;
+let hudVoiceDrawerStatusEl = null;
+let hudMenuDrawerEl = null;
+let qbtnSettingsEl = null;
+let qbtnOrgEl = null;
+let qbtnPlayersEl = null;
+let qbtnChatEl = null;
+let qbtnHideHudEl = null;
+let qbtnTouchModeEl = null;
+let qbtnInventoryEl = null;
+let qbtnJobMenuEl = null;
+let qbtnVehicleEl = null;
+let qbtnTataRuangEl = null;
+let qbtnAdminEl = null;
 
-const navBannerEl = document.getElementById('nav-banner');
-const navArrowEl = document.getElementById('nav-arrow');
-const navLabelEl = document.getElementById('nav-label');
-const navDistEl = document.getElementById('nav-dist');
-const navCancelBtn = document.getElementById('nav-cancel-btn');
+let navBannerEl = null;
+let navArrowEl = null;
+let navLabelEl = null;
+let navDistEl = null;
+let navCancelBtn = null;
 
-const interactPromptEl = document.getElementById('interact-prompt');
-const toastStackEl = document.getElementById('toast-stack');
+let interactPromptEl = null;
+let toastStackEl = null;
 
-const shopModalEl = document.getElementById('shop-modal');
-const shopCloseBtn = document.getElementById('shop-close-btn');
-const shopCashText = document.getElementById('shop-cash-text');
-const shopSlotsTextEl = document.getElementById('shop-slots-text');
-const shopMenuListEl = document.getElementById('shop-menu-list');
+let shopModalEl = null;
+let shopCloseBtn = null;
+let shopCashText = null;
+let shopSlotsTextEl = null;
+let shopMenuListEl = null;
 
-const jobMenuModalEl = document.getElementById('job-menu-modal');
-const jobMenuCloseBtn = document.getElementById('job-menu-close-btn');
-const jobMenuCashTextEl = document.getElementById('job-menu-cash-text');
-const jobMenuSlotsTextEl = document.getElementById('job-menu-slots-text');
-const jobMenuBodyEl = document.getElementById('job-menu-body');
+let jobMenuModalEl = null;
+let jobMenuCloseBtn = null;
+let jobMenuCashTextEl = null;
+let jobMenuSlotsTextEl = null;
+let jobMenuBodyEl = null;
 
-const selfServiceModalEl = document.getElementById('self-service-modal');
-const selfServiceCloseBtn = document.getElementById('self-service-close-btn');
-const selfServiceCashTextEl = document.getElementById('self-service-cash-text');
-const selfServiceSlotsTextEl = document.getElementById('self-service-slots-text');
-const selfServiceStatusBannerEl = document.getElementById('self-service-status-banner');
-const selfServiceMenuListEl = document.getElementById('self-service-menu-list');
+let selfServiceModalEl = null;
+let selfServiceCloseBtn = null;
+let selfServiceCashTextEl = null;
+let selfServiceSlotsTextEl = null;
+let selfServiceStatusBannerEl = null;
+let selfServiceMenuListEl = null;
 
-const offerPopupEl = document.getElementById('offer-popup');
-const offerPopupMsgEl = document.getElementById('offer-popup-msg');
-const offerPopupCashTextEl = document.getElementById('offer-popup-cash-text');
-const offerPopupSplitNoteEl = document.getElementById('offer-popup-split-note');
-const offerAcceptBtn = document.getElementById('offer-accept-btn');
-const offerRejectBtn = document.getElementById('offer-reject-btn');
+let offerPopupEl = null;
+let offerPopupMsgEl = null;
+let offerPopupCashTextEl = null;
+let offerPopupSplitNoteEl = null;
+let offerAcceptBtn = null;
+let offerRejectBtn = null;
 
-const inventoryModalEl = document.getElementById('inventory-modal');
-const inventoryCloseBtn = document.getElementById('inventory-close-btn');
-const inventorySlotsTextEl = document.getElementById('inventory-slots-text');
-const inventoryCashTextEl = document.getElementById('inventory-cash-text');
-const inventoryGridEl = document.getElementById('inventory-grid');
-const inventorySelTitleEl = document.getElementById('inventory-sel-title');
-const inventorySelDescEl = document.getElementById('inventory-sel-desc');
-const inventorySelQtyEl = document.getElementById('inventory-sel-qty');
-const inventoryActionRowEl = document.getElementById('inventory-action-row');
-const invUseBtn = document.getElementById('inv-use-btn');
-const invGiveBtn = document.getElementById('inv-give-btn');
-const invDropBtn = document.getElementById('inv-drop-btn');
-const inventoryDropConfirmEl = document.getElementById('inventory-drop-confirm');
-const inventoryDropConfirmTextEl = document.getElementById('inventory-drop-confirm-text');
-const invDropOneBtn = document.getElementById('inv-drop-one-btn');
-const invDropAllBtn = document.getElementById('inv-drop-all-btn');
-const invDropCancelBtn = document.getElementById('inv-drop-cancel-btn');
+let inventoryModalEl = null;
+let inventoryCloseBtn = null;
+let inventorySlotsTextEl = null;
+let inventoryCashTextEl = null;
+let inventoryGridEl = null;
+let inventorySelTitleEl = null;
+let inventorySelDescEl = null;
+let inventorySelQtyEl = null;
+let inventoryActionRowEl = null;
+let invUseBtn = null;
+let invGiveBtn = null;
+let invDropBtn = null;
+let inventoryDropConfirmEl = null;
+let inventoryDropConfirmTextEl = null;
+let invDropOneBtn = null;
+let invDropAllBtn = null;
+let invDropCancelBtn = null;
 
-const warungModalEl = document.getElementById('warung-modal');
-const warungCloseBtn = document.getElementById('warung-close-btn');
-const warungCashTextEl = document.getElementById('warung-cash-text');
-const warungSlotsTextEl = document.getElementById('warung-slots-text');
-const warungMenuListEl = document.getElementById('warung-menu-list');
+let warungModalEl = null;
+let warungCloseBtn = null;
+let warungCashTextEl = null;
+let warungSlotsTextEl = null;
+let warungMenuListEl = null;
 
-const atmModalEl = document.getElementById('atm-modal');
-const atmCloseBtn = document.getElementById('atm-close-btn');
-const atmCashText = document.getElementById('atm-cash-text');
-const atmBankText = document.getElementById('atm-bank-text');
+let atmModalEl = null;
+let atmCloseBtn = null;
+let atmCashText = null;
+let atmBankText = null;
 
-const policeRpModalEl = document.getElementById('police-rp-modal');
-const policeRpCloseBtn = document.getElementById('police-rp-close-btn');
-const policeRpTargetDescEl = document.getElementById('police-rp-target-desc');
-const policeRpKtpBoxEl = document.getElementById('police-rp-ktp-box');
-const ktpNameEl = document.getElementById('ktp-name');
-const ktpUidEl = document.getElementById('ktp-uid');
-const ktpOrgEl = document.getElementById('ktp-org');
-const ktpJobEl = document.getElementById('ktp-job');
-const ktpPaguyubanEl = document.getElementById('ktp-paguyuban');
-const ktpPublicRepEl = document.getElementById('ktp-public-rep');
-const ktpStreetRepEl = document.getElementById('ktp-street-rep');
-const ktpSimEl = document.getElementById('ktp-sim');
-const ktpStatusEl = document.getElementById('ktp-status');
-const policeBtnKtpEl = document.getElementById('police-btn-ktp');
-const policeBtnFineEl = document.getElementById('police-btn-fine');
-const policeBtnNoSimFineEl = document.getElementById('police-btn-nosim-fine');
-const policeBtnCuffEl = document.getElementById('police-btn-cuff');
+let policeRpModalEl = null;
+let policeRpCloseBtn = null;
+let policeRpTargetDescEl = null;
+let policeRpKtpBoxEl = null;
+let ktpNameEl = null;
+let ktpUidEl = null;
+let ktpOrgEl = null;
+let ktpJobEl = null;
+let ktpPaguyubanEl = null;
+let ktpPublicRepEl = null;
+let ktpStreetRepEl = null;
+let ktpSimEl = null;
+let ktpStatusEl = null;
+let policeBtnKtpEl = null;
+let policeBtnFineEl = null;
+let policeBtnNoSimFineEl = null;
+let policeBtnCuffEl = null;
 
-const hudDutyChipEl = document.getElementById('hud-duty-chip');
-const hudPolicyBannerEl = document.getElementById('hud-policy-banner');
-const settingsPolicyBoardEl = document.getElementById('settings-policy-board');
-const medicAlertBannerEl = document.getElementById('medic-alert-banner');
-const medicAlertTextEl = document.getElementById('medic-alert-text');
-const downedBannerEl = document.getElementById('downed-banner');
-const downedTimerTextEl = document.getElementById('downed-timer-text');
-const downedRespawnBtn = document.getElementById('downed-respawn-btn');
-const cuffedBannerEl = document.getElementById('cuffed-banner');
-const cuffedTimerTextEl = document.getElementById('cuffed-timer-text');
+let hudDutyChipEl = null;
+let hudPolicyBannerEl = null;
+let settingsPolicyBoardEl = null;
+let medicAlertBannerEl = null;
+let medicAlertTextEl = null;
+let downedBannerEl = null;
+let downedTimerTextEl = null;
+let downedRespawnBtn = null;
+let cuffedBannerEl = null;
+let cuffedTimerTextEl = null;
 
-const jobCenterModalEl = document.getElementById('job-center-modal');
-const jobCenterCloseBtn = document.getElementById('job-center-close-btn');
-const jobCenterActiveText = document.getElementById('job-center-active-text');
-const jobCenterListEl = document.getElementById('job-center-list');
+let jobCenterModalEl = null;
+let jobCenterCloseBtn = null;
+let jobCenterActiveText = null;
+let jobCenterListEl = null;
 
-const pengepulModalEl = document.getElementById('pengepul-modal');
-const pengepulCloseBtn = document.getElementById('pengepul-close-btn');
-const pengepulCashTextEl = document.getElementById('pengepul-cash-text');
-const pengepulCountTextEl = document.getElementById('pengepul-count-text');
-const pengepulItemsListEl = document.getElementById('pengepul-items-list');
-const pengepulSellAllBtn = document.getElementById('pengepul-sell-all-btn');
+let pengepulModalEl = null;
+let pengepulCloseBtn = null;
+let pengepulCashTextEl = null;
+let pengepulCountTextEl = null;
+let pengepulItemsListEl = null;
+let pengepulSellAllBtn = null;
 
-const vehicleModalEl = document.getElementById('vehicle-modal');
-const vehicleCloseBtn = document.getElementById('vehicle-close-btn');
-const vehicleCashTextEl = document.getElementById('vehicle-cash-text');
-const vehicleActiveTextEl = document.getElementById('vehicle-active-text');
-const vehicleColorBarEl = document.getElementById('vehicle-color-bar');
-const vehicleListEl = document.getElementById('vehicle-list');
+let vehicleModalEl = null;
+let vehicleCloseBtn = null;
+let vehicleCashTextEl = null;
+let vehicleActiveTextEl = null;
+let vehicleColorBarEl = null;
+let vehicleListEl = null;
 
-const qbtnGpsEl = document.getElementById('qbtn-gps');
-const gpsModalEl = document.getElementById('gps-modal');
-const gpsCloseBtn = document.getElementById('gps-close-btn');
-const gpsActiveTextEl = document.getElementById('gps-active-text');
-const gpsCancelActiveBtn = document.getElementById('gps-cancel-active-btn');
-const gpsListEl = document.getElementById('gps-list');
+let qbtnGpsEl = null;
+let gpsModalEl = null;
+let gpsCloseBtn = null;
+let gpsActiveTextEl = null;
+let gpsCancelActiveBtn = null;
+let gpsListEl = null;
 
-const publicInfoModalEl = document.getElementById('public-info-modal');
-const publicInfoCloseBtn = document.getElementById('public-info-close-btn');
-const publicInfoBodyEl = document.getElementById('public-info-body');
+let publicInfoModalEl = null;
+let publicInfoCloseBtn = null;
+let publicInfoBodyEl = null;
 
-const qbtnHouseEl = document.getElementById('qbtn-house');
-const qbtnTransferEl = document.getElementById('qbtn-transfer');
-const qbtnVoiceEl = document.getElementById('qbtn-voice');
-const houseModalEl = document.getElementById('house-modal');
-const houseCloseBtn = document.getElementById('house-close-btn');
-const houseCashTextEl = document.getElementById('house-cash-text');
-const houseTreasuryTextEl = document.getElementById('house-treasury-text');
-const houseVacantTextEl = document.getElementById('house-vacant-text');
-const houseDetailCardEl = document.getElementById('house-detail-card');
-const houseListEl = document.getElementById('house-list');
+let qbtnHouseEl = null;
+let qbtnTransferEl = null;
+let qbtnVoiceEl = null;
+let houseModalEl = null;
+let houseCloseBtn = null;
+let houseCashTextEl = null;
+let houseTreasuryTextEl = null;
+let houseVacantTextEl = null;
+let houseDetailCardEl = null;
+let houseListEl = null;
 
-const transferModalEl = document.getElementById('transfer-modal');
-const transferCloseBtn = document.getElementById('transfer-close-btn');
-const transferCashTextEl = document.getElementById('transfer-cash-text');
-const transferModeBadgeEl = document.getElementById('transfer-mode-badge');
-const transferTabNearbyBtn = document.getElementById('transfer-tab-nearby');
-const transferTabOnlineBtn = document.getElementById('transfer-tab-online');
-const transferRecipientListEl = document.getElementById('transfer-recipient-list');
-const transferFormEl = document.getElementById('transfer-form');
-const transferSelectedLabelEl = document.getElementById('transfer-selected-label');
-const transferAmountInputEl = document.getElementById('transfer-amount-input');
-const transferSubmitBtn = document.getElementById('transfer-submit-btn');
-const atmOpenTransferBtn = document.getElementById('atm-open-transfer-btn');
-const playerListTransferBtn = document.getElementById('player-list-transfer-btn');
+let transferModalEl = null;
+let transferCloseBtn = null;
+let transferCashTextEl = null;
+let transferModeBadgeEl = null;
+let transferTabNearbyBtn = null;
+let transferTabOnlineBtn = null;
+let transferRecipientListEl = null;
+let transferFormEl = null;
+let transferSelectedLabelEl = null;
+let transferAmountInputEl = null;
+let transferSubmitBtn = null;
+let atmOpenTransferBtn = null;
+let playerListTransferBtn = null;
 
-const adminHousingStatsTextEl = document.getElementById('admin-housing-stats-text');
-const adminExpandHousingBtn = document.getElementById('admin-expand-housing-btn');
-const adminTpLatestHouseBtn = document.getElementById('admin-tp-latest-house-btn');
+let adminHousingStatsTextEl = null;
+let adminExpandHousingBtn = null;
+let adminTpLatestHouseBtn = null;
 
-const settingsGpsBtn = document.getElementById('settings-gps-btn');
+let settingsGpsBtn = null;
 
 
 let lastRenderedHp = -1;
@@ -216,8 +561,6 @@ let lastRenderedPlayerName = '__init__';
 let isPhoneOpen = false;
 let activePhoneApp = 'chat';
 let isWalkieOpen = false;
-let localRadioChannel = 0; // 0 = OFF, 1..99 = aktif
-let localRadioTransmitting = false;
 
 function updateRpHud(force = false) {
   const hpInt = Math.ceil(rpState.hp);
@@ -277,6 +620,8 @@ function updateRpHud(force = false) {
     if (vehicleCashTextEl) vehicleCashTextEl.textContent = formattedCash;
     if (houseCashTextEl) houseCashTextEl.textContent = formattedCash;
     if (transferCashTextEl) transferCashTextEl.textContent = formattedCash;
+    const dealerCashEl = document.getElementById('dealer-cash-val');
+    if (dealerCashEl) dealerCashEl.textContent = formattedCash;
   }
 
   if (force || rpState.bank !== lastRenderedBank) {
@@ -480,52 +825,52 @@ let nearestInteractable = null;
 let savedCamYawBeforePreview = null;
 let savedCamPitchBeforePreview = null;
 
-const fashionModalEl = document.getElementById('fashion-modal');
-const fashionCloseBtn = document.getElementById('fashion-close-btn');
-const fashionCashTextEl = document.getElementById('fashion-cash-text');
-const fashionBankTextEl = document.getElementById('fashion-bank-text');
-const fashionPreviewSummaryEl = document.getElementById('fashion-preview-summary');
-const fashionResetPreviewBtn = document.getElementById('fashion-reset-preview-btn');
-const fashionTabRowEl = document.getElementById('fashion-tab-row');
-const fashionColorTargetRowEl = document.getElementById('fashion-color-target-row');
-const fashionColorGridEl = document.getElementById('fashion-color-grid');
-const fashionCatalogListEl = document.getElementById('fashion-catalog-list');
+let fashionModalEl = null;
+let fashionCloseBtn = null;
+let fashionCashTextEl = null;
+let fashionBankTextEl = null;
+let fashionPreviewSummaryEl = null;
+let fashionResetPreviewBtn = null;
+let fashionTabRowEl = null;
+let fashionColorTargetRowEl = null;
+let fashionColorGridEl = null;
+let fashionCatalogListEl = null;
 
-const wardrobeModalEl = document.getElementById('wardrobe-modal');
-const wardrobeCloseBtn = document.getElementById('wardrobe-close-btn');
-const wardrobeLocationTextEl = document.getElementById('wardrobe-location-text');
-const wardrobeCountTextEl = document.getElementById('wardrobe-count-text');
-const wardrobePresetsRowEl = document.getElementById('wardrobe-presets-row');
-const wardrobeTabRowEl = document.getElementById('wardrobe-tab-row');
-const wardrobeColorTargetRowEl = document.getElementById('wardrobe-color-target-row');
-const wardrobeColorGridEl = document.getElementById('wardrobe-color-grid');
-const wardrobeItemsListEl = document.getElementById('wardrobe-items-list');
+let wardrobeModalEl = null;
+let wardrobeCloseBtn = null;
+let wardrobeLocationTextEl = null;
+let wardrobeCountTextEl = null;
+let wardrobePresetsRowEl = null;
+let wardrobeTabRowEl = null;
+let wardrobeColorTargetRowEl = null;
+let wardrobeColorGridEl = null;
+let wardrobeItemsListEl = null;
 
-const kitchenModalEl = document.getElementById('kitchen-modal');
-const kitchenCloseBtn = document.getElementById('kitchen-close-btn');
-const kitchenSlotsTextEl = document.getElementById('kitchen-slots-text');
-const kitchenStaminaTextEl = document.getElementById('kitchen-stamina-text');
-const kitchenRecipesListEl = document.getElementById('kitchen-recipes-list');
+let kitchenModalEl = null;
+let kitchenCloseBtn = null;
+let kitchenSlotsTextEl = null;
+let kitchenStaminaTextEl = null;
+let kitchenRecipesListEl = null;
 
-const stashModalEl = document.getElementById('stash-modal');
-const stashCloseBtn = document.getElementById('stash-close-btn');
-const stashInvCountTextEl = document.getElementById('stash-inv-count-text');
-const stashBoxCountTextEl = document.getElementById('stash-box-count-text');
-const stashInvListEl = document.getElementById('stash-inv-list');
-const stashBoxListEl = document.getElementById('stash-box-list');
+let stashModalEl = null;
+let stashCloseBtn = null;
+let stashInvCountTextEl = null;
+let stashBoxCountTextEl = null;
+let stashInvListEl = null;
+let stashBoxListEl = null;
 
-const paguyubanModalEl = document.getElementById('paguyuban-modal');
-const paguyubanCloseBtn = document.getElementById('paguyuban-close-btn');
-const pgySelfNameEl = document.getElementById('pgy-self-name');
-const pgyNearbyCountEl = document.getElementById('pgy-nearby-count');
-const pgyPublicRepEl = document.getElementById('pgy-public-rep');
-const paguyubanModalBodyEl = document.getElementById('paguyuban-modal-body');
+let paguyubanModalEl = null;
+let paguyubanCloseBtn = null;
+let pgySelfNameEl = null;
+let pgyNearbyCountEl = null;
+let pgyPublicRepEl = null;
+let paguyubanModalBodyEl = null;
 
-const blackmarketModalEl = document.getElementById('blackmarket-modal');
-const blackmarketCloseBtn = document.getElementById('blackmarket-close-btn');
-const bmCashTextEl = document.getElementById('blackmarket-cash-text');
-const bmStreetRepTextEl = document.getElementById('blackmarket-rep-text');
-const blackmarketListEl = document.getElementById('blackmarket-list');
+let blackmarketModalEl = null;
+let blackmarketCloseBtn = null;
+let bmCashTextEl = null;
+let bmStreetRepTextEl = null;
+let blackmarketListEl = null;
 
 let fashionActiveTab = 'tops';
 let fashionColorTarget = 'top';
@@ -542,52 +887,52 @@ let fashionPreviewState = {
   hatType: rpState.hatType
 };
 
-const tataRuangModalEl = document.getElementById('tata-ruang-modal');
-const tataRuangCloseBtn = document.getElementById('tata-ruang-close-btn');
-const tataRuangBadgeEl = document.getElementById('tata-ruang-badge');
-const tataRuangBadgePanelBtn = document.getElementById('tata-ruang-panel-open-btn');
-const trTreasuryTextEl = document.getElementById('tr-treasury-text');
-const trBlocksTextEl = document.getElementById('tr-blocks-text');
-const trModeStatusTextEl = document.getElementById('tr-mode-status-text');
-const trToggleModeBtn = document.getElementById('tr-toggle-mode-btn');
-const trExpandHousingBtn = document.getElementById('tr-expand-housing-btn');
-const trTpHousingBtn = document.getElementById('tr-tp-housing-btn');
+let tataRuangModalEl = null;
+let tataRuangCloseBtn = null;
+let tataRuangBadgeEl = null;
+let tataRuangBadgePanelBtn = null;
+let trTreasuryTextEl = null;
+let trBlocksTextEl = null;
+let trModeStatusTextEl = null;
+let trToggleModeBtn = null;
+let trExpandHousingBtn = null;
+let trTpHousingBtn = null;
 
-const qbtnFullscreenEl = document.getElementById('qbtn-fullscreen');
-const settingsModalEl = document.getElementById('settings-modal');
-const settingsCloseBtn = document.getElementById('settings-close-btn');
-const settingsFpsToggleBtn = document.getElementById('settings-fps-toggle');
-const settingsNametagToggleBtn = document.getElementById('settings-nametag-toggle');
-const settingsFullscreenToggleBtn = document.getElementById('settings-fullscreen-toggle');
-const settingsSensRangeEl = document.getElementById('settings-sens-range');
-const settingsSensValEl = document.getElementById('settings-sens-val');
-const settingsAccEmailEl = document.getElementById('settings-acc-email');
-const settingsAccUidEl = document.getElementById('settings-acc-uid');
-const settingsAccRoleEl = document.getElementById('settings-acc-role');
-const settingsUnstuckBtn = document.getElementById('settings-unstuck-btn');
-const settingsResignBtn = document.getElementById('settings-resign-btn');
-const settingsLogoutBtn = document.getElementById('settings-logout-btn');
-const settingsSaweriaCopyBtn = document.getElementById('settings-saweria-copy-btn');
+let qbtnFullscreenEl = null;
+let settingsModalEl = null;
+let settingsCloseBtn = null;
+let settingsFpsToggleBtn = null;
+let settingsNametagToggleBtn = null;
+let settingsFullscreenToggleBtn = null;
+let settingsSensRangeEl = null;
+let settingsSensValEl = null;
+let settingsAccEmailEl = null;
+let settingsAccUidEl = null;
+let settingsAccRoleEl = null;
+let settingsUnstuckBtn = null;
+let settingsResignBtn = null;
+let settingsLogoutBtn = null;
+let settingsSaweriaCopyBtn = null;
 
-const resignConfirmModalEl = document.getElementById('resign-confirm-modal');
-const resignConfirmMsgEl = document.getElementById('resign-confirm-msg');
-const resignConfirmBtn = document.getElementById('resign-confirm-btn');
-const resignCancelBtn = document.getElementById('resign-cancel-btn');
+let resignConfirmModalEl = null;
+let resignConfirmMsgEl = null;
+let resignConfirmBtn = null;
+let resignCancelBtn = null;
 let pendingResignCallback = null;
 
-const plotModalEl = document.getElementById('plot-modal');
-const plotCloseBtn = document.getElementById('plot-close-btn');
-const plotTitleEl = document.getElementById('plot-modal-title');
-const plotDescEl = document.getElementById('plot-modal-desc');
-const plotStatusTextEl = document.getElementById('plot-status-text');
-const plotTreasuryTextEl = document.getElementById('plot-treasury-text');
-const plotActionsListEl = document.getElementById('plot-actions-list');
+let plotModalEl = null;
+let plotCloseBtn = null;
+let plotTitleEl = null;
+let plotDescEl = null;
+let plotStatusTextEl = null;
+let plotTreasuryTextEl = null;
+let plotActionsListEl = null;
 
-const angkotModalEl = document.getElementById('angkot-modal');
-const angkotCloseBtn = document.getElementById('angkot-close-btn');
-const angkotOriginTextEl = document.getElementById('angkot-origin-text');
-const angkotFareCashTextEl = document.getElementById('angkot-fare-cash-text');
-const angkotRoutesListEl = document.getElementById('angkot-routes-list');
+let angkotModalEl = null;
+let angkotCloseBtn = null;
+let angkotOriginTextEl = null;
+let angkotFareCashTextEl = null;
+let angkotRoutesListEl = null;
 
 function canUseTataRuang() {
   return Boolean(
@@ -612,6 +957,11 @@ function openModal(type, extra = null) {
   if (type === 'balaikota') {
     activeBalaikotaTab = canGovernCityPolicy() ? 'govern' : 'public';
   }
+  const allowedWhileDowned = type === 'settings' || type === 'invite' || type === 'admin' || type === 'noticeboard' || (type === 'police_rp' && extra?.selfView);
+  if (rpState.isDowned && !allowedWhileDowned) {
+    showToast('Anda sedang pingsan! Tunggu pertolongan EMS atau tekan [R] untuk Respawn.', true);
+    return;
+  }
   if ((type === 'tata_ruang' || type === 'urban_plot') && !canUseTataRuang()) {
     showToast('Akses Tata Ruang khusus Pegawai Bidang Tata Kota, Wali Kota, atau Admin.', true);
     return;
@@ -623,12 +973,14 @@ function openModal(type, extra = null) {
   if (typeof isPhoneOpen !== 'undefined' && isPhoneOpen) setPrianganPhoneOpen(false);
   if (typeof isWalkieOpen !== 'undefined' && isWalkieOpen) toggleWalkiePanel(false);
   activeModal = resolvedModal;
+  isModalOpen = true;
+  isUIBlocking = true;
   document.body.classList.add('has-active-modal');
   isTabOpen = false;
   if (playerListOverlayEl) playerListOverlayEl.classList.remove('is-open');
-  for (const k in keys) keys[k] = false;
-  if (typeof resetTouchInputs === 'function') resetTouchInputs();
-  if (document.pointerLockElement === canvas && document.exitPointerLock) {
+  resetCameraInputState({ restorePov: false });
+  isPointerLocked = false;
+  if (document.pointerLockElement && document.exitPointerLock) {
     try { document.exitPointerLock(); } catch {}
   }
   updateRpHud(true);
@@ -663,6 +1015,7 @@ function openModal(type, extra = null) {
   } else if (resolvedModal === 'pengepul') {
     renderPengepulModal();
   } else if (resolvedModal === 'vehicle') {
+    if (typeof setDealerModalMode === 'function') setDealerModalMode(extra?.mode || 'dealer');
     renderVehicleModal();
   } else if (resolvedModal === 'house') {
     houseConfirmSellId = null;
@@ -710,6 +1063,23 @@ function openModal(type, extra = null) {
     if (typeof renderPaguyubanModal === 'function') renderPaguyubanModal();
   } else if (resolvedModal === 'blackmarket') {
     if (typeof renderBlackMarketModal === 'function') renderBlackMarketModal();
+  } else if (resolvedModal === 'noticeboard') {
+    if (typeof mountNoticeboardModalDom === 'function') mountNoticeboardModalDom();
+    if (extra?.focusComposer && isAdmin) {
+      activeNoticeboardTab = 'compose';
+    } else {
+      activeNoticeboardTab = 'archive';
+    }
+    if (typeof renderNoticeboardModal === 'function') renderNoticeboardModal();
+    if (extra?.focusComposer && isAdmin) {
+      window.setTimeout(() => {
+        if (activeModal !== 'noticeboard') return;
+        const titleEl = document.getElementById('nb-title-input');
+        const bodyEl = document.getElementById('nb-body-input');
+        if (titleEl) titleEl.focus();
+        else if (bodyEl) bodyEl.focus();
+      }, 60);
+    }
   } else if (resolvedModal === 'settings') {
     if (typeof renderSettingsModal === 'function') renderSettingsModal();
   }
@@ -724,7 +1094,17 @@ function openModal(type, extra = null) {
   if (policeRpModalEl) policeRpModalEl.classList.toggle('is-open', resolvedModal === 'police_rp');
   if (jobCenterModalEl) jobCenterModalEl.classList.toggle('is-open', resolvedModal === 'job_center');
   if (pengepulModalEl) pengepulModalEl.classList.toggle('is-open', resolvedModal === 'pengepul');
-  if (vehicleModalEl) vehicleModalEl.classList.toggle('is-open', resolvedModal === 'vehicle');
+  if (resolvedModal === 'vehicle' && typeof renderDealerModal === 'function') {
+    if (typeof setDealerModalMode === 'function') setDealerModalMode(extra?.mode || 'dealer');
+    renderDealerModal();
+  }
+  const dealerModalEl = document.getElementById('dealer-modal');
+  if (dealerModalEl) {
+    dealerModalEl.classList.toggle('is-open', resolvedModal === 'vehicle');
+    if (vehicleModalEl) vehicleModalEl.classList.remove('is-open');
+  } else if (vehicleModalEl) {
+    vehicleModalEl.classList.toggle('is-open', resolvedModal === 'vehicle');
+  }
   if (houseModalEl) houseModalEl.classList.toggle('is-open', resolvedModal === 'house');
   if (gpsModalEl) gpsModalEl.classList.toggle('is-open', resolvedModal === 'gps');
   if (publicInfoModalEl) publicInfoModalEl.classList.toggle('is-open', resolvedModal === 'public_info');
@@ -741,6 +1121,9 @@ function openModal(type, extra = null) {
   if (stashModalEl) stashModalEl.classList.toggle('is-open', resolvedModal === 'stash');
   if (paguyubanModalEl) paguyubanModalEl.classList.toggle('is-open', resolvedModal === 'paguyuban');
   if (blackmarketModalEl) blackmarketModalEl.classList.toggle('is-open', resolvedModal === 'blackmarket');
+  if (typeof setNoticeboardModalVisible === 'function') {
+    setNoticeboardModalVisible(resolvedModal === 'noticeboard');
+  }
   if (settingsModalEl) settingsModalEl.classList.toggle('is-open', resolvedModal === 'settings');
   if (qbtnInventoryEl) qbtnInventoryEl.classList.toggle('is-active', resolvedModal === 'inventory');
   if (qbtnJobMenuEl) qbtnJobMenuEl.classList.toggle('is-active', resolvedModal === 'job_menu');
@@ -755,10 +1138,32 @@ function openModal(type, extra = null) {
 }
 
 function closeModal() {
-  if (!activeModal) return;
+  if (!activeModal) {
+    isModalOpen = false;
+    isUIBlocking = false;
+    if (typeof setNoticeboardModalVisible === 'function') {
+      setNoticeboardModalVisible(false);
+    }
+    resetCameraInputState({ restorePov: false });
+    return;
+  }
   const closingModal = activeModal;
   activeModal = null;
+  isModalOpen = false;
+  isUIBlocking = false;
+  lastModalClosedAtMs = performance.now();
   document.body.classList.remove('has-active-modal');
+  if (typeof setNoticeboardModalVisible === 'function') {
+    setNoticeboardModalVisible(false);
+  }
+  if (closingModal === 'noticeboard' && typeof resetNoticeboardForm === 'function') {
+    resetNoticeboardForm();
+  }
+  // Lepas fokus dari input/textarea modal agar tombol keyboard (WASD/F/V) langsung aktif kembali
+  const activeEl = document.activeElement;
+  if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT') && typeof activeEl.blur === 'function') {
+    try { activeEl.blur(); } catch {}
+  }
   activePoliceTargetUid = null;
   activeWardrobeLabel = 'Lemari Pakaian Rumah';
   activePlotContext = null;
@@ -771,12 +1176,13 @@ function closeModal() {
   if (closingModal === 'fashion_shop' || closingModal === 'wardrobe') {
     if (player) updateCharacterAppearance(player, rpState);
     if (savedCamYawBeforePreview !== null) {
-      cameraYaw = savedCamYawBeforePreview;
-      cameraPitch = savedCamPitchBeforePreview;
+      cameraYaw = Number.isFinite(savedCamYawBeforePreview) ? savedCamYawBeforePreview : cameraYaw;
+      cameraPitch = clampSafeCameraPitch(savedCamPitchBeforePreview);
       savedCamYawBeforePreview = null;
       savedCamPitchBeforePreview = null;
     }
   }
+  resetCameraInputState({ restorePov: true });
   if (shopModalEl) shopModalEl.classList.remove('is-open');
   if (inventoryModalEl) inventoryModalEl.classList.remove('is-open');
   if (warungModalEl) warungModalEl.classList.remove('is-open');
@@ -788,6 +1194,8 @@ function closeModal() {
   if (jobCenterModalEl) jobCenterModalEl.classList.remove('is-open');
   if (pengepulModalEl) pengepulModalEl.classList.remove('is-open');
   if (vehicleModalEl) vehicleModalEl.classList.remove('is-open');
+  const dealerModalElClose = document.getElementById('dealer-modal');
+  if (dealerModalElClose) dealerModalElClose.classList.remove('is-open');
   if (houseModalEl) houseModalEl.classList.remove('is-open');
   if (gpsModalEl) gpsModalEl.classList.remove('is-open');
   if (publicInfoModalEl) publicInfoModalEl.classList.remove('is-open');
@@ -976,9 +1384,14 @@ function openTataRuangPanelOrToggle() {
 }
 
 function resetFashionPreviewToCurrent() {
+  const curApp = extractAppearanceFromEntity(rpState);
   fashionPreviewState = {
-    gender: rpState.gender,
-    hairStyle: rpState.hairStyle,
+    appearance: { ...curApp },
+    gender: curApp.gender,
+    hairStyle: curApp.hairStyle,
+    skinColor: (SKIN_TONE_MAP[curApp.skinTone] && SKIN_TONE_MAP[curApp.skinTone].hex) || rpState.skinColor,
+    glassesType: curApp.glasses || 'none',
+    bagType: rpState.bagType || 'none',
     outfitId: rpState.outfitId,
     bottomId: rpState.bottomId,
     topColor: rpState.topColor,
@@ -1009,25 +1422,48 @@ function buildColorPaletteButtons(containerEl, selectedHex, onSelect) {
   });
 }
 
+function syncLegacyAppearanceMirrors(stateObj) {
+  if (!stateObj) return;
+  const app = typeof normalizeAppearance === 'function'
+    ? normalizeAppearance(stateObj.appearance || stateObj, stateObj)
+    : (stateObj.appearance || {});
+  stateObj.appearance = app;
+  stateObj.gender = app.gender;
+  stateObj.hairStyle = app.hairStyle;
+  stateObj.glassesType = app.glasses;
+  const skEntry = (typeof SKIN_TONE_MAP !== 'undefined' && SKIN_TONE_MAP[app.skinTone]) || null;
+  if (skEntry) stateObj.skinColor = skEntry.hex;
+  return app;
+}
+
 function applyEquippedFashionChoice(category, itemId, customColors = null) {
   if (category === 'tops') rpState.outfitId = itemId;
   else if (category === 'bottoms') rpState.bottomId = itemId;
   else if (category === 'hats') rpState.hatType = itemId;
   else if (category === 'hair') {
-    if (rpState.gender === 'male' && itemId === 'hijab') {
-      showToast('Model Hijab hanya tersedia untuk karakter Perempuan.', true);
-      return;
-    }
-    rpState.hairStyle = itemId;
+    rpState.appearance = normalizeAppearance({
+      ...(rpState.appearance || {}),
+      gender: rpState.gender,
+      hairStyle: itemId
+    }, rpState);
+    syncLegacyAppearanceMirrors(rpState);
   }
   if (customColors) {
     if (customColors.topColor) rpState.topColor = customColors.topColor;
     if (customColors.bottomColor) rpState.bottomColor = customColors.bottomColor;
     if (customColors.hijabColor) rpState.hijabColor = customColors.hijabColor;
+    if (customColors.hairColor) {
+      rpState.appearance = normalizeAppearance({
+        ...(rpState.appearance || {}),
+        gender: rpState.gender,
+        hairColor: customColors.hairColor
+      }, rpState);
+      syncLegacyAppearanceMirrors(rpState);
+    }
   }
   rpState.shirtColor = rpState.topColor;
   updateCharacterAppearance(player, rpState);
-  saveRpState();
+  saveRpState(true);
   updateRpHud(true);
   syncLocalPlayer(performance.now(), true);
 }
@@ -1066,13 +1502,6 @@ function purchaseFashionItem(category, item) {
     bottomColor: fashionPreviewState.bottomColor,
     hijabColor: fashionPreviewState.hijabColor
   });
-  if (item.id === 'gamis' && rpState.gender === 'female') {
-    rpState.hairStyle = 'hijab';
-    fashionPreviewState.hairStyle = 'hijab';
-    updateCharacterAppearance(player, rpState);
-    saveRpState();
-    syncLocalPlayer(performance.now(), true);
-  }
   showToast(`Berhasil membeli & memakai ${item.name} (${formatRupiah(item.price)})!`);
   renderFashionModal();
 }
@@ -1109,9 +1538,10 @@ function renderFashionModal() {
 
   if (fashionActiveTab === 'hair') {
     HAIR_OPTIONS.forEach((opt) => {
-      const disabledForMale = rpState.gender === 'male' && opt.id === 'hijab';
-      const isEquipped = rpState.hairStyle === opt.id;
-      const isPreviewing = fashionPreviewState.hairStyle === opt.id;
+      const activeApp = extractAppearanceFromEntity(rpState);
+      const previewApp = extractAppearanceFromEntity(fashionPreviewState);
+      const isEquipped = activeApp.hairStyle === opt.id;
+      const isPreviewing = previewApp.hairStyle === opt.id;
       const row = document.createElement('div');
       row.className = 'menu-row';
 
@@ -1122,7 +1552,7 @@ function renderFashionModal() {
       title.textContent = `${opt.name}${isEquipped ? ' (Dipakai)' : ''}`;
       const desc = document.createElement('div');
       desc.className = 'menu-effect';
-      desc.textContent = disabledForMale ? 'Khusus karakter Perempuan.' : opt.desc;
+      desc.textContent = `${opt.desc} (Unisex)`;
       info.append(title, desc);
 
       const action = document.createElement('div');
@@ -1132,10 +1562,13 @@ function renderFashionModal() {
       previewBtn.className = 'btn-secondary';
       previewBtn.style.padding = '6px 10px';
       previewBtn.style.fontSize = '12px';
-      previewBtn.disabled = disabledForMale;
       previewBtn.textContent = isPreviewing ? 'Preview Aktif' : 'Coba';
       previewBtn.addEventListener('click', () => {
         fashionPreviewState.hairStyle = opt.id;
+        fashionPreviewState.appearance = normalizeAppearance({
+          ...(fashionPreviewState.appearance || activeApp),
+          hairStyle: opt.id
+        }, fashionPreviewState);
         updateCharacterAppearance(player, fashionPreviewState);
         renderFashionModal();
       });
@@ -1143,14 +1576,15 @@ function renderFashionModal() {
       const applyBtn = document.createElement('button');
       applyBtn.type = 'button';
       applyBtn.className = 'btn-primary';
-      applyBtn.disabled = disabledForMale;
-      applyBtn.textContent = isEquipped ? 'Terapkan Warna' : 'Pakai Gratis';
+      applyBtn.textContent = isEquipped ? 'Terapkan' : 'Pakai Gratis';
       applyBtn.addEventListener('click', () => {
         fashionPreviewState.hairStyle = opt.id;
-        applyEquippedFashionChoice('hair', opt.id, {
-          hijabColor: fashionPreviewState.hijabColor
-        });
-        showToast(`Gaya kepala diubah ke ${opt.name}!`);
+        fashionPreviewState.appearance = normalizeAppearance({
+          ...(fashionPreviewState.appearance || activeApp),
+          hairStyle: opt.id
+        }, fashionPreviewState);
+        applyEquippedFashionChoice('hair', opt.id);
+        showToast(`Gaya rambut diubah ke ${opt.name}!`);
         renderFashionModal();
       });
 
@@ -1242,7 +1676,13 @@ function applyWardrobeOutfitPreset(slotIdx) {
   rpState.shirtColor = preset.topColor;
   rpState.bottomColor = preset.bottomColor;
   rpState.hijabColor = preset.hijabColor;
-  rpState.glassesType = preset.glassesType || 'none';
+  const normGlasses = preset.glassesType === 'casual' ? 'square_thin' : (preset.glassesType || 'none');
+  rpState.glassesType = normGlasses;
+  rpState.appearance = normalizeAppearance({
+    ...(rpState.appearance || {}),
+    gender: rpState.gender,
+    glasses: normGlasses
+  }, rpState);
   rpState.bagType = preset.bagType || 'none';
   updateCharacterAppearance(player, rpState);
   saveRpState(true);
@@ -1315,28 +1755,51 @@ function renderWardrobeModal() {
     btn.classList.toggle('is-active', btn.dataset.colorTarget === wardrobeColorTarget);
   });
 
+  const currentApp = syncLegacyAppearanceMirrors(rpState);
+
   const activeTargetHex = wardrobeColorTarget === 'skin'
-    ? (rpState.skinColor || DEFAULT_RP_STATE.skinColor)
+    ? ((SKIN_TONE_MAP[currentApp.skinTone] && SKIN_TONE_MAP[currentApp.skinTone].hex) || rpState.skinColor)
+    : wardrobeColorTarget === 'hair'
+    ? ((HAIR_COLOR_MAP[currentApp.hairColor] && HAIR_COLOR_MAP[currentApp.hairColor].hex) || '#1a1716')
     : wardrobeColorTarget === 'hijab'
     ? rpState.hijabColor
     : (wardrobeColorTarget === 'bottom' ? rpState.bottomColor : rpState.topColor);
+
+  const applyWardrobeAppPatch = (patch, toastMsg) => {
+    rpState.appearance = normalizeAppearance({ ...currentApp, ...patch }, rpState);
+    syncLegacyAppearanceMirrors(rpState);
+    updateCharacterAppearance(player, rpState);
+    saveRpState(true);
+    syncLocalPlayer(performance.now(), true);
+    if (toastMsg) showToast(toastMsg);
+    renderWardrobeModal();
+  };
 
   if (wardrobeColorTarget === 'skin') {
     wardrobeColorGridEl.innerHTML = '';
     SKIN_TONES.forEach((tone) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'fabric-swatch-btn' + (tone.hex === activeTargetHex ? ' is-selected' : '');
+      btn.className = 'fabric-swatch-btn' + (currentApp.skinTone === tone.id ? ' is-selected' : '');
       btn.style.backgroundColor = tone.hex;
       btn.title = tone.label;
       btn.setAttribute('aria-label', tone.label);
       btn.addEventListener('click', () => {
-        rpState.skinColor = tone.hex;
-        updateCharacterAppearance(player, rpState);
-        saveRpState(true);
-        syncLocalPlayer(performance.now(), true);
-        showToast(`Warna kulit diganti ke ${tone.label}.`);
-        renderWardrobeModal();
+        applyWardrobeAppPatch({ skinTone: tone.id }, `Warna kulit diganti ke ${tone.label}.`);
+      });
+      wardrobeColorGridEl.appendChild(btn);
+    });
+  } else if (wardrobeColorTarget === 'hair') {
+    wardrobeColorGridEl.innerHTML = '';
+    HAIR_COLORS.forEach((hc) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fabric-swatch-btn' + (currentApp.hairColor === hc.id ? ' is-selected' : '');
+      btn.style.backgroundColor = hc.hex;
+      btn.title = hc.label;
+      btn.setAttribute('aria-label', hc.label);
+      btn.addEventListener('click', () => {
+        applyWardrobeAppPatch({ hairColor: hc.id }, `Warna rambut diganti ke ${hc.label}.`);
       });
       wardrobeColorGridEl.appendChild(btn);
     });
@@ -1347,14 +1810,194 @@ function renderWardrobeModal() {
       else rpState.topColor = hex;
       rpState.shirtColor = rpState.topColor;
       updateCharacterAppearance(player, rpState);
-      saveRpState();
+      saveRpState(true);
       syncLocalPlayer(performance.now(), true);
-      showToast(`Warna ${wardrobeColorTarget === 'hijab' ? 'Hijab' : (wardrobeColorTarget === 'bottom' ? 'Bawahan' : 'Baju')} diganti ke ${label}.`);
+      showToast(`Warna ${wardrobeColorTarget === 'bottom' ? 'Bawahan' : 'Baju'} diganti ke ${label}.`);
       renderWardrobeModal();
     });
   }
 
   wardrobeItemsListEl.innerHTML = '';
+
+  if (wardrobeActiveTab === 'face') {
+    const preset = FACE_PRESETS[currentApp.gender] || FACE_PRESETS.male;
+
+    // Header preview wajah 2D + tombol Acak Wajah
+    const previewWrap = document.createElement('div');
+    previewWrap.className = 'face-preview-header';
+    const previewCanvas = document.createElement('canvas');
+    previewCanvas.width = 256;
+    previewCanvas.height = 256;
+    previewCanvas.className = 'face-preview-canvas';
+    previewCanvas.dataset.previewBg = '1';
+    if (typeof window.Priangan?.drawFaceCanvas === 'function') {
+      window.Priangan.drawFaceCanvas(previewCanvas, currentApp);
+    }
+    const meta = document.createElement('div');
+    meta.className = 'face-preview-meta';
+    const pTitle = document.createElement('div');
+    pTitle.className = 'face-preview-title';
+    pTitle.textContent = currentApp.gender === 'female' ? 'Wajah Perempuan' : 'Wajah Laki-laki';
+    const pSub = document.createElement('div');
+    pSub.className = 'face-preview-sub';
+    const skLabel = (SKIN_TONE_MAP[currentApp.skinTone] && SKIN_TONE_MAP[currentApp.skinTone].label) || '';
+    const hsObj = HEAD_SHAPES.find((s) => s.id === currentApp.headShape);
+    pSub.textContent = `${skLabel} · ${hsObj ? hsObj.label : 'Oval'}`;
+    const randBtn = document.createElement('button');
+    randBtn.type = 'button';
+    randBtn.className = 'btn-secondary randomize-btn';
+    randBtn.textContent = '🎲 Acak Wajah';
+    randBtn.addEventListener('click', () => {
+      const nextRand = generateRandomAppearance(currentApp.gender, false, currentApp);
+      applyWardrobeAppPatch(nextRand, '🎲 Wajah & gaya rambut diacak!');
+    });
+    meta.append(pTitle, pSub, randBtn);
+    previewWrap.append(previewCanvas, meta);
+    wardrobeItemsListEl.appendChild(previewWrap);
+
+    const makeSection = (labelText) => {
+      const sec = document.createElement('div');
+      sec.className = 'wardrobe-face-section';
+      const lbl = document.createElement('div');
+      lbl.className = 'wardrobe-face-label';
+      lbl.textContent = labelText;
+      sec.appendChild(lbl);
+      return sec;
+    };
+
+    // Gender (reset fitur wajah ke 0, pertahankan rambut/warna rambut/kulit/bentuk kepala/kacamata)
+    const gSec = makeSection('Gender & Proporsi Tubuh');
+    const gGrid = document.createElement('div');
+    gGrid.className = 'gender-grid';
+    [['male', 'Laki-laki'], ['female', 'Perempuan']].forEach(([gid, glabel]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'choice-pill-btn' + (currentApp.gender === gid ? ' is-selected' : '');
+      b.textContent = glabel;
+      b.addEventListener('click', () => {
+        if (currentApp.gender === gid) return;
+        applyWardrobeAppPatch({
+          gender: gid,
+          eyeStyle: 0,
+          browStyle: 0,
+          mouthStyle: 0,
+          facialHair: 'none'
+        }, `Gender diubah ke ${glabel}. Rambut & warna tetap dipertahankan.`);
+      });
+      gGrid.appendChild(b);
+    });
+    gSec.appendChild(gGrid);
+    wardrobeItemsListEl.appendChild(gSec);
+
+    // Warna Kulit (8 Nusantara)
+    const skSec = makeSection('Warna Kulit (8 Pilihan Nusantara)');
+    const skGrid = document.createElement('div');
+    skGrid.className = 'fabric-palette-grid swatch-grid-8';
+    SKIN_TONES.forEach((tone) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'fabric-swatch-btn' + (currentApp.skinTone === tone.id ? ' is-selected' : '');
+      sw.style.backgroundColor = tone.hex;
+      sw.title = tone.label;
+      sw.addEventListener('click', () => applyWardrobeAppPatch({ skinTone: tone.id }));
+      skGrid.appendChild(sw);
+    });
+    skSec.appendChild(skGrid);
+    wardrobeItemsListEl.appendChild(skSec);
+
+    // Bentuk Kepala (5)
+    const hsSec = makeSection('Bentuk Kepala (5 Pilihan)');
+    const hsRow = document.createElement('div');
+    hsRow.className = 'choice-pill-row appearance-grid-compact';
+    HEAD_SHAPES.forEach((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'choice-pill-btn' + (currentApp.headShape === s.id ? ' is-selected' : '');
+      b.textContent = s.label;
+      b.addEventListener('click', () => applyWardrobeAppPatch({ headShape: s.id }));
+      hsRow.appendChild(b);
+    });
+    hsSec.appendChild(hsRow);
+    wardrobeItemsListEl.appendChild(hsSec);
+
+    // Mata, Alis, Mulut sesuai Gender
+    const featSec = makeSection('Fitur Wajah (Sesuai Gender)');
+    const pair = document.createElement('div');
+    pair.className = 'appearance-select-pair';
+    const buildSel = (items, currentVal, onChange) => {
+      const sel = document.createElement('select');
+      sel.className = 'appearance-select';
+      items.forEach((it) => {
+        const opt = document.createElement('option');
+        opt.value = String(it.id);
+        opt.textContent = it.label;
+        if (String(it.id) === String(currentVal)) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', () => onChange(Number(sel.value)));
+      return sel;
+    };
+    const eyeBox = document.createElement('div');
+    eyeBox.className = 'login-field';
+    const eyeLbl = document.createElement('span');
+    eyeLbl.className = 'login-label';
+    eyeLbl.textContent = 'Gaya Mata (8)';
+    eyeBox.append(eyeLbl, buildSel(preset.eyeStyle, currentApp.eyeStyle, (v) => applyWardrobeAppPatch({ eyeStyle: v })));
+    const browBox = document.createElement('div');
+    browBox.className = 'login-field';
+    const browLbl = document.createElement('span');
+    browLbl.className = 'login-label';
+    browLbl.textContent = 'Gaya Alis (6)';
+    browBox.append(browLbl, buildSel(preset.browStyle, currentApp.browStyle, (v) => applyWardrobeAppPatch({ browStyle: v })));
+    pair.append(eyeBox, browBox);
+
+    const pair2 = document.createElement('div');
+    pair2.className = 'appearance-select-pair';
+    const mouthBox = document.createElement('div');
+    mouthBox.className = 'login-field';
+    const mouthLbl = document.createElement('span');
+    mouthLbl.className = 'login-label';
+    mouthLbl.textContent = 'Mulut / Bibir (8)';
+    mouthBox.append(mouthLbl, buildSel(preset.mouthStyle, currentApp.mouthStyle, (v) => applyWardrobeAppPatch({ mouthStyle: v })));
+    const ecBox = document.createElement('div');
+    ecBox.className = 'login-field';
+    const ecLbl = document.createElement('span');
+    ecLbl.className = 'login-label';
+    ecLbl.textContent = 'Warna Mata (5)';
+    const ecGrid = document.createElement('div');
+    ecGrid.className = 'fabric-palette-grid swatch-grid-5';
+    EYE_COLORS.forEach((ec) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'fabric-swatch-btn' + (currentApp.eyeColor === ec.id ? ' is-selected' : '');
+      sw.style.backgroundColor = ec.hex;
+      sw.title = ec.label;
+      sw.addEventListener('click', () => applyWardrobeAppPatch({ eyeColor: ec.id }));
+      ecGrid.appendChild(sw);
+    });
+    ecBox.append(ecLbl, ecGrid);
+    pair2.append(mouthBox, ecBox);
+    featSec.append(pair, pair2);
+    wardrobeItemsListEl.appendChild(featSec);
+
+    // Kumis / Jenggot (khusus Laki-laki)
+    if (currentApp.gender === 'male') {
+      const fhSec = makeSection('Kumis / Jenggot / Brewok');
+      const fhRow = document.createElement('div');
+      fhRow.className = 'choice-pill-row appearance-grid-compact';
+      preset.facialHair.forEach((fh) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'choice-pill-btn' + (currentApp.facialHair === fh.id ? ' is-selected' : '');
+        b.textContent = fh.label;
+        b.addEventListener('click', () => applyWardrobeAppPatch({ facialHair: fh.id }));
+        fhRow.appendChild(b);
+      });
+      fhSec.appendChild(fhRow);
+      wardrobeItemsListEl.appendChild(fhSec);
+    }
+    return;
+  }
 
   if (wardrobeActiveTab === 'accessories') {
     const makeAccHeader = (txt) => {
@@ -1363,9 +2006,9 @@ function renderWardrobeModal() {
       h.textContent = txt;
       return h;
     };
-    wardrobeItemsListEl.appendChild(makeAccHeader('👓 Kacamata Karakter (Gratis di Lemari Rumah)'));
+    wardrobeItemsListEl.appendChild(makeAccHeader('👓 Kacamata Karakter — 5 Pilihan (Gratis di Lemari)'));
     GLASSES_OPTIONS.forEach((opt) => {
-      const isEquipped = (rpState.glassesType || 'none') === opt.id;
+      const isEquipped = currentApp.glasses === opt.id;
       const row = document.createElement('div');
       row.className = 'menu-row';
       const info = document.createElement('div');
@@ -1385,12 +2028,7 @@ function renderWardrobeModal() {
       btn.disabled = isEquipped;
       btn.textContent = isEquipped ? 'Aktif' : 'Pakai';
       btn.addEventListener('click', () => {
-        rpState.glassesType = opt.id;
-        updateCharacterAppearance(player, rpState);
-        saveRpState(true);
-        syncLocalPlayer(performance.now(), true);
-        showToast(`Aksesori ${opt.name} diterapkan.`);
-        renderWardrobeModal();
+        applyWardrobeAppPatch({ glasses: opt.id }, `Aksesori ${opt.name} diterapkan.`);
       });
       action.appendChild(btn);
       row.append(info, action);
@@ -1434,9 +2072,27 @@ function renderWardrobeModal() {
   }
 
   if (wardrobeActiveTab === 'hair') {
+    const hcSec = document.createElement('div');
+    hcSec.className = 'wardrobe-face-section';
+    const hcLbl = document.createElement('div');
+    hcLbl.className = 'wardrobe-face-label';
+    hcLbl.textContent = 'Warna Rambut (10 Pilihan)';
+    const hcGrid = document.createElement('div');
+    hcGrid.className = 'fabric-palette-grid swatch-grid-5';
+    HAIR_COLORS.forEach((hc) => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'fabric-swatch-btn' + (currentApp.hairColor === hc.id ? ' is-selected' : '');
+      sw.style.backgroundColor = hc.hex;
+      sw.title = hc.label;
+      sw.addEventListener('click', () => applyWardrobeAppPatch({ hairColor: hc.id }, `Warna rambut: ${hc.label}`));
+      hcGrid.appendChild(sw);
+    });
+    hcSec.append(hcLbl, hcGrid);
+    wardrobeItemsListEl.appendChild(hcSec);
+
     HAIR_OPTIONS.forEach((opt) => {
-      const disabledForMale = rpState.gender === 'male' && opt.id === 'hijab';
-      const isEquipped = rpState.hairStyle === opt.id;
+      const isEquipped = currentApp.hairStyle === opt.id;
       const row = document.createElement('div');
       row.className = 'menu-row';
       const info = document.createElement('div');
@@ -1446,7 +2102,7 @@ function renderWardrobeModal() {
       nameEl.textContent = `${opt.name}${isEquipped ? ' (Dipakai)' : ''}`;
       const descEl = document.createElement('div');
       descEl.className = 'menu-effect';
-      descEl.textContent = disabledForMale ? 'Khusus karakter Perempuan.' : opt.desc;
+      descEl.textContent = `${opt.desc} (Unisex)`;
       info.append(nameEl, descEl);
 
       const action = document.createElement('div');
@@ -1454,12 +2110,10 @@ function renderWardrobeModal() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = isEquipped ? 'btn-secondary' : 'btn-primary';
-      btn.disabled = disabledForMale || isEquipped;
+      btn.disabled = isEquipped;
       btn.textContent = isEquipped ? 'Aktif' : 'Pakai';
       btn.addEventListener('click', () => {
-        applyEquippedFashionChoice('hair', opt.id);
-        showToast(`Gaya kepala diganti ke ${opt.name}.`);
-        renderWardrobeModal();
+        applyWardrobeAppPatch({ hairStyle: opt.id }, `Gaya rambut diganti ke ${opt.name}.`);
       });
       action.appendChild(btn);
       row.append(info, action);
@@ -1997,20 +2651,31 @@ function renderBlackMarketModal() {
     buyBtn.type = 'button';
     buyBtn.className = 'btn-gold';
     buyBtn.textContent = 'Beli';
-    buyBtn.addEventListener('click', () => {
+    buyBtn.addEventListener('click', async () => {
       if (!checkActionCooldown('black_market_buy', 900)) return;
       if (rpState.cash < item.price) {
         showToast(`Uang tunai tidak cukup! Butuh ${formatRupiah(item.price)}.`, true);
         return;
       }
+      const tx = typeof executeMoneyTransaction === 'function'
+        ? await executeMoneyTransaction({ account: 'cash', delta: -item.price, reason: `black_market:${item.id}`, txKey: `bm_${item.id}`, cooldownMs: 800 })
+        : { ok: (() => { rpState.cash -= item.price; return true; })() };
+      if (!tx.ok) {
+        showToast(`Uang tunai tidak cukup! Butuh ${formatRupiah(item.price)}.`, true);
+        return;
+      }
       const addRes = addItemToInventory(item.id, item.name, item.icon, item.category || 'Alat Gelap', 1);
       if (!addRes.ok) {
+        if (typeof executeMoneyTransaction === 'function') {
+          await executeMoneyTransaction({ account: 'cash', delta: item.price, reason: `black_market_refund:${item.id}` });
+        } else {
+          rpState.cash += item.price;
+        }
         showToast(`Tas Warga penuh (${MAX_INVENTORY_SLOTS} slot)!`, true);
         return;
       }
-      rpState.cash -= item.price;
       rpState.streetRep = Math.max(0, Math.round((rpState.streetRep || 0) + 1));
-      saveRpState(true);
+      saveRpState(false);
       updateRpHud(true);
       syncLocalPlayer(performance.now(), true);
       if (typeof playSfxChime === 'function') playSfxChime('cash');
@@ -2028,7 +2693,7 @@ function openSelfKtpOverview() {
 }
 
 // --- SIRKUIT BALAP TIME TRIAL (LAP RINGAN + REPUTASI JALANAN) ---
-const raceHudChipEl = document.getElementById('race-hud-chip');
+let raceHudChipEl = null;
 const CIRCUIT_CHECKPOINTS = [
   { x: -183.0, z: 2.0, label: 'Tikungan Barat-Utara (1/4)' },
   { x: -183.0, z: 54.0, label: 'Tikungan Barat-Selatan (2/4)' },
@@ -2120,10 +2785,10 @@ function handleBackupMechanicRepair() {
 }
 
 // --- PANDUAN WARGA BARU (RINGKAS & BISA DITUTUP PERMANEN) ---
-const newbieGuideBoxEl = document.getElementById('newbie-guide-box');
-const newbieGuideCloseBtn = document.getElementById('newbie-guide-close-btn');
-const newbieGuideStepsEl = document.getElementById('newbie-guide-steps');
-const qbtnGuideEl = document.getElementById('qbtn-guide');
+let newbieGuideBoxEl = null;
+let newbieGuideCloseBtn = null;
+let newbieGuideStepsEl = null;
+let qbtnGuideEl = null;
 let isNewbieGuideOpen = false;
 let lastGuideStateKey = '';
 
@@ -2672,7 +3337,17 @@ function renderWarungModal() {
     buyBtn.textContent = 'Beli';
     buyBtn.addEventListener('click', () => buyWarungItem(item.id));
 
-    action.append(priceEl, buyBtn);
+    const isConsumable = Number.isFinite(item.hungerDelta) || Number.isFinite(item.thirstDelta) || Number.isFinite(item.staminaDelta) || Number.isFinite(item.hpDelta);
+    if (isConsumable) {
+      const eatNowBtn = document.createElement('button');
+      eatNowBtn.type = 'button';
+      eatNowBtn.className = 'btn-gold';
+      eatNowBtn.textContent = Number.isFinite(item.thirstDelta) && !Number.isFinite(item.hungerDelta) ? 'Minum' : 'Makan';
+      eatNowBtn.addEventListener('click', () => buyWarungItem(item.id, true));
+      action.append(priceEl, eatNowBtn, buyBtn);
+    } else {
+      action.append(priceEl, buyBtn);
+    }
     row.append(info, action);
     warungMenuListEl.appendChild(row);
   });
@@ -2856,1009 +3531,33 @@ function renderTransferModal() {
 }
 
 
-// =========================================================================
-// 7A-QUIN. PROXIMITY VOICE CHAT (PEERJS + SILENT STREAM + REPLACETRACK)
-// =========================================================================
-const VOICE_CONNECT_RADIUS_M = 25;
-const VOICE_DISCONNECT_RADIUS_M = 28;
-const VOICE_PEER_PREFIX = 'priangan-';
-const VOICE_RTC_CONFIG = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
-  ]
-};
-
-let localVoiceEnabled = false;
-let localVoiceReady = false;
-let localVoiceStream = null;
-let localVoiceTrack = null;
-let silentVoiceStream = null;
-let silentVoiceTrack = null;
-let silentOscillatorNode = null;
-let silentGainNode = null;
-let voicePeerInstance = null;
-let voicePeerOpening = false;
-let voicePermissionDenied = false;
-let voicePermissionPending = false;
-let voiceAudioCtx = null;
-let voiceSourceNode = null;
-let voiceAnalyser = null;
-let voiceFreqData = null;
-let voiceAudioUnlocked = false;
-let voiceAutoplayBlocked = false;
-let localIsSpeaking = false;
-let localSpeakingHoldUntilMs = 0;
-let lastVoiceAnalyzeMs = 0;
-let voiceProximityIntervalId = null;
-let voiceKeyDownAtMs = 0;
-let voiceWasOffOnKeyDown = false;
-const voicePeers = new Map();
-const activeCalls = {};
-const remoteUserVoiceReadyCache = new Map(); // uid -> { ready: boolean, checkedAt: number }
-const voiceCallFailedAtMap = new Map(); // uid -> timestamp ms
-
-function getCurrentVoiceUid() {
-  return (fbAuth && fbAuth.currentUser && fbAuth.currentUser.uid) || myPlayerId || '';
-}
-
-function createSilentStream() {
-  if (silentVoiceStream && silentVoiceTrack && silentVoiceTrack.readyState === 'live') {
-    return silentVoiceStream;
-  }
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
-      voiceAudioCtx = new AudioCtx();
-    }
-    const osc = voiceAudioCtx.createOscillator();
-    const gain = voiceAudioCtx.createGain();
-    gain.gain.value = 0;
-    const dst = voiceAudioCtx.createMediaStreamDestination();
-    osc.connect(gain);
-    gain.connect(dst);
-    osc.start();
-    silentOscillatorNode = osc;
-    silentGainNode = gain;
-    silentVoiceStream = dst.stream;
-    silentVoiceTrack = dst.stream.getAudioTracks()[0] || null;
-    return silentVoiceStream;
-  } catch {
-    return null;
-  }
-}
-
-function getSilentAudioTrack() {
-  const s = createSilentStream();
-  return (s && s.getAudioTracks()[0]) || silentVoiceTrack || null;
-}
-
-function getOutgoingVoiceStream() {
-  if (localVoiceEnabled && localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
-    return localVoiceStream;
-  }
-  return createSilentStream();
-}
-
-async function replaceActiveCallsAudioTrack(newTrack) {
-  if (!newTrack) return;
-  const calls = Object.values(activeCalls);
-  for (let i = 0; i < calls.length; i++) {
-    const call = calls[i];
-    const pc = call && call.peerConnection;
-    if (!pc || typeof pc.getSenders !== 'function') continue;
-    const senders = pc.getSenders();
-    const audioSender =
-      senders.find((s) => s && s.track && s.track.kind === 'audio') ||
-      senders.find((s) => s && !s.track) ||
-      null;
-    if (audioSender && typeof audioSender.replaceTrack === 'function') {
-      try {
-        await audioSender.replaceTrack(newTrack);
-      } catch {}
-    }
-  }
-}
-
-function computeVoiceProximityVolume(dist) {
-  if (!Number.isFinite(dist)) return 0.85;
-  if (dist >= VOICE_DISCONNECT_RADIUS_M) return 0;
-  return Math.max(0.12, Math.min(1.0, 1 - dist / VOICE_DISCONNECT_RADIUS_M));
-}
-
-function setFirebaseUserVoiceReady(uid, isReady) {
-  if (!fbApi || !fbDb || !uid) return;
-  try {
-    const userRef = fbApi.ref(fbDb, `users/${uid}`);
-    Promise.resolve(fbApi.update(userRef, { voiceReady: Boolean(isReady) })).catch(() => {});
-    if (isReady && typeof fbApi.onDisconnect === 'function') {
-      Promise.resolve(fbApi.onDisconnect(fbApi.ref(fbDb, `users/${uid}/voiceReady`)).set(false)).catch(() => {});
-    }
-  } catch {}
-}
-
-function getNearestVoicePeerConnState() {
-  if (voicePeers.size === 0) {
-    if (voicePeerOpening && localVoiceEnabled) return 'connecting';
-    return null;
-  }
-  let bestConnected = false;
-  let bestConnecting = false;
-  let bestFailed = false;
-  let closestDist = Infinity;
-  let closestState = null;
-
-  voicePeers.forEach((peer, pid) => {
-    const st = peer.connState || 'connecting';
-    const entry = remotePlayers.get(pid);
-    let dist = Infinity;
-    if (entry && player && player.root) {
-      dist = Math.hypot(
-        player.root.position.x - entry.rig.root.position.x,
-        player.root.position.z - entry.rig.root.position.z
-      );
-    }
-    if (st === 'connected') bestConnected = true;
-    else if (st === 'connecting' || st === 'new' || st === 'disconnected') bestConnecting = true;
-    else if (st === 'failed') bestFailed = true;
-
-    if (dist < closestDist) {
-      closestDist = dist;
-      closestState = st;
-    }
-  });
-
-  if (bestConnected) return 'connected';
-  if (bestConnecting) return 'connecting';
-  if (bestFailed) return 'failed';
-  return closestState || null;
-}
-
-function updateVoiceWebRtcStatusUI() {
-  const connState = getNearestVoicePeerConnState();
-  let statusText = '';
-  let statusCls = '';
-
-  if (connState === 'connected') {
-    statusText = 'Suara Tersambung ✅';
-    statusCls = 'is-connected';
-  } else if (connState === 'connecting' || connState === 'new' || connState === 'disconnected') {
-    statusText = 'Menghubungkan...';
-    statusCls = 'is-connecting';
-  } else if (connState === 'failed') {
-    statusText = 'Gagal NAT / Jaringan ❌';
-    statusCls = 'is-failed';
-  }
-
-  if (hudVoiceStatusChipEl) {
-    hudVoiceStatusChipEl.classList.remove('is-visible', 'is-connecting', 'is-connected', 'is-failed');
-    if (statusText) {
-      hudVoiceStatusChipEl.textContent = statusText;
-      hudVoiceStatusChipEl.classList.add('is-visible', statusCls);
-    } else {
-      hudVoiceStatusChipEl.textContent = '';
-    }
-  }
-
-  if (hudVoiceDrawerStatusEl) {
-    hudVoiceDrawerStatusEl.classList.remove('is-visible', 'is-connecting', 'is-connected', 'is-failed');
-    if (statusText) {
-      hudVoiceDrawerStatusEl.textContent = `Voice: ${statusText}`;
-      hudVoiceDrawerStatusEl.classList.add('is-visible', statusCls);
-    } else if (localVoiceReady) {
-      hudVoiceDrawerStatusEl.textContent = localVoiceEnabled
-        ? `Mic On · Radius < ${VOICE_CONNECT_RADIUS_M}m`
-        : `Siaga Terima Suara (< ${VOICE_CONNECT_RADIUS_M}m)`;
-      hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connected');
-    } else if (voicePeerOpening) {
-      hudVoiceDrawerStatusEl.textContent = 'Menghubungkan PeerJS...';
-      hudVoiceDrawerStatusEl.classList.add('is-visible', 'is-connecting');
-    } else {
-      hudVoiceDrawerStatusEl.textContent = '';
-    }
-  }
-
-  if (hudAudioUnlockBtnEl) {
-    const shouldShowUnlock = !voiceAudioUnlocked || voiceAutoplayBlocked;
-    hudAudioUnlockBtnEl.classList.toggle('is-visible', shouldShowUnlock);
-  }
-}
-
-function updateVoiceHudButton() {
-  if (qbtnVoiceEl) {
-    qbtnVoiceEl.classList.remove('is-mic-on', 'is-speaking', 'is-denied');
-    if (voicePermissionPending) {
-      qbtnVoiceEl.textContent = '⏳ Izin Mic...';
-      qbtnVoiceEl.setAttribute('aria-pressed', 'false');
-    } else if (localVoiceEnabled) {
-      qbtnVoiceEl.setAttribute('aria-pressed', 'true');
-      qbtnVoiceEl.classList.add('is-mic-on');
-      if (localIsSpeaking) {
-        qbtnVoiceEl.classList.add('is-speaking');
-        qbtnVoiceEl.textContent = '🔊 Bicara';
-      } else {
-        qbtnVoiceEl.textContent = '🎙️ Mic On';
-      }
-    } else {
-      qbtnVoiceEl.setAttribute('aria-pressed', 'false');
-      if (voicePermissionDenied) qbtnVoiceEl.classList.add('is-denied');
-      qbtnVoiceEl.textContent = '🔇 Mic Off';
-    }
-  }
-  if (hudMenuToggleEl) {
-    hudMenuToggleEl.classList.toggle('is-mic-live', Boolean(localVoiceEnabled));
-    hudMenuToggleEl.textContent = localVoiceEnabled
-      ? (localIsSpeaking ? '☰ Menu · 🔊' : '☰ Menu · 🎙️')
-      : '☰ Menu';
-  }
-  updateVoiceWebRtcStatusUI();
-}
-async function unlockRemoteVoiceAudio(fromExplicitButton = false) {
-  let allPlayed = true;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
-        voiceAudioCtx = new AudioCtx();
-      }
-      if (voiceAudioCtx.state === 'suspended') {
-        await voiceAudioCtx.resume().catch(() => {});
-      }
-      if (voiceAudioCtx.state === 'running') {
-        const buf = voiceAudioCtx.createBuffer(1, 1, 22050);
-        const src = voiceAudioCtx.createBufferSource();
-        src.buffer = buf;
-        src.connect(voiceAudioCtx.destination);
-        src.start(0);
-      }
-    }
-  } catch {}
-
-  const playPromises = [];
-  voicePeers.forEach((peer, pid) => {
-    if (peer.audioEl && peer.audioEl.srcObject) {
-      peer.audioEl.autoplay = true;
-      peer.audioEl.playsInline = true;
-      peer.audioEl.muted = false;
-      const entry = remotePlayers.get(pid);
-      if (entry && player && player.root) {
-        const d = Math.hypot(
-          player.root.position.x - entry.rig.root.position.x,
-          player.root.position.z - entry.rig.root.position.z
-        );
-        peer.audioEl.volume = computeVoiceProximityVolume(d);
-      } else {
-        peer.audioEl.volume = 1.0;
-      }
-      const p = peer.audioEl.play().catch((err) => {
-        if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
-          allPlayed = false;
-        }
-      });
-      playPromises.push(p);
-    }
-  });
-  if (playPromises.length > 0) {
-    await Promise.all(playPromises);
-  }
-
-  if (allPlayed) {
-    voiceAudioUnlocked = true;
-    voiceAutoplayBlocked = false;
-  } else {
-    voiceAutoplayBlocked = true;
-  }
-  updateVoiceWebRtcStatusUI();
-  if (fromExplicitButton && allPlayed) {
-    showToast(`🔊 Audio warga aktif! Anda dapat mendengar suara warga (< ${VOICE_CONNECT_RADIUS_M}m).`);
-  }
-}
-
-function handleFirstGameAudioGesture() {
-  if (!hasEnteredGame) return;
-  if (!voiceAudioUnlocked || voiceAutoplayBlocked) {
-    unlockRemoteVoiceAudio(false);
-  }
-}
-function initVoiceAnalyser(stream) {
-  try {
-    if (voiceSourceNode) {
-      try { voiceSourceNode.disconnect(); } catch {}
-      voiceSourceNode = null;
-    }
-    if (voiceAnalyser) {
-      try { voiceAnalyser.disconnect(); } catch {}
-      voiceAnalyser = null;
-    }
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!voiceAudioCtx || voiceAudioCtx.state === 'closed') {
-      voiceAudioCtx = new AudioCtx();
-    }
-    if (voiceAudioCtx.state === 'suspended') {
-      voiceAudioCtx.resume().catch(() => {});
-    }
-    voiceSourceNode = voiceAudioCtx.createMediaStreamSource(stream);
-    voiceAnalyser = voiceAudioCtx.createAnalyser();
-    voiceAnalyser.fftSize = 256;
-    voiceAnalyser.smoothingTimeConstant = 0.5;
-    voiceSourceNode.connect(voiceAnalyser);
-    voiceFreqData = new Uint8Array(voiceAnalyser.frequencyBinCount);
-  } catch {
-    voiceAnalyser = null;
-    voiceFreqData = null;
-  }
-}
-
-function sampleLocalVoiceSpeaking(nowMs) {
-  if (!localVoiceEnabled || !voiceAnalyser || !voiceFreqData) {
-    if (localIsSpeaking) {
-      localIsSpeaking = false;
-      localSpeakingHoldUntilMs = 0;
-      updateVoiceHudButton();
-      syncLocalPlayer(nowMs, true);
-    }
-    return;
-  }
-  if (nowMs - lastVoiceAnalyzeMs < 100) return;
-  lastVoiceAnalyzeMs = nowMs;
-
-  voiceAnalyser.getByteTimeDomainData(voiceFreqData);
-  let peak = 0;
-  let sum = 0;
-  for (let i = 0; i < voiceFreqData.length; i++) {
-    const dev = Math.abs(voiceFreqData[i] - 128);
-    if (dev > peak) peak = dev;
-    sum += dev;
-  }
-  const avg = voiceFreqData.length > 0 ? sum / voiceFreqData.length : 0;
-  if (peak >= 8 || avg >= 2.2) {
-    localSpeakingHoldUntilMs = Date.now() + 450;
-  }
-  const nextSpeaking = Date.now() < localSpeakingHoldUntilMs;
-  if (nextSpeaking !== localIsSpeaking) {
-    localIsSpeaking = nextSpeaking;
-    updateVoiceHudButton();
-    syncLocalPlayer(nowMs, true);
-  }
-}
-
-function closeVoicePeer(peerId) {
-  const peer = voicePeers.get(peerId);
-  delete activeCalls[peerId];
-  if (peer) {
-    voicePeers.delete(peerId);
-    if (peer.call) {
-      try {
-        peer.call.off('stream', peer.onStream);
-        peer.call.off('close', peer.onClose);
-        peer.call.off('error', peer.onError);
-        peer.call.close();
-      } catch {}
-    }
-    if (peer.pc && peer.onPcConnChange) {
-      try {
-        peer.pc.removeEventListener('connectionstatechange', peer.onPcConnChange);
-      } catch {}
-    }
-    if (peer.audioEl) {
-      try {
-        peer.audioEl.pause();
-        peer.audioEl.srcObject = null;
-        if (peer.audioEl.parentNode) peer.audioEl.parentNode.removeChild(peer.audioEl);
-      } catch {}
-      peer.audioEl = null;
-    }
-  }
-  updateVoiceWebRtcStatusUI();
-}
-
-function closeAllVoiceCalls() {
-  Array.from(voicePeers.keys()).forEach((pid) => closeVoicePeer(pid));
-}
-
-function bindPeerJsCallHandlers(peerUid, call) {
-  const peerEntry = {
-    peerId: peerUid,
-    call,
-    pc: call.peerConnection || null,
-    audioEl: null,
-    connState: 'connecting',
-    hasStream: false,
-    createdAt: Date.now(),
-    onStream: null,
-    onClose: null,
-    onError: null,
-    onPcConnChange: null
-  };
-  voicePeers.set(peerUid, peerEntry);
-  activeCalls[peerUid] = call;
-
-  peerEntry.onStream = (remoteStream) => {
-    if (voicePeers.get(peerUid) !== peerEntry) return;
-    peerEntry.hasStream = true;
-    peerEntry.connState = 'connected';
-    voiceCallFailedAtMap.delete(peerUid);
-
-    if (!peerEntry.audioEl) {
-      const audio = document.createElement('audio');
-      audio.autoplay = true;
-      audio.playsInline = true;
-      audio.muted = false;
-      audio.style.display = 'none';
-      audio.setAttribute('data-voice-peer', peerUid);
-      document.body.appendChild(audio);
-      peerEntry.audioEl = audio;
-    } else {
-      peerEntry.audioEl.autoplay = true;
-      peerEntry.audioEl.playsInline = true;
-      peerEntry.audioEl.muted = false;
-    }
-    peerEntry.audioEl.srcObject = remoteStream;
-
-    const entry = remotePlayers.get(peerUid);
-    if (entry && player && player.root) {
-      const d = Math.hypot(
-        player.root.position.x - entry.rig.root.position.x,
-        player.root.position.z - entry.rig.root.position.z
-      );
-      peerEntry.audioEl.volume = computeVoiceProximityVolume(d);
-    } else {
-      peerEntry.audioEl.volume = 1.0;
-    }
-
-    if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
-      voiceAudioCtx.resume().catch(() => {});
-    }
-    peerEntry.audioEl.play().then(() => {
-      voiceAudioUnlocked = true;
-      voiceAutoplayBlocked = false;
-      updateVoiceWebRtcStatusUI();
-    }).catch((err) => {
-      if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
-        voiceAutoplayBlocked = true;
-      }
-      updateVoiceWebRtcStatusUI();
-    });
-
-    updateVoiceWebRtcStatusUI();
-  };
-
-  peerEntry.onClose = () => {
-    if (voicePeers.get(peerUid) !== peerEntry) return;
-    closeVoicePeer(peerUid);
-  };
-
-  peerEntry.onError = () => {
-    if (voicePeers.get(peerUid) !== peerEntry) return;
-    peerEntry.connState = 'failed';
-    voiceCallFailedAtMap.set(peerUid, Date.now());
-    updateVoiceWebRtcStatusUI();
-  };
-
-  peerEntry.onPcConnChange = () => {
-    if (voicePeers.get(peerUid) !== peerEntry || !peerEntry.pc) return;
-    const st = peerEntry.pc.connectionState;
-    if (st === 'connected') {
-      peerEntry.connState = 'connected';
-      voiceCallFailedAtMap.delete(peerUid);
-    } else if (st === 'failed') {
-      peerEntry.connState = 'failed';
-      voiceCallFailedAtMap.set(peerUid, Date.now());
-    } else if (st === 'closed') {
-      closeVoicePeer(peerUid);
-      return;
-    } else if (!peerEntry.hasStream) {
-      peerEntry.connState = 'connecting';
-    }
-    updateVoiceWebRtcStatusUI();
-  };
-
-  call.on('stream', peerEntry.onStream);
-  call.on('close', peerEntry.onClose);
-  call.on('error', peerEntry.onError);
-
-  if (call.peerConnection) {
-    peerEntry.pc = call.peerConnection;
-    peerEntry.pc.addEventListener('connectionstatechange', peerEntry.onPcConnChange);
-  }
-
-  updateVoiceWebRtcStatusUI();
-  return peerEntry;
-}
-
-function initVoicePeerInstance() {
-  const uid = getCurrentVoiceUid();
-  if (!uid || !hasEnteredGame) return null;
-
-  // Siapkan silent audio stream sejak awal agar selalu siaga menerima suara meski mic off
-  createSilentStream();
-
-  if (voicePeerInstance && !voicePeerInstance.destroyed) {
-    if (voicePeerInstance.open) {
-      localVoiceReady = true;
-      setFirebaseUserVoiceReady(uid, true);
-      syncLocalPlayer(performance.now(), true);
-    }
-    return voicePeerInstance;
-  }
-
-  const PeerCtor = window.Peer;
-  if (typeof PeerCtor !== 'function') {
-    showToast('🎤 Library PeerJS gagal dimuat. Periksa koneksi internet Anda.', true);
-    return null;
-  }
-
-  voicePeerOpening = true;
-  updateVoiceWebRtcStatusUI();
-
-  let peer = null;
-  try {
-    peer = new PeerCtor(VOICE_PEER_PREFIX + uid, {
-      config: VOICE_RTC_CONFIG
-    });
-  } catch {
-    voicePeerOpening = false;
-    voicePeerInstance = null;
-    updateVoiceWebRtcStatusUI();
-    return null;
-  }
-  voicePeerInstance = peer;
-
-  peer.on('open', () => {
-    if (voicePeerInstance !== peer) return;
-    voicePeerOpening = false;
-    localVoiceReady = true;
-    setFirebaseUserVoiceReady(uid, true);
-    syncLocalPlayer(performance.now(), true);
-    updateVoiceWebRtcStatusUI();
-    evaluateVoiceProximity();
-  });
-
-  peer.on('call', (call) => {
-    if (voicePeerInstance !== peer) {
-      try { call.close(); } catch {}
-      return;
-    }
-    const callerUid = String(call.peer || '').replace(/^priangan-/, '');
-    if (!hasEnteredGame || !callerUid || callerUid === uid) {
-      try { call.close(); } catch {}
-      return;
-    }
-    const callerEntry = remotePlayers.get(callerUid);
-    const callerOnline = onlinePlayersMap.get(callerUid);
-    const callerKey = callerEntry
-      ? callerEntry.interiorKey
-      : (typeof callerOnline?.interiorKey === 'string' ? callerOnline.interiorKey : '');
-    if (!isSameWorldInstance(callerKey)) {
-      try { call.close(); } catch {}
-      return;
-    }
-    closeVoicePeer(callerUid);
-    const peerEntry = bindPeerJsCallHandlers(callerUid, call);
-    const outStream = getOutgoingVoiceStream();
-    try {
-      call.answer(outStream || undefined);
-    } catch {
-      closeVoicePeer(callerUid);
-      return;
-    }
-    if (call.peerConnection && !peerEntry.pc) {
-      peerEntry.pc = call.peerConnection;
-      peerEntry.pc.addEventListener('connectionstatechange', peerEntry.onPcConnChange);
-    }
-  });
-
-  peer.on('disconnected', () => {
-    if (voicePeerInstance !== peer) return;
-    localVoiceReady = false;
-    updateVoiceWebRtcStatusUI();
-    if (hasEnteredGame && !peer.destroyed) {
-      window.setTimeout(() => {
-        if (voicePeerInstance === peer && !peer.destroyed && peer.disconnected && hasEnteredGame) {
-          try { peer.reconnect(); } catch {}
-        }
-      }, 1500);
-    }
-  });
-
-  peer.on('close', () => {
-    if (voicePeerInstance !== peer) return;
-    voicePeerOpening = false;
-    localVoiceReady = false;
-    setFirebaseUserVoiceReady(uid, false);
-    updateVoiceWebRtcStatusUI();
-  });
-
-  peer.on('error', (err) => {
-    if (voicePeerInstance !== peer) return;
-    voicePeerOpening = false;
-    const errType = err && err.type ? String(err.type) : '';
-    if (errType === 'peer-unavailable') {
-      const msg = String(err.message || '');
-      const match = msg.match(/priangan-([A-Za-z0-9_-]+)/);
-      if (match && match[1]) {
-        const targetUid = match[1];
-        const existing = voicePeers.get(targetUid);
-        if (existing) {
-          existing.connState = 'failed';
-        }
-        voiceCallFailedAtMap.set(targetUid, Date.now());
-      }
-      updateVoiceWebRtcStatusUI();
-      return;
-    }
-    if (errType === 'unavailable-id') {
-      localVoiceReady = false;
-      setFirebaseUserVoiceReady(uid, false);
-      try { peer.destroy(); } catch {}
-      if (voicePeerInstance === peer) voicePeerInstance = null;
-      // Coba inisialisasi ulang setelah sesi broker lama kadaluarsa
-      window.setTimeout(() => {
-        if (hasEnteredGame && !voicePeerInstance) {
-          initVoicePeerInstance();
-        }
-      }, 3000);
-      return;
-    }
-    updateVoiceWebRtcStatusUI();
-  });
-
-  return peer;
-}
-
-function refreshRemoteUserVoiceReady(pid) {
-  if (!fbApi || !fbDb || !pid) return;
-  const now = Date.now();
-  const cached = remoteUserVoiceReadyCache.get(pid);
-  if (cached && now - cached.checkedAt < 2500) return;
-  remoteUserVoiceReadyCache.set(pid, { ready: cached ? cached.ready : false, checkedAt: now });
-  fbApi.get(fbApi.ref(fbDb, `users/${pid}/voiceReady`)).then((snap) => {
-    remoteUserVoiceReadyCache.set(pid, {
-      ready: Boolean(snap && snap.val() === true),
-      checkedAt: Date.now()
-    });
-  }).catch(() => {});
-}
-
-function isRemotePlayerVoiceReady(pid, pOnline, entry) {
-  if (pOnline && typeof pOnline.voiceReady === 'boolean') {
-    return pOnline.voiceReady;
-  }
-  if (entry && entry.lastData && typeof entry.lastData.voiceReady === 'boolean') {
-    return entry.lastData.voiceReady;
-  }
-  const cached = remoteUserVoiceReadyCache.get(pid);
-  return Boolean(cached && cached.ready);
-}
-
-function evaluateVoiceProximity() {
-  if (!hasEnteredGame || !isOnlineConnected || !fbApi || !fbDb || !myPlayerId || !player || !player.root) return;
-  const myUid = getCurrentVoiceUid();
-  const px = player.root.position.x;
-  const py = player.root.position.y;
-  const pz = player.root.position.z;
-
-  // 1. Putuskan panggilan jika menjauh > 28m (3D jarak termasuk interior Y = -500) atau lawan bicara offline/tidak siap
-  voicePeers.forEach((peer, pid) => {
-    if (!localVoiceReady) {
-      closeVoicePeer(pid);
-      return;
-    }
-    const entry = remotePlayers.get(pid);
-    const pOnline = onlinePlayersMap.get(pid);
-    if (!entry && !pOnline) {
-      closeVoicePeer(pid);
-      return;
-    }
-    const rx = entry ? entry.rig.root.position.x : Number(pOnline?.x);
-    const ry = entry ? entry.rig.root.position.y : Number(pOnline?.y ?? 0.14);
-    const rz = entry ? entry.rig.root.position.z : Number(pOnline?.z);
-    const remoteInteriorKey = entry
-      ? entry.interiorKey
-      : (typeof pOnline?.interiorKey === 'string' ? pOnline.interiorKey : '');
-    if (!isSameWorldInstance(remoteInteriorKey)) {
-      closeVoicePeer(pid);
-      return;
-    }
-    const dist = (Number.isFinite(rx) && Number.isFinite(ry) && Number.isFinite(rz))
-      ? Math.hypot(px - rx, py - ry, pz - rz)
-      : Infinity;
-
-    if (dist > VOICE_DISCONNECT_RADIUS_M) {
-      closeVoicePeer(pid);
-      return;
-    }
-
-    const remoteReady = isRemotePlayerVoiceReady(pid, pOnline, entry);
-    if (pOnline && pOnline.voiceReady === undefined) {
-      refreshRemoteUserVoiceReady(pid);
-    }
-    if (!remoteReady && peer.connState !== 'connecting') {
-      closeVoicePeer(pid);
-      return;
-    }
-
-    if (peer.audioEl) {
-      peer.audioEl.volume = computeVoiceProximityVolume(dist);
-    }
-  });
-
-  // 2. Panggil warga dalam jarak < 25m yang voiceReady === true (hanya myUid < targetUid)
-  // Baik dengan micStream maupun silentStream agar penerima selalu siap mendengar suara secara instan
-  if (localVoiceReady && voicePeerInstance && !voicePeerInstance.destroyed && voicePeerInstance.open) {
-    const outStream = getOutgoingVoiceStream();
-    if (outStream) {
-      const now = Date.now();
-      remotePlayers.forEach((entry, pid) => {
-        if (!pid || pid === myUid) return;
-        if (!isSameWorldInstance(entry.interiorKey)) return;
-        const dist = Math.hypot(
-          px - entry.rig.root.position.x,
-          py - entry.rig.root.position.y,
-          pz - entry.rig.root.position.z
-        );
-        if (dist >= VOICE_CONNECT_RADIUS_M) return;
-
-        const pOnline = onlinePlayersMap.get(pid);
-        if (!pOnline || typeof pOnline.voiceReady !== 'boolean') {
-          refreshRemoteUserVoiceReady(pid);
-        }
-        if (!isRemotePlayerVoiceReady(pid, pOnline, entry)) return;
-
-        if (myUid < pid) {
-          const existing = voicePeers.get(pid);
-          if (existing) {
-            if (existing.connState === 'failed') {
-              const failedAt = voiceCallFailedAtMap.get(pid) || 0;
-              if (now - failedAt >= 6000) {
-                closeVoicePeer(pid);
-              } else {
-                return;
-              }
-            } else {
-              return;
-            }
-          }
-          try {
-            const call = voicePeerInstance.call(VOICE_PEER_PREFIX + pid, outStream);
-            if (call) {
-              bindPeerJsCallHandlers(pid, call);
-            }
-          } catch {
-            voiceCallFailedAtMap.set(pid, now);
-          }
-        }
-      });
-    }
-  }
-
-  updateVoiceWebRtcStatusUI();
-}
-
-function ensureVoiceProximityLoop() {
-  if (voiceProximityIntervalId) return;
-  voiceProximityIntervalId = window.setInterval(evaluateVoiceProximity, 2000);
-}
-
-async function setVoiceMicEnabled(targetOn) {
-  if (!targetOn) {
-    localVoiceEnabled = false;
-    if (localVoiceTrack) localVoiceTrack.enabled = false;
-    localIsSpeaking = false;
-    localSpeakingHoldUntilMs = 0;
-    if (localSpeakingSprite) localSpeakingSprite.visible = false;
-    const silentTrack = getSilentAudioTrack();
-    if (silentTrack) {
-      await replaceActiveCallsAudioTrack(silentTrack);
-    }
-    updateVoiceHudButton();
-    syncLocalPlayer(performance.now(), true);
-    return true;
-  }
-
-  if (!hasEnteredGame) return false;
-  unlockRemoteVoiceAudio(false);
-  initVoicePeerInstance();
-
-  if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
-    localVoiceTrack.enabled = true;
-    localVoiceEnabled = true;
-    if (voiceAudioCtx && voiceAudioCtx.state === 'suspended') {
-      voiceAudioCtx.resume().catch(() => {});
-    }
-    await replaceActiveCallsAudioTrack(localVoiceTrack);
-    updateVoiceHudButton();
-    syncLocalPlayer(performance.now(), true);
-    evaluateVoiceProximity();
-    return true;
-  }
-
-  if (voicePermissionPending) return false;
-  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-    voicePermissionDenied = true;
-    updateVoiceHudButton();
-    const noMicMsg = '🎤 Mikrofon tidak didukung di browser ini. Anda tetap bisa bermain normal menggunakan chat teks.';
-    showToast(noMicMsg, true);
-    appendChatMessage({ type: 'sys', text: noMicMsg });
-    return false;
-  }
-
-  voicePermissionPending = true;
-  updateVoiceHudButton();
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true
-      }
-    });
-    voicePermissionPending = false;
-    if (!hasEnteredGame) {
-      stream.getTracks().forEach((t) => t.stop());
-      updateVoiceHudButton();
-      return false;
-    }
-    localVoiceStream = stream;
-    localVoiceTrack = stream.getAudioTracks()[0] || null;
-    if (localVoiceTrack) {
-      localVoiceTrack.enabled = true;
-      localVoiceTrack.onended = () => {
-        localVoiceStream = null;
-        localVoiceTrack = null;
-        setVoiceMicEnabled(false);
-      };
-    }
-    voicePermissionDenied = false;
-    initVoiceAnalyser(stream);
-    localVoiceEnabled = true;
-    if (localVoiceTrack) {
-      await replaceActiveCallsAudioTrack(localVoiceTrack);
-    }
-    updateVoiceHudButton();
-    syncLocalPlayer(performance.now(), true);
-    evaluateVoiceProximity();
-    showToast(`🎙️ Mikrofon aktif! Warga dalam radius < ${VOICE_CONNECT_RADIUS_M}m dapat mendengar suara Anda.`);
-    return true;
-  } catch {
-    voicePermissionPending = false;
-    localVoiceEnabled = false;
-    voicePermissionDenied = true;
-    updateVoiceHudButton();
-    const deniedMsg = '🎤 Izin mikrofon ditolak atau tidak tersedia. Anda tetap dapat bermain normal menggunakan chat teks.';
-    showToast(deniedMsg, true);
-    appendChatMessage({ type: 'sys', text: deniedMsg });
-    return false;
-  }
-}
-
-function toggleVoiceMic() {
-  setVoiceMicEnabled(!localVoiceEnabled);
-}
-
-function handleVoiceKeyDown() {
-  voiceKeyDownAtMs = performance.now();
-  voiceWasOffOnKeyDown = !localVoiceEnabled;
-  if (voiceWasOffOnKeyDown) {
-    setVoiceMicEnabled(true);
-  } else {
-    setVoiceMicEnabled(false);
-  }
-}
-
-function handleVoiceKeyUp(forceRelease = false) {
-  if (!voiceKeyDownAtMs) return;
-  const heldMs = performance.now() - voiceKeyDownAtMs;
-  const shouldPushToTalkRelease = voiceWasOffOnKeyDown && !voicePermissionPending && (heldMs >= 280 || forceRelease) && localVoiceEnabled;
-  voiceKeyDownAtMs = 0;
-  voiceWasOffOnKeyDown = false;
-  if (shouldPushToTalkRelease) {
-    setVoiceMicEnabled(false);
-  }
-}
-
-function cleanupVoiceChatFull() {
-  const uid = getCurrentVoiceUid();
-  if (voiceProximityIntervalId) {
-    window.clearInterval(voiceProximityIntervalId);
-    voiceProximityIntervalId = null;
-  }
-
-  closeAllVoiceCalls();
-  remoteUserVoiceReadyCache.clear();
-  voiceCallFailedAtMap.clear();
-
-  if (voicePeerInstance) {
-    try {
-      voicePeerInstance.destroy();
-    } catch {}
-    voicePeerInstance = null;
-  }
-  voicePeerOpening = false;
-  localVoiceReady = false;
-  if (uid) {
-    setFirebaseUserVoiceReady(uid, false);
-  }
-
-  if (silentOscillatorNode) {
-    try {
-      silentOscillatorNode.stop();
-      silentOscillatorNode.disconnect();
-    } catch {}
-    silentOscillatorNode = null;
-  }
-  if (silentGainNode) {
-    try { silentGainNode.disconnect(); } catch {}
-    silentGainNode = null;
-  }
-  if (silentVoiceStream) {
-    silentVoiceStream.getTracks().forEach((t) => {
-      try { t.stop(); } catch {}
-    });
-    silentVoiceStream = null;
-  }
-  silentVoiceTrack = null;
-
-  if (voiceSourceNode) {
-    try { voiceSourceNode.disconnect(); } catch {}
-    voiceSourceNode = null;
-  }
-  if (voiceAnalyser) {
-    try { voiceAnalyser.disconnect(); } catch {}
-    voiceAnalyser = null;
-  }
-  voiceFreqData = null;
-  if (voiceAudioCtx) {
-    try { voiceAudioCtx.close(); } catch {}
-    voiceAudioCtx = null;
-  }
-  if (localVoiceStream) {
-    localVoiceStream.getTracks().forEach((t) => {
-      try { t.stop(); } catch {}
-    });
-    localVoiceStream = null;
-  }
-  localVoiceTrack = null;
-  localVoiceEnabled = false;
-  localIsSpeaking = false;
-  localSpeakingHoldUntilMs = 0;
-  voicePermissionPending = false;
-  voiceAutoplayBlocked = false;
-  voiceKeyDownAtMs = 0;
-  voiceWasOffOnKeyDown = false;
-  if (localSpeakingSprite) localSpeakingSprite.visible = false;
-  updateVoiceHudButton();
-  if (typeof cleanupRadioSystem === 'function') cleanupRadioSystem();
-}
 
 // =========================================================================
 // 7A-TER. UPDATE 2.0A: PRIANGAN PHONE & RADIO WALKIE-TALKIE (PEERJS + WEB AUDIO)
 // =========================================================================
-const hudPhoneBtnEl = document.getElementById('hud-phone-btn');
-const hudRadioBtnEl = document.getElementById('hud-radio-btn');
-const prianganPhonePanelEl = document.getElementById('priangan-phone-panel');
-const phoneCloseBtnEl = document.getElementById('phone-close-btn');
-const phoneAppTitleEl = document.getElementById('phone-app-title');
-const phoneAppSubEl = document.getElementById('phone-app-sub');
-const phoneBodyEl = document.getElementById('phone-body');
-const phoneStatusSignalEl = document.getElementById('phone-status-signal');
-const phoneDockBtns = Array.from(document.querySelectorAll('.phone-dock-btn'));
+let hudPhoneBtnEl = null;
+let hudRadioBtnEl = null;
+let prianganPhonePanelEl = null;
+let phoneCloseBtnEl = null;
+let phoneAppTitleEl = null;
+let phoneAppSubEl = null;
+let phoneBodyEl = null;
+let phoneStatusSignalEl = null;
+let phoneDockBtns = null;
 
-const walkiePanelEl = document.getElementById('walkie-panel');
-const walkieCloseBtnEl = document.getElementById('walkie-close-btn');
-const walkieFreqDisplayEl = document.getElementById('walkie-freq-display');
-const walkieChannelBadgeEl = document.getElementById('walkie-channel-badge');
-const walkieChannelDescEl = document.getElementById('walkie-channel-desc');
-const walkieTxStatusEl = document.getElementById('walkie-tx-status');
-const walkieChDownBtn = document.getElementById('walkie-ch-down');
-const walkieChUpBtn = document.getElementById('walkie-ch-up');
-const walkieChInputEl = document.getElementById('walkie-ch-input');
-const walkiePowerBtnEl = document.getElementById('walkie-power-btn');
-const walkiePresetSelectEl = document.getElementById('walkie-preset-select');
-const walkiePttBtnEl = document.getElementById('walkie-ptt-btn');
-const walkieListenersListEl = document.getElementById('walkie-listeners-list');
+let walkiePanelEl = null;
+let walkieCloseBtnEl = null;
+let walkieFreqDisplayEl = null;
+let walkieChannelBadgeEl = null;
+let walkieChannelDescEl = null;
+let walkieTxStatusEl = null;
+let walkieChDownBtn = null;
+let walkieChUpBtn = null;
+let walkieChInputEl = null;
+let walkiePowerBtnEl = null;
+let walkiePresetSelectEl = null;
+let walkiePttBtnEl = null;
+let walkieListenersListEl = null;
 
 let phoneChatMode = 'dm';
 let phoneSelectedDmUid = '';
@@ -4668,39 +4367,6 @@ function sendCitizenServiceDispatch(serviceId, rawNote = '') {
   if (isPhoneOpen && activePhoneApp === 'dispatch') renderPrianganPhoneBody();
 }
 
-// --- RADIO WALKIE-TALKIE ENGINE (PEERJS + WEB AUDIO PTT TONE) ---
-const RADIO_PEER_PREFIX = 'priangan-radio-';
-let radioPeerInstance = null;
-let radioPeerOpening = false;
-let radioPeerReady = false;
-const radioPeers = new Map();
-const radioCallFailedAt = new Map();
-let radioSilentCtx = null;
-let radioSilentOsc = null;
-let radioSilentGain = null;
-let radioSilentStream = null;
-let radioSilentTrack = null;
-let radioMicStream = null;
-let radioMicTrack = null;
-let radioIntervalId = null;
-let radioToneCtx = null;
-
-const RADIO_OFFICIAL_CHANNELS = {
-  1: { label: 'Polres / Keamanan', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'polres' || rpState.orgId === 'polres' || rpState.orgId === 'bidang_keamanan')) },
-  2: { label: 'Medis RS / EMS', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'ems' || rpState.orgId === 'ems' || rpState.orgId === 'bidang_kesehatan')) },
-  3: { label: 'Pemerintah / Wali Kota', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'walikota' || rpState.orgId === 'pemkot' || rpState.orgId === 'bidang_tatakota' || rpState.orgId === 'bidang_keuangan')) },
-  4: { label: 'Dishub & Patroli Jalan', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'dishub' || rpState.orgId === 'dishub' || rpState.orgId === 'polres' || rpState.orgId === 'pemkot')) },
-  5: { label: 'Bengkel Resmi Kota', check: () => isAdmin || (rpState.onDuty && (rpState.activeJobId === 'mekanik' || rpState.orgId === 'mekanik' || rpState.orgId === 'bengkel_pusat')) }
-};
-
-function getRadioChannelMeta(ch) {
-  const n = Math.max(1, Math.min(99, Math.round(Number(ch) || 0)));
-  if (n >= 1 && n <= 5) {
-    const spec = RADIO_OFFICIAL_CHANNELS[n];
-    return { ch: n, locked: true, label: spec ? spec.label : 'Instansi Resmi', allowed: spec ? spec.check() : isAdmin };
-  }
-  return { ch: n, locked: false, label: 'Saluran Publik / Komunitas', allowed: true };
-}
 
 let lastAmbientPulseAt = 0;
 function getGameAudioCtx(tryResume = true) {
@@ -4802,8 +4468,8 @@ function playNightAmbiencePulse() {
 }
 
 // --- MENU POSE / EMOTE NONGKRONG ---
-const hudEmoteBtnEl = document.getElementById('hud-emote-btn');
-const emotePickerPopEl = document.getElementById('emote-picker-pop');
+let hudEmoteBtnEl = null;
+let emotePickerPopEl = null;
 let isEmotePickerOpen = false;
 
 function setEmotePickerOpen(nextOpen) {
@@ -4827,458 +4493,6 @@ function selectLocalEmotePose(poseId) {
   syncLocalPlayer(performance.now(), true);
 }
 
-function createRadioSilentStream() {
-  if (radioSilentStream && radioSilentTrack && radioSilentTrack.readyState === 'live') {
-    return radioSilentStream;
-  }
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!radioSilentCtx || radioSilentCtx.state === 'closed') {
-      radioSilentCtx = new AudioCtx();
-    }
-    const dest = radioSilentCtx.createMediaStreamDestination();
-    const osc = radioSilentCtx.createOscillator();
-    const gain = radioSilentCtx.createGain();
-    gain.gain.value = 0.0;
-    osc.connect(gain);
-    gain.connect(dest);
-    osc.start();
-    radioSilentOsc = osc;
-    radioSilentGain = gain;
-    radioSilentStream = dest.stream;
-    radioSilentTrack = radioSilentStream.getAudioTracks()[0] || null;
-    return radioSilentStream;
-  } catch {
-    return null;
-  }
-}
-
-function getRadioOutgoingStream() {
-  if (localRadioTransmitting && radioMicStream && radioMicTrack && radioMicTrack.readyState === 'live') {
-    return radioMicStream;
-  }
-  return createRadioSilentStream();
-}
-
-async function replaceRadioCallsTrack(track) {
-  if (!track) return;
-  const jobs = [];
-  radioPeers.forEach((p) => {
-    const pc = p.pc || p.call?.peerConnection;
-    if (!pc || typeof pc.getSenders !== 'function') return;
-    const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'audio') || pc.getSenders()[0];
-    if (sender && typeof sender.replaceTrack === 'function') {
-      jobs.push(sender.replaceTrack(track).catch(() => {}));
-    }
-  });
-  if (jobs.length > 0) await Promise.all(jobs);
-}
-
-function closeRadioPeer(pid) {
-  const p = radioPeers.get(pid);
-  if (!p) return;
-  radioPeers.delete(pid);
-  try { p.call?.close(); } catch {}
-  if (p.audioEl) {
-    try {
-      p.audioEl.pause();
-      p.audioEl.srcObject = null;
-      p.audioEl.remove();
-    } catch {}
-  }
-}
-
-function closeAllRadioPeers() {
-  Array.from(radioPeers.keys()).forEach((pid) => closeRadioPeer(pid));
-}
-
-function bindRadioCallHandlers(pid, call) {
-  const entry = {
-    pid,
-    call,
-    pc: call.peerConnection || null,
-    audioEl: null,
-    state: 'connecting'
-  };
-  radioPeers.set(pid, entry);
-
-  call.on('stream', (remoteStream) => {
-    if (radioPeers.get(pid) !== entry) return;
-    entry.state = 'connected';
-    radioCallFailedAt.delete(pid);
-    const audio = document.createElement('audio');
-    audio.autoplay = true;
-    audio.playsInline = true;
-    audio.muted = false;
-    audio.volume = 0.92;
-    audio.style.display = 'none';
-    document.body.appendChild(audio);
-    audio.srcObject = remoteStream;
-    audio.play().catch(() => {});
-    entry.audioEl = audio;
-    updateWalkieUI();
-  });
-  call.on('close', () => {
-    if (radioPeers.get(pid) === entry) {
-      closeRadioPeer(pid);
-      updateWalkieUI();
-    }
-  });
-  call.on('error', () => {
-    if (radioPeers.get(pid) === entry) {
-      entry.state = 'failed';
-      radioCallFailedAt.set(pid, Date.now());
-    }
-  });
-  return entry;
-}
-
-function initRadioPeerInstance() {
-  const uid = getCurrentVoiceUid();
-  if (!uid || !hasEnteredGame || localRadioChannel <= 0) return null;
-  createRadioSilentStream();
-  if (radioPeerInstance && !radioPeerInstance.destroyed) {
-    if (radioPeerInstance.open) {
-      radioPeerReady = true;
-      evaluateRadioChannelPeers();
-    }
-    return radioPeerInstance;
-  }
-  const PeerCtor = window.Peer;
-  if (typeof PeerCtor !== 'function') return null;
-  radioPeerOpening = true;
-  let peer = null;
-  try {
-    peer = new PeerCtor(RADIO_PEER_PREFIX + uid, { config: VOICE_RTC_CONFIG });
-  } catch {
-    radioPeerOpening = false;
-    radioPeerInstance = null;
-    updateWalkieUI();
-    return null;
-  }
-  radioPeerInstance = peer;
-
-  peer.on('open', () => {
-    if (radioPeerInstance !== peer) return;
-    radioPeerOpening = false;
-    radioPeerReady = true;
-    evaluateRadioChannelPeers();
-    updateWalkieUI();
-  });
-
-  peer.on('call', (call) => {
-    if (radioPeerInstance !== peer || localRadioChannel <= 0) {
-      try { call.close(); } catch {}
-      return;
-    }
-    const callerUid = String(call.peer || '').replace(RADIO_PEER_PREFIX, '');
-    if (!callerUid || callerUid === uid) {
-      try { call.close(); } catch {}
-      return;
-    }
-    const callerData = onlinePlayersMap.get(callerUid);
-    if (callerData && Number(callerData.radioChannel || 0) !== localRadioChannel) {
-      try { call.close(); } catch {}
-      return;
-    }
-    closeRadioPeer(callerUid);
-    const ent = bindRadioCallHandlers(callerUid, call);
-    const outStream = getRadioOutgoingStream();
-    try {
-      call.answer(outStream || undefined);
-    } catch {
-      closeRadioPeer(callerUid);
-      return;
-    }
-    if (call.peerConnection && !ent.pc) ent.pc = call.peerConnection;
-  });
-
-  peer.on('disconnected', () => {
-    if (radioPeerInstance !== peer) return;
-    radioPeerReady = false;
-    updateWalkieUI();
-    if (hasEnteredGame && localRadioChannel > 0 && !peer.destroyed) {
-      window.setTimeout(() => {
-        if (radioPeerInstance === peer && !peer.destroyed && peer.disconnected && hasEnteredGame && localRadioChannel > 0) {
-          try { peer.reconnect(); } catch {}
-        }
-      }, 1500);
-    }
-  });
-
-  peer.on('close', () => {
-    if (radioPeerInstance !== peer) return;
-    radioPeerOpening = false;
-    radioPeerReady = false;
-    updateWalkieUI();
-  });
-
-  peer.on('error', (err) => {
-    if (radioPeerInstance !== peer) return;
-    radioPeerOpening = false;
-    if (err && err.type === 'peer-unavailable') {
-      const m = String(err.message || '').match(/priangan-radio-([A-Za-z0-9_-]+)/);
-      if (m && m[1]) radioCallFailedAt.set(m[1], Date.now());
-    } else if (err && err.type === 'unavailable-id') {
-      radioPeerReady = false;
-      try { peer.destroy(); } catch {}
-      if (radioPeerInstance === peer) radioPeerInstance = null;
-    }
-    updateWalkieUI();
-  });
-  return peer;
-}
-
-function evaluateRadioChannelPeers() {
-  if (!hasEnteredGame || localRadioChannel <= 0) return;
-  const myUid = getCurrentVoiceUid();
-  if (!myUid) return;
-
-  radioPeers.forEach((_, pid) => {
-    const pData = onlinePlayersMap.get(pid);
-    if (!pData || Number(pData.radioChannel || 0) !== localRadioChannel) {
-      closeRadioPeer(pid);
-    }
-  });
-
-  if (!radioPeerReady || !radioPeerInstance || radioPeerInstance.destroyed || !radioPeerInstance.open) return;
-  const outStream = getRadioOutgoingStream();
-  if (!outStream) return;
-  const now = Date.now();
-
-  onlinePlayersMap.forEach((pData, pid) => {
-    if (!pid || pid === myUid) return;
-    if (Number(pData?.radioChannel || 0) !== localRadioChannel) return;
-    if (myUid < pid) {
-      const existing = radioPeers.get(pid);
-      if (existing) {
-        if (existing.state === 'failed' && now - (radioCallFailedAt.get(pid) || 0) >= 6000) {
-          closeRadioPeer(pid);
-        } else {
-          return;
-        }
-      }
-      try {
-        const call = radioPeerInstance.call(RADIO_PEER_PREFIX + pid, outStream);
-        if (call) bindRadioCallHandlers(pid, call);
-      } catch {
-        radioCallFailedAt.set(pid, now);
-      }
-    }
-  });
-  updateWalkieUI();
-}
-
-function setRadioChannel(nextCh) {
-  const n = Math.round(Number(nextCh) || 0);
-  if (n <= 0) {
-    if (localRadioTransmitting) setRadioTransmitActive(false, true);
-    localRadioChannel = 0;
-    closeAllRadioPeers();
-    if (radioIntervalId) {
-      window.clearInterval(radioIntervalId);
-      radioIntervalId = null;
-    }
-    syncLocalPlayer(performance.now(), true);
-    updateWalkieUI();
-    return true;
-  }
-  const clamped = Math.max(1, Math.min(99, n));
-  const meta = getRadioChannelMeta(clamped);
-  if (!meta.allowed) {
-    showToast(`🔒 CH ${String(clamped).padStart(2, '0')} (${meta.label}) khusus petugas On-Duty instansi terkait!`, true);
-    return false;
-  }
-  if (localRadioTransmitting) setRadioTransmitActive(false, true);
-  if (localRadioChannel !== clamped) {
-    closeAllRadioPeers();
-  }
-  localRadioChannel = clamped;
-  if (walkieChInputEl) walkieChInputEl.value = String(clamped);
-  if (walkiePresetSelectEl) {
-    const hasOpt = Array.from(walkiePresetSelectEl.options).some((o) => Number(o.value) === clamped);
-    if (hasOpt) walkiePresetSelectEl.value = String(clamped);
-  }
-  playRadioTone('start');
-  initRadioPeerInstance();
-  if (!radioIntervalId) {
-    radioIntervalId = window.setInterval(evaluateRadioChannelPeers, 2000);
-  }
-  syncLocalPlayer(performance.now(), true);
-  evaluateRadioChannelPeers();
-  updateWalkieUI();
-  showToast(`📻 Radio disetel ke CH ${String(clamped).padStart(2, '0')} (${meta.label}).`);
-  return true;
-}
-
-function enforceRadioChannelAccess() {
-  if (localRadioChannel >= 1 && localRadioChannel <= 5) {
-    const meta = getRadioChannelMeta(localRadioChannel);
-    if (!meta.allowed) {
-      showToast(`📻 Akses CH ${String(localRadioChannel).padStart(2, '0')} dinonaktifkan karena tidak lagi On-Duty.`, true);
-      setRadioChannel(0);
-    }
-  }
-}
-
-async function setRadioTransmitActive(active, silentTone = false) {
-  if (!active) {
-    if (!localRadioTransmitting) return;
-    localRadioTransmitting = false;
-    if (radioMicTrack) radioMicTrack.enabled = false;
-    if (radioSilentTrack) await replaceRadioCallsTrack(radioSilentTrack);
-    if (!silentTone) playRadioTone('end');
-    syncLocalPlayer(performance.now(), true);
-    updateWalkieUI();
-    return;
-  }
-  if (localRadioChannel <= 0 || !hasEnteredGame) return;
-  const meta = getRadioChannelMeta(localRadioChannel);
-  if (!meta.allowed) {
-    enforceRadioChannelAccess();
-    return;
-  }
-  playRadioTone('start');
-  if (!radioMicTrack || radioMicTrack.readyState !== 'live') {
-    try {
-      if (localVoiceStream && localVoiceTrack && localVoiceTrack.readyState === 'live') {
-        const cloned = localVoiceTrack.clone();
-        cloned.enabled = true;
-        radioMicTrack = cloned;
-        radioMicStream = new MediaStream([cloned]);
-      } else if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const s = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-        });
-        radioMicStream = s;
-        radioMicTrack = s.getAudioTracks()[0] || null;
-      }
-    } catch {
-      showToast('🎤 Izin mikrofon diperlukan untuk berbicara di Walkie-Talkie.', true);
-      return;
-    }
-  }
-  if (radioMicTrack) radioMicTrack.enabled = true;
-  localRadioTransmitting = true;
-  if (radioMicTrack) await replaceRadioCallsTrack(radioMicTrack);
-  syncLocalPlayer(performance.now(), true);
-  updateWalkieUI();
-}
-
-function updateWalkieUI() {
-  const isOn = localRadioChannel > 0;
-  const chStr = isOn ? `CH ${String(localRadioChannel).padStart(2, '0')}` : 'OFF';
-  const meta = isOn ? getRadioChannelMeta(localRadioChannel) : null;
-  if (walkieFreqDisplayEl) walkieFreqDisplayEl.textContent = chStr;
-  if (walkieChannelBadgeEl) {
-    walkieChannelBadgeEl.textContent = isOn
-      ? (meta.locked ? '🔒 TERKUNCI INSTANSI' : '🌐 PUBLIK')
-      : 'Radio Mati';
-  }
-  if (walkieChannelDescEl) {
-    walkieChannelDescEl.textContent = isOn
-      ? meta.label
-      : 'Pilih frekuensi CH 01–99 lalu tekan On / Set.';
-  }
-  if (walkiePowerBtnEl) {
-    walkiePowerBtnEl.textContent = isOn ? 'Matikan' : 'On / Set';
-    walkiePowerBtnEl.className = isOn ? 'btn-danger' : 'btn-primary';
-  }
-  if (walkiePttBtnEl) {
-    walkiePttBtnEl.disabled = !isOn;
-    walkiePttBtnEl.classList.toggle('is-transmitting', localRadioTransmitting);
-    walkiePttBtnEl.textContent = localRadioTransmitting
-      ? '📡 MENGIRIM SUARA... (Lepas untuk berhenti)'
-      : '🎙️ TAHAN UNTUK BICARA [N]';
-  }
-  if (hudRadioBtnEl) {
-    hudRadioBtnEl.textContent = isOn ? `📻 ${chStr}` : '📻 HT';
-    hudRadioBtnEl.classList.toggle('is-radio-live', isOn);
-    hudRadioBtnEl.classList.toggle('is-active', isWalkieOpen);
-  }
-
-  const listeners = [];
-  let activeSpeakers = [];
-  if (isOn) {
-    listeners.push({ name: rpState.playerName, tx: localRadioTransmitting, isMe: true });
-    if (localRadioTransmitting) activeSpeakers.push(rpState.playerName);
-    onlinePlayersMap.forEach((p, uid) => {
-      if (uid === myPlayerId) return;
-      if (Number(p?.radioChannel || 0) === localRadioChannel) {
-        const nm = p?.name || 'Warga';
-        const tx = Boolean(p?.radioTransmitting);
-        listeners.push({ name: nm, tx, isMe: false });
-        if (tx) activeSpeakers.push(nm);
-      }
-    });
-  }
-  if (walkieTxStatusEl) {
-    if (!isOn) {
-      walkieTxStatusEl.textContent = 'Siaga · 0 rekan di frekuensi';
-    } else if (activeSpeakers.length > 0) {
-      walkieTxStatusEl.textContent = `🔊 Bicara: ${activeSpeakers.join(', ')}`;
-    } else {
-      walkieTxStatusEl.textContent = `Standby · ${listeners.length} personel di ${chStr}`;
-    }
-  }
-  if (walkieListenersListEl) {
-    walkieListenersListEl.innerHTML = '';
-    if (listeners.length > 0) {
-      listeners.forEach((l) => {
-        const row = document.createElement('div');
-        row.textContent = `${l.tx ? '🎙️' : '•'} ${l.name}${l.isMe ? ' (Anda)' : ''}`;
-        walkieListenersListEl.appendChild(row);
-      });
-    }
-  }
-}
-
-function toggleWalkiePanel(forceOpen = null) {
-  if (!hasEnteredGame) return;
-  isWalkieOpen = forceOpen === null ? !isWalkieOpen : Boolean(forceOpen);
-  if (isWalkieOpen) {
-    closeHudMenuDrawer();
-    if (!isMobileTouchMode && document.pointerLockElement === canvas && document.exitPointerLock) {
-      try { document.exitPointerLock(); } catch {}
-    }
-    updateWalkieUI();
-  }
-  if (walkiePanelEl) walkiePanelEl.classList.toggle('is-open', isWalkieOpen);
-  if (hudRadioBtnEl) hudRadioBtnEl.classList.toggle('is-active', isWalkieOpen);
-}
-
-function cleanupRadioSystem() {
-  if (radioIntervalId) {
-    window.clearInterval(radioIntervalId);
-    radioIntervalId = null;
-  }
-  localRadioTransmitting = false;
-  localRadioChannel = 0;
-  closeAllRadioPeers();
-  radioCallFailedAt.clear();
-  if (radioPeerInstance) {
-    try { radioPeerInstance.destroy(); } catch {}
-    radioPeerInstance = null;
-  }
-  radioPeerOpening = false;
-  radioPeerReady = false;
-  if (radioMicStream) {
-    radioMicStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
-    radioMicStream = null;
-  }
-  radioMicTrack = null;
-  if (radioSilentOsc) {
-    try { radioSilentOsc.stop(); radioSilentOsc.disconnect(); } catch {}
-    radioSilentOsc = null;
-  }
-  if (radioSilentStream) {
-    radioSilentStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
-    radioSilentStream = null;
-  }
-  radioSilentTrack = null;
-  updateWalkieUI();
-}
 
 
 
@@ -6482,6 +5696,16 @@ function applyAdminUiState() {
   adminFlyBtn.textContent = isFlyMode
     ? 'Mode Terbang / Noclip: ON'
     : 'Mode Terbang / Noclip: OFF';
+  const csAdminWrap = document.getElementById('cs-admin-target-wrap');
+  if (csAdminWrap) csAdminWrap.classList.toggle('is-visible', Boolean(isAdmin));
+  const adminCharBtn = document.getElementById('admin-open-char-studio-btn');
+  if (adminCharBtn) adminCharBtn.style.display = isAdmin ? '' : 'none';
+  const adminMegafonBtn = document.getElementById('hud-admin-megafon-btn');
+  if (adminMegafonBtn) adminMegafonBtn.classList.toggle('is-admin', Boolean(isAdmin));
+  const adminAnnCard = document.getElementById('admin-open-ann-card');
+  if (adminAnnCard) adminAnnCard.style.display = isAdmin ? 'flex' : 'none';
+  if (typeof updateChatChannelUI === 'function') updateChatChannelUI();
+  if (activeModal === 'noticeboard' && typeof renderNoticeboardModal === 'function') renderNoticeboardModal();
   applyTataRuangUiState();
 }
 
@@ -6504,16 +5728,57 @@ function updateNetworkBadge() {
   if (typeof updatePhoneSignalBar === 'function') updatePhoneSignalBar();
 }
 
-function showServerAnnouncement(text, adminName = 'Admin') {
-  if (!text) return;
-  recordPublicCityAnnouncement(text, adminName);
-  annTitleEl.textContent = `PENGUMUMAN SERVER · ${adminName}`;
-  annTextEl.textContent = text;
+const ANN_POPUP_DURATION_MS = 7000;
+
+function hideServerAnnouncement() {
+  if (annHideTimer) {
+    window.clearTimeout(annHideTimer);
+    annHideTimer = null;
+  }
+  if (annBannerEl) {
+    annBannerEl.classList.remove('is-visible');
+  }
+  const progFill = document.getElementById('ann-progress-fill');
+  if (progFill) progFill.classList.remove('is-running');
+}
+
+function showServerAnnouncement(text, adminName = 'Admin', opts = {}) {
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+  const cleanTitle = String(opts?.title || '').trim();
+  const cleanSender = String(adminName || 'Admin').trim() || 'Admin';
+  recordPublicCityAnnouncement(cleanTitle ? `${cleanTitle} — ${cleanText}` : cleanText, cleanSender);
+
+  if (typeof mountFloatingAnnouncementBannerDom === 'function') {
+    mountFloatingAnnouncementBannerDom();
+  }
+  if (!annBannerEl) return;
+
+  const senderEl = document.getElementById('ann-popup-sender');
+  const titleEl = document.getElementById('ann-title');
+  const textEl = document.getElementById('ann-text');
+  const progFill = document.getElementById('ann-progress-fill');
+
+  if (senderEl) senderEl.textContent = `Oleh: ${cleanSender}`;
+  if (titleEl) {
+    titleEl.textContent = cleanTitle;
+  }
+  if (textEl) textEl.textContent = cleanText;
+
+  annBannerEl.style.setProperty('--ann-duration', `${ANN_POPUP_DURATION_MS}ms`);
   annBannerEl.classList.add('is-visible');
+
+  // Restart animasi progress bar durasi tampil secara halus
+  if (progFill) {
+    progFill.classList.remove('is-running');
+    void progFill.offsetWidth;
+    progFill.classList.add('is-running');
+  }
+
   if (annHideTimer) window.clearTimeout(annHideTimer);
   annHideTimer = window.setTimeout(() => {
-    annBannerEl.classList.remove('is-visible');
-  }, 6000);
+    hideServerAnnouncement();
+  }, ANN_POPUP_DURATION_MS);
 }
 
 function refreshPlayerListUI() {
@@ -6615,83 +5880,32 @@ function refreshPlayerListUI() {
 }
 
 function updateChatChannelUI() {
-  const isGlobal = activeChatChannel === 'global';
-  if (chatChIcBtn) chatChIcBtn.classList.toggle('is-active', !isGlobal);
-  if (chatChGlobalBtn) chatChGlobalBtn.classList.toggle('is-active', isGlobal);
-  if (chatChannelMetaEl) {
-    chatChannelMetaEl.textContent = isGlobal
-      ? 'Semua Warga · Cooldown 2d'
-      : 'Radius < 15m · Bubble 5d';
+  if (chatBoxEl) {
+    chatBoxEl.classList.remove('is-admin-composer', 'is-typing');
+    chatBoxEl.style.display = 'none';
   }
-  if (chatInputEl) {
-    chatInputEl.placeholder = isGlobal
-      ? 'Chat Warga / Global (cooldown 2 detik)...'
-      : 'Ngomong IC (<15m) atau /me /do... [Enter kirim]';
+  if (isChatOpen) {
+    closeChatInput(false);
+  }
+  if (qbtnChatEl) {
+    qbtnChatEl.title = 'Papan Pengumuman Kota';
+    qbtnChatEl.setAttribute('aria-label', 'Buka Papan Pengumuman Kota');
+    const lbl = qbtnChatEl.querySelector('.qbtn-label');
+    if (lbl) lbl.textContent = 'Pengumuman';
   }
 }
 
-function appendChatMessage(msgData, msgKey = null) {
-  if (msgKey && renderedChatKeys.has(msgKey)) return;
-  if (msgKey) renderedChatKeys.add(msgKey);
+function clearAnnouncementFeedDom() {
+  // Kotak feed sudut dihapus; tidak ada DOM feed sudut untuk dibersihkan
+}
 
-  const line = document.createElement('div');
-  const sender = (msgData.name || 'Warga').slice(0, 24);
-  const rawText = (msgData.text || '').slice(0, 160);
-  const msgType = msgData.type || 'ic';
-  const channel = msgData.channel || ((msgType === 'ooc' || msgType === 'global') ? 'global' : 'ic');
-  const senderIsAdmin = Boolean(msgData.isAdmin);
-  const rankTitle = typeof msgData.rankTitle === 'string' ? msgData.rankTitle.trim().slice(0, 24) : '';
-  const rankLevel = Number(msgData.rankLevel || 0);
-
-  line.className = `chat-msg ${msgType}`;
-
-  if (msgType !== 'sys' && msgType !== 'ann') {
-    const chBadge = document.createElement('span');
-    chBadge.className = `chat-channel-badge ${channel === 'global' ? 'is-global' : 'is-ic'}`;
-    chBadge.textContent = channel === 'global' ? 'GLOBAL' : 'IC';
-    line.appendChild(chBadge);
-  }
-
-  if (senderIsAdmin && msgType !== 'sys' && msgType !== 'ann') {
-    const badge = document.createElement('span');
-    badge.className = 'chat-admin-badge';
-    badge.textContent = 'ADMIN';
-    line.appendChild(badge);
-  }
-
-  if (rankLevel >= 1 && rankTitle && msgType !== 'sys' && msgType !== 'ann') {
-    const rBadge = document.createElement('span');
-    rBadge.className = 'chat-rank-badge' + (rankLevel >= 2 ? ' is-boss' : '');
-    rBadge.textContent = rankTitle;
-    line.appendChild(rBadge);
-  }
-
-  const txtNode = document.createTextNode(
-    msgType === 'me'
-      ? `* ${sender} ${rawText}`
-      : msgType === 'do'
-      ? `* ${rawText} (( ${sender} ))`
-      : msgType === 'ooc'
-      ? `(( [OOC] ${sender}: ${rawText} ))`
-      : msgType === 'global'
-      ? `[Global] ${sender}: ${rawText}`
-      : msgType === 'ann'
-      ? `[PENGUMUMAN ${sender}]: ${rawText}`
-      : msgType === 'sys'
-      ? rawText
-      : `[${sender}]: ${rawText}`
-  );
-  line.appendChild(txtNode);
-
-  chatMessagesEl.appendChild(line);
-  while (chatMessagesEl.children.length > MAX_CHAT_HISTORY_DB) {
-    chatMessagesEl.removeChild(chatMessagesEl.firstElementChild);
-  }
-  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+function appendChatMessage(_msgData, _msgKey = null) {
+  // Kotak chat permanen dihapus — pengumuman tampil via Pop-Up Banner & Modal Papan Pengumuman
+  return;
 }
 
 function parseRpChatInput(rawInput) {
-  const trimmed = rawInput.trim().slice(0, 160);
+  const trimmed = String(rawInput || '').trim().slice(0, 500);
   if (!trimmed) return null;
 
   if (/^\/ann\s+/i.test(trimmed)) {
@@ -6711,8 +5925,8 @@ function parseRpChatInput(rawInput) {
     return text ? { type: 'global', channel: 'global', text } : null;
   }
   return {
-    type: activeChatChannel === 'global' ? 'global' : 'ic',
-    channel: activeChatChannel === 'global' ? 'global' : 'ic',
+    type: 'ic',
+    channel: 'ic',
     text: trimmed
   };
 }
@@ -6741,109 +5955,81 @@ async function pruneOldChatMessages() {
   }
 }
 
-function sendRpChatMessage(rawInput) {
-  const parsed = parseRpChatInput(rawInput);
+function sendRpChatMessage(rawInput, fromFeedInput = false) {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) return false;
+
+  // Input dari kotak Feed Pengumuman pojok kiri bawah hanya diperbolehkan untuk Admin
+  if (fromFeedInput) {
+    if (!isAdmin) {
+      showToast('Feed Pengumuman bersifat Read-Only untuk warga biasa.', true);
+      return false;
+    }
+    const cleanAnnText = trimmed.replace(/^\/ann\s+/i, '').trim().slice(0, 500);
+    if (!cleanAnnText) return false;
+    if (window.Priangan && typeof window.Priangan.publishCityAnnouncement === 'function') {
+      window.Priangan.publishCityAnnouncement({ title: '', text: cleanAnnText });
+    }
+    return true;
+  }
+
+  const parsed = parseRpChatInput(trimmed);
   if (!parsed) return false;
 
   if (parsed.type === 'ann') {
     if (!isAdmin) {
       showToast('Perintah /ann hanya tersedia untuk Admin!', true);
-      appendChatMessage({ type: 'sys', text: 'Akses ditolak: Perintah /ann khusus Admin.' });
       return false;
     }
-    const annPayload = {
-      text: parsed.text,
-      adminName: rpState.playerName,
-      adminUid: myPlayerId,
-      createdAt: Date.now()
-    };
-    if (isOnlineConnected && fbApi && fbDb) {
-      fbApi.push(fbApi.ref(fbDb, 'announcements'), annPayload).catch(() => {
-        showToast('Gagal mengirim pengumuman ke server.', true);
-      });
-    } else {
-      showServerAnnouncement(annPayload.text, annPayload.adminName);
-      appendChatMessage({ type: 'ann', name: annPayload.adminName, text: annPayload.text, isAdmin: true });
+    if (window.Priangan && typeof window.Priangan.publishCityAnnouncement === 'function') {
+      window.Priangan.publishCityAnnouncement({ title: '', text: parsed.text });
     }
     return true;
   }
 
-  if (parsed.channel === 'global') {
-    const nowMs = Date.now();
-    const elapsedMs = nowMs - lastGlobalChatSentAtMs;
-    if (elapsedMs < GLOBAL_CHAT_COOLDOWN_MS) {
-      const waitSec = ((GLOBAL_CHAT_COOLDOWN_MS - elapsedMs) / 1000).toFixed(1);
-      showToast(`⏳ Cooldown Chat Global: tunggu ${waitSec} detik lagi.`, true);
-      return false;
-    }
-    lastGlobalChatSentAtMs = nowMs;
-  } else if (parsed.type === 'ic' || parsed.type === 'me') {
-    // Tampilkan Speech Bubble 3D (IC atau /me aksi miring kuning) di atas kepala selama 5 detik
+  // Pemanggilan internal (mis. aksi item/layanan '/me ...') hanya memicu bubble 3D di atas karakter, TIDAK masuk Feed Pengumuman
+  if (parsed.type === 'ic' || parsed.type === 'me') {
     const bubbleDisp = parsed.type === 'me' ? `/me ${parsed.text}` : parsed.text;
     showLocalRpEmote(bubbleDisp, 5000);
   }
 
-  const payload = {
-    senderId: myPlayerId,
-    name: rpState.playerName,
-    isAdmin: Boolean(isAdmin),
-    orgId: rpState.orgId,
-    rankLevel: rpState.rankLevel,
-    rankTitle: rpState.rankLevel >= 1 ? rpState.rankTitle : getLocalJobLabel(),
-    channel: parsed.channel,
-    type: parsed.type,
-    text: parsed.text,
-    x: Number(player.root.position.x.toFixed(2)),
-    y: Number(player.root.position.y.toFixed(2)),
-    z: Number(player.root.position.z.toFixed(2)),
-    createdAt: Date.now()
-  };
-
   if (isOnlineConnected && fbApi && fbDb) {
+    const payload = {
+      senderId: myPlayerId,
+      name: rpState.playerName,
+      isAdmin: Boolean(isAdmin),
+      orgId: rpState.orgId,
+      rankLevel: rpState.rankLevel,
+      rankTitle: rpState.rankLevel >= 1 ? rpState.rankTitle : getLocalJobLabel(),
+      channel: parsed.channel,
+      type: parsed.type,
+      text: parsed.text,
+      x: Number(player.root.position.x.toFixed(2)),
+      y: Number(player.root.position.y.toFixed(2)),
+      z: Number(player.root.position.z.toFixed(2)),
+      createdAt: Date.now()
+    };
     const chatMessagesRef = fbApi.ref(fbDb, 'chatMessages');
     fbApi.push(chatMessagesRef, payload)
       .then(() => {
         pruneOldChatMessages();
       })
-      .catch(() => {
-        showToast('Gagal mengirim pesan ke server.', true);
-      });
-  } else {
-    appendChatMessage(payload);
+      .catch(() => {});
   }
   return true;
 }
 
 let isChatHiddenByUser = false;
 function toggleChatVisibility() {
-  isChatHiddenByUser = !isChatHiddenByUser;
-  chatBoxEl.classList.toggle('is-hidden-by-user', isChatHiddenByUser);
-  qbtnChatEl.classList.toggle('is-muted', isChatHiddenByUser);
-  if (isChatHiddenByUser && isChatOpen) {
-    closeChatInput(false);
-  }
-  showToast(isChatHiddenByUser ? 'Kotak chat disembunyikan.' : 'Kotak chat ditampilkan.');
+  if (activeModal === 'noticeboard') closeModal();
+  else openModal('noticeboard');
 }
 
 function openChatInput() {
-  if (!hasEnteredGame || activeModal || isChatOpen) return;
-  if (isChatHiddenByUser) {
-    isChatHiddenByUser = false;
-    chatBoxEl.classList.remove('is-hidden-by-user');
-    qbtnChatEl.classList.remove('is-muted');
+  // Kotak chat permanen dihapus — Admin menggunakan form Megafon / Papan Pengumuman
+  if (isAdmin && !activeModal) {
+    openModal('noticeboard', { focusComposer: true });
   }
-  isChatOpen = true;
-  document.body.classList.add('is-chat-typing');
-  for (const k in keys) keys[k] = false;
-  if (typeof resetTouchInputs === 'function') resetTouchInputs();
-  if (document.pointerLockElement === canvas && document.exitPointerLock) {
-    try { document.exitPointerLock(); } catch {}
-  }
-  if (chatBoxEl) chatBoxEl.classList.add('is-typing');
-  if (pointerHintEl) pointerHintEl.classList.add('is-hidden');
-  if (crosshairEl) crosshairEl.classList.remove('is-visible');
-  updateChatChannelUI();
-  if (chatInputEl) window.setTimeout(() => chatInputEl.focus(), 0);
 }
 
 function closeChatInput(tryRelock = false) {
@@ -8304,16 +7490,16 @@ const ADMIN_TELEPORTS = {
 };
 
 
-const playerListCloseBtn = document.getElementById('player-list-close-btn');
-const portraitHintCloseBtn = document.getElementById('portrait-hint-close');
+let playerListCloseBtn = null;
+let portraitHintCloseBtn = null;
 
-const touchJoyBaseEl = document.getElementById('touch-joystick-base');
-const touchJoyKnobEl = document.getElementById('touch-joystick-knob');
-const touchBtnInteract = document.getElementById('touch-btn-interact');
-const touchBtnScooter = document.getElementById('touch-btn-scooter');
-const touchBtnSprint = document.getElementById('touch-btn-sprint');
-const touchBtnJump = document.getElementById('touch-btn-jump');
-const touchJumpLabelEl = document.getElementById('touch-jump-label');
+let touchJoyBaseEl = null;
+let touchJoyKnobEl = null;
+let touchBtnInteract = null;
+let touchBtnScooter = null;
+let touchBtnSprint = null;
+let touchBtnJump = null;
+let touchJumpLabelEl = null;
 
 let joyPointerId = null;
 let joyForward = 0; // -1 mundur .. +1 maju
@@ -8329,12 +7515,13 @@ function updateOrientationClass() {
 }
 
 function updateTouchButtonLabels() {
+  const sprintSpan = touchBtnSprint ? touchBtnSprint.querySelector('span') : null;
   if (isDriving) {
-    touchBtnSprint.querySelector('span').textContent = touchSprintActive ? 'Gas ON' : 'Gas';
-    touchJumpLabelEl.textContent = 'Rem';
+    if (sprintSpan) sprintSpan.textContent = touchSprintActive ? 'Gas ON' : 'Gas';
+    if (touchJumpLabelEl) touchJumpLabelEl.textContent = 'Rem';
   } else {
-    touchBtnSprint.querySelector('span').textContent = touchSprintActive ? 'Lari ON' : 'Lari';
-    touchJumpLabelEl.textContent = 'Lompat';
+    if (sprintSpan) sprintSpan.textContent = touchSprintActive ? 'Lari ON' : 'Lari';
+    if (touchJumpLabelEl) touchJumpLabelEl.textContent = 'Lompat';
   }
 }
 
@@ -8343,9 +7530,15 @@ function resetTouchInputs() {
   joyForward = 0;
   joyStrafe = 0;
   camDragPointerId = null;
+  isDraggingCamera = false;
+  cameraDelta.x = 0;
+  cameraDelta.y = 0;
   touchJumpHeld = false;
-  touchBtnJump.classList.remove('is-pressed');
-  touchJoyKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+  if (touchBtnJump) touchBtnJump.classList.remove('is-pressed');
+  if (touchJoyKnobEl) touchJoyKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+  if (typeof resetDriveTouchState === 'function') resetDriveTouchState();
+  const mdrv = document.getElementById('mobile-driving-controls');
+  if (mdrv) mdrv.querySelectorAll('.mdrv-btn.is-pressed').forEach((b) => b.classList.remove('is-pressed'));
 }
 
 function applyTouchModeUI() {
@@ -8469,7 +7662,7 @@ function toggleHudVisibility(forceState = null) {
   }
 }
 
-const settingsAmbientToggleBtn = document.getElementById('settings-ambient-toggle');
+let settingsAmbientToggleBtn = null;
 
 function renderSettingsModal() {
   document.querySelectorAll('#settings-quality-group [data-quality]').forEach((btn) => {
@@ -8521,12 +7714,21 @@ function renderSettingsModal() {
 
 function applyGameSettings() {
   const preset = QUALITY_PRESETS[gameSettings.quality] || QUALITY_PRESETS.medium;
-  updateRendererPixelRatio();
-  if (scene.fog) {
-    scene.fog.near = preset.fogNear;
-    scene.fog.far = preset.fogFar;
+  if (window.Priangan && typeof window.Priangan.applyWorldGraphicsQuality === 'function') {
+    window.Priangan.applyWorldGraphicsQuality(gameSettings.quality);
+  } else {
+    updateRendererPixelRatio();
+    if (scene && scene.fog) {
+      if ('density' in scene.fog && typeof preset.fogDensity === 'number') {
+        scene.fog.density = preset.fogDensity;
+      } else {
+        scene.fog.near = preset.fogNear;
+        scene.fog.far = preset.fogFar;
+      }
+    }
+    activeChunkCullRadiusSq = preset.cullRadius * preset.cullRadius;
   }
-  activeChunkCullRadiusSq = preset.cullRadius * preset.cullRadius;
+  if (typeof syncHudGraphicsPopover === 'function') syncHudGraphicsPopover();
 
   fpsCounterEl.classList.toggle('is-visible', gameSettings.showFps);
 
@@ -8578,14 +7780,17 @@ function updateJoystickFromClientPoint(clientX, clientY) {
 }
 
 function handlePointerEnd(e) {
-  if (e.pointerId === joyPointerId) {
+  if (!e || e.pointerId === undefined || e.pointerId === joyPointerId) {
     joyPointerId = null;
     joyForward = 0;
     joyStrafe = 0;
-    touchJoyKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+    if (touchJoyKnobEl) touchJoyKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
   }
-  if (e.pointerId === camDragPointerId) {
+  if (!e || e.pointerId === undefined || e.pointerId === camDragPointerId) {
     camDragPointerId = null;
+    isDraggingCamera = false;
+    cameraDelta.x = 0;
+    cameraDelta.y = 0;
   }
 }
 
@@ -8597,6 +7802,15 @@ function releaseTouchJump(e) {
 
 
 function initVoiceAndUi() {
+  bindUiDomRefs();
+  if (typeof injectHudGraphicsButton === 'function') injectHudGraphicsButton();
+  if (typeof mountFloatingAnnouncementBannerDom === 'function') mountFloatingAnnouncementBannerDom();
+  if (typeof injectAnnouncementHudButtons === 'function') injectAnnouncementHudButtons();
+  if (typeof mountNoticeboardModalDom === 'function') mountNoticeboardModalDom();
+  if (typeof mountDealerModalDom === 'function') mountDealerModalDom();
+  if (typeof mountDrivingHudDom === 'function') mountDrivingHudDom();
+  if (typeof injectCharacterStudioButtons === 'function') injectCharacterStudioButtons();
+  if (typeof mountCharacterStudioDom === 'function') mountCharacterStudioDom();
   if (crimeAlertNavBtn) {
     crimeAlertNavBtn.addEventListener('click', () => {
       if (!lastCrimeAlertCoords) return;
@@ -8613,6 +7827,7 @@ function initVoiceAndUi() {
   if (navCancelBtn) navCancelBtn.addEventListener('click', () => {
     activeMission = null;
     navGuide = null;
+    if (player && typeof updateCharacterAppearance === 'function') updateCharacterAppearance(player, rpState);
     if (activeWaypointGroup) activeWaypointGroup.visible = false;
     if (playerWaypointArrow) playerWaypointArrow.visible = false;
     if (navBannerEl) navBannerEl.classList.remove('is-visible');
@@ -8658,7 +7873,7 @@ function initVoiceAndUi() {
     btn.addEventListener('click', () => {
       fashionActiveTab = btn.dataset.fashionTab;
       if (fashionActiveTab === 'bottoms') fashionColorTarget = 'bottom';
-      else if (fashionActiveTab === 'hair' && rpState.gender === 'female') fashionColorTarget = 'hijab';
+      else if (fashionActiveTab === 'hair') fashionColorTarget = 'top';
       else if (fashionActiveTab === 'tops') fashionColorTarget = 'top';
       renderFashionModal();
     });
@@ -8681,7 +7896,8 @@ function initVoiceAndUi() {
     btn.addEventListener('click', () => {
       wardrobeActiveTab = btn.dataset.wardrobeTab;
       if (wardrobeActiveTab === 'bottoms') wardrobeColorTarget = 'bottom';
-      else if (wardrobeActiveTab === 'hair' && rpState.gender === 'female') wardrobeColorTarget = 'hijab';
+      else if (wardrobeActiveTab === 'hair') wardrobeColorTarget = 'hair';
+      else if (wardrobeActiveTab === 'face') wardrobeColorTarget = 'skin';
       else if (wardrobeActiveTab === 'tops') wardrobeColorTarget = 'top';
       renderWardrobeModal();
     });
@@ -8815,11 +8031,16 @@ function initVoiceAndUi() {
     const bubbleText = `* ${actionPhrase} *`;
   
     if (def && Number.isFinite(def.repairVehicleDelta)) {
-      const distSqScooter = (player?.root && scooter?.root)
+      const hasActiveVeh = Boolean(!rpState.vehicleStored && scooter?.root?.visible);
+      const distSqScooter = (hasActiveVeh && player?.root && scooter?.root)
         ? (Math.pow(player.root.position.x - scooter.root.position.x, 2) + Math.pow(player.root.position.z - scooter.root.position.z, 2))
         : Infinity;
+      if (!hasActiveVeh) {
+        showToast('Keluarkan kendaraan dari Garasi Kota terlebih dahulu untuk melakukan perbaikan.', true);
+        return;
+      }
       if (!isDriving && distSqScooter > 5.0 * 5.0) {
-        showToast('Dekati Motor Matic Anda (< 5 meter) untuk menggunakan Ban Cadangan / Oli Mesin.', true);
+        showToast('Dekati kendaraan Anda (< 5 meter) untuk menggunakan Ban Cadangan / Oli Mesin.', true);
         return;
       }
       rpState.scooterCondition = THREE.MathUtils.clamp(rpState.scooterCondition + Number(def.repairVehicleDelta || 0), 0, 100);
@@ -8829,6 +8050,7 @@ function initVoiceAndUi() {
     if (!def?.permanent) {
       removeItemFromInventory(entry.id, 1);
     }
+    if (typeof cancelLocalEmotePose === 'function') cancelLocalEmotePose(false);
     if (def && (Number.isFinite(def.hpDelta) || Number.isFinite(def.hungerDelta) || Number.isFinite(def.thirstDelta) || Number.isFinite(def.staminaDelta))) {
       if (Number.isFinite(def.hpDelta)) {
         rpState.hp = THREE.MathUtils.clamp(rpState.hp + Number(def.hpDelta || 0), 1, 100);
@@ -9040,7 +8262,15 @@ function initVoiceAndUi() {
       btn.type = 'button';
       btn.className = 'emote-choice-btn' + (pose.id === localEmotePose ? ' is-active' : '');
       btn.dataset.poseId = pose.id;
-      btn.textContent = `${pose.icon} ${pose.label}`;
+      const lblSpan = document.createElement('span');
+      lblSpan.textContent = `${pose.icon} ${pose.label}`;
+      btn.appendChild(lblSpan);
+      if (pose.keyHint) {
+        const keyBadge = document.createElement('kbd');
+        keyBadge.className = 'emote-key-hint';
+        keyBadge.textContent = pose.keyHint;
+        btn.appendChild(keyBadge);
+      }
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         selectLocalEmotePose(pose.id);
@@ -9197,11 +8427,29 @@ function initVoiceAndUi() {
       fbApi.remove(fbApi.ref(fbDb, `offers/${myPlayerId}`)).catch(() => {});
     }
   
-    rpState.cash -= price;
+    if (typeof executeMoneyTransaction === 'function') {
+      const tx = await executeMoneyTransaction({
+        account: 'cash',
+        delta: -price,
+        reason: `offer_accept:${offer.offerId}`,
+        txKey: `offer_${offer.offerId}`,
+        cooldownMs: 1200
+      });
+      if (!tx.ok) {
+        showToast(`Uang tunai tidak cukup! Butuh ${formatRupiah(price)}.`, true);
+        return;
+      }
+    } else {
+      rpState.cash -= price;
+    }
     if (offer.kind === 'item' && itemDef) {
       const res = addItemToInventory(itemDef.id, itemDef.name, itemDef.icon, itemDef.category, Number(offer.qty || 1));
       if (!res.ok) {
-        rpState.cash += price;
+        if (typeof executeMoneyTransaction === 'function') {
+          await executeMoneyTransaction({ account: 'cash', delta: price, reason: `offer_refund:${offer.offerId}` });
+        } else {
+          rpState.cash += price;
+        }
         showToast(`Tas Warga penuh (${MAX_INVENTORY_SLOTS} slot)! Transaksi dibatalkan.`, true);
         return;
       }
@@ -9297,29 +8545,39 @@ function initVoiceAndUi() {
   });
 
   if (atmModalEl) atmModalEl.querySelectorAll('[data-atm-action]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (!checkActionCooldown('atm_tx', 1200)) return;
+    btn.addEventListener('click', async () => {
+      if (!checkActionCooldown('atm_tx', 900)) return;
       const action = btn.getAttribute('data-atm-action');
       const amount = Number(btn.getAttribute('data-amount') || 0);
       if (action === 'withdraw') {
-        if (rpState.bank < amount) {
+        const res = typeof transferBetweenCashAndBank === 'function'
+          ? await transferBetweenCashAndBank('withdraw', amount)
+          : { ok: rpState.bank >= amount };
+        if (!res.ok) {
           showToast('Saldo bank tidak cukup!', true);
           return;
         }
-        rpState.bank -= amount;
-        rpState.cash += amount;
-        saveRpState();
+        if (typeof transferBetweenCashAndBank !== 'function') {
+          rpState.bank -= amount;
+          rpState.cash += amount;
+          saveRpState();
+        }
         updateRpHud(true);
         if (typeof playSfxChime === 'function') playSfxChime('cash');
         showToast(`Berhasil tarik tunai ${formatRupiah(amount)}!`);
       } else if (action === 'deposit') {
-        if (rpState.cash < amount) {
+        const res = typeof transferBetweenCashAndBank === 'function'
+          ? await transferBetweenCashAndBank('deposit', amount)
+          : { ok: rpState.cash >= amount };
+        if (!res.ok) {
           showToast('Uang tunai tidak cukup!', true);
           return;
         }
-        rpState.cash -= amount;
-        rpState.bank += amount;
-        saveRpState();
+        if (typeof transferBetweenCashAndBank !== 'function') {
+          rpState.cash -= amount;
+          rpState.bank += amount;
+          saveRpState();
+        }
         updateRpHud(true);
         if (typeof playSfxChime === 'function') playSfxChime('cash');
         showToast(`Berhasil setor tunai ${formatRupiah(amount)}!`);
@@ -9328,7 +8586,18 @@ function initVoiceAndUi() {
   });
   
   window.addEventListener('beforeunload', () => {
-    saveRpState(true);
+    const lp = typeof captureCurrentLastPos === 'function' ? captureCurrentLastPos() : rpState.lastPos;
+    rpState.vehicleStored = true;
+    saveRpState(false);
+    if (fbApi && fbDb && myPlayerId) {
+      const unloadPatch = { vehicleStored: true };
+      if (lp) unloadPatch.lastPos = lp;
+      try {
+        Promise.resolve(fbApi.update(fbApi.ref(fbDb, `users/${myPlayerId}`), unloadPatch)).catch(() => {});
+      } catch {
+        // Abaikan saat tab ditutup
+      }
+    }
     if (fbApi && isOnlineConnected) {
       if (myPlayerRef) {
         try {
@@ -9367,7 +8636,7 @@ function initVoiceAndUi() {
 
   if (chatFormEl) chatFormEl.addEventListener('submit', (e) => {
     e.preventDefault();
-    sendRpChatMessage(chatInputEl ? chatInputEl.value : '');
+    sendRpChatMessage(chatInputEl ? chatInputEl.value : '', true);
     closeChatInput(true);
   });
   
@@ -9755,7 +9024,8 @@ function initVoiceAndUi() {
   
   if (qbtnChatEl) qbtnChatEl.addEventListener('click', (e) => {
     e.stopPropagation();
-    toggleChatVisibility();
+    if (activeModal === 'noticeboard') closeModal();
+    else openModal('noticeboard');
   });
   
   if (qbtnHideHudEl) qbtnHideHudEl.addEventListener('click', (e) => {
@@ -9854,11 +9124,7 @@ function initVoiceAndUi() {
     else if (!activeModal) openModal('admin');
   });
   
-  if (chatBoxEl) chatBoxEl.addEventListener('click', (e) => {
-    if (!isMobileTouchMode || isChatOpen || activeModal) return;
-    e.stopPropagation();
-    openChatInput();
-  });
+  // Kotak chat permanen dihapus — tidak lagi membuka input chat di sudut layar
   
   if (chatCloseBtn) chatCloseBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -9888,8 +9154,9 @@ function initVoiceAndUi() {
     });
   }
 
-  // Auto-switch Mode HP: otomatis aktif saat layar disentuh
+  // Auto-switch Mode HP: otomatis aktif saat layar disentuh (abaikan sentuhan di dalam modal agar tidak mengganggu kontrol PC touchscreen)
   window.addEventListener('touchstart', (e) => {
+    if (isModalOpen || isUIBlocking || activeModal || isEventInsideUiModal(e)) return;
     if (e.target && e.target.closest && e.target.closest('#qbtn-touch-mode, #settings-touch-group')) return;
     if (!isMobileTouchMode) {
       isMobileTouchMode = true;
@@ -9905,7 +9172,7 @@ function initVoiceAndUi() {
   }, { passive: true, capture: true });
   
   if (touchJoyBaseEl) touchJoyBaseEl.addEventListener('pointerdown', (e) => {
-    if (!isMobileTouchMode || !hasEnteredGame || activeModal || isChatOpen) return;
+    if (!isMobileTouchMode || !hasEnteredGame || isModalOpen || isUIBlocking || activeModal || isChatOpen || isEventInsideUiModal(e)) return;
     e.preventDefault();
     e.stopPropagation();
     joyPointerId = e.pointerId;
@@ -9913,30 +9180,58 @@ function initVoiceAndUi() {
   });
   
   if (canvas) canvas.addEventListener('pointerdown', (e) => {
-    if (!isMobileTouchMode || !hasEnteredGame || activeModal || isChatOpen) return;
+    if (!isMobileTouchMode || !hasEnteredGame || isModalOpen || isUIBlocking || activeModal || isChatOpen || isEventInsideUiModal(e)) return;
     if (camDragPointerId !== null || e.pointerId === joyPointerId) return;
     e.preventDefault();
     camDragPointerId = e.pointerId;
+    isDraggingCamera = true;
     camLastX = e.clientX;
     camLastY = e.clientY;
+    cameraDelta.x = 0;
+    cameraDelta.y = 0;
   });
   
   window.addEventListener('pointermove', (e) => {
+    if (isModalOpen || isUIBlocking || activeModal || isChatOpen) {
+      if (isDraggingCamera || camDragPointerId !== null || joyPointerId !== null) {
+        resetCameraInputState({ restorePov: false });
+      }
+      return;
+    }
     if (e.pointerId === joyPointerId) {
       updateJoystickFromClientPoint(e.clientX, e.clientY);
-    } else if (e.pointerId === camDragPointerId && isMobileTouchMode && hasEnteredGame && !activeModal && !isChatOpen) {
-      const dx = e.clientX - camLastX;
-      const dy = e.clientY - camLastY;
+    } else if (e.pointerId === camDragPointerId && isMobileTouchMode && hasEnteredGame) {
+      const dx = THREE.MathUtils.clamp(e.clientX - camLastX, -120, 120);
+      const dy = THREE.MathUtils.clamp(e.clientY - camLastY, -120, 120);
       camLastX = e.clientX;
       camLastY = e.clientY;
+      cameraDelta.x = dx;
+      cameraDelta.y = dy;
       const sens = gameSettings.sensitivity;
       cameraYaw -= dx * 0.0055 * sens;
-      cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * 0.0045 * sens, -0.15, 1.12);
+      cameraPitch = clampSafeCameraPitch(cameraPitch + dy * 0.0045 * sens);
+      if (window.Priangan) window.Priangan.lastCamInputMs = performance.now();
     }
   });
 
-  window.addEventListener('pointerup', handlePointerEnd);
-  window.addEventListener('pointercancel', handlePointerEnd);
+  // Capture-phase agar pointerup / touchend yang terjadi di dalam area modal tetap selalu melepas state drag kamera
+  window.addEventListener('pointerup', handlePointerEnd, { capture: true, passive: true });
+  window.addEventListener('pointercancel', handlePointerEnd, { capture: true, passive: true });
+  window.addEventListener('touchend', (e) => {
+    if (isModalOpen || isUIBlocking || activeModal || !e.touches || e.touches.length === 0) {
+      handlePointerEnd(null);
+    }
+  }, { capture: true, passive: true });
+  window.addEventListener('touchcancel', (e) => {
+    if (isModalOpen || isUIBlocking || activeModal || !e.touches || e.touches.length === 0) {
+      handlePointerEnd(null);
+    }
+  }, { capture: true, passive: true });
+  window.addEventListener('wheel', (e) => {
+    if (isModalOpen || isUIBlocking || activeModal || isEventInsideUiModal(e)) {
+      return;
+    }
+  }, { passive: true });
   
   if (touchBtnSprint) touchBtnSprint.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -9961,7 +9256,8 @@ function initVoiceAndUi() {
   
   if (touchBtnInteract) touchBtnInteract.addEventListener('click', (e) => {
     e.stopPropagation();
-    triggerPrimaryInteraction();
+    if (typeof handleUnifiedContextAction === 'function') handleUnifiedContextAction();
+    else triggerPrimaryInteraction();
   });
   
   if (touchBtnScooter) touchBtnScooter.addEventListener('click', (e) => {
@@ -9971,6 +9267,19 @@ function initVoiceAndUi() {
   });
   
   window.addEventListener('keydown', (e) => {
+    if (isCharStudioOpen) {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        closeCharacterStudio();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        charStudioTargetYaw -= 0.24;
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        charStudioTargetYaw += 0.24;
+      }
+      return;
+    }
     if (!hasEnteredGame) return;
   
     if (isChatOpen) {
@@ -10044,11 +9353,7 @@ function initVoiceAndUi() {
       return;
     }
   
-    if ((e.code === 'Enter' || e.code === 'KeyT') && !e.repeat && !activeModal) {
-      e.preventDefault();
-      openChatInput();
-      return;
-    }
+    // Kotak chat permanen dihapus — tidak ada shortcut Enter/T untuk membuka input sudut layar
   
     if (e.code === 'KeyO' && !e.repeat) {
       e.preventDefault();
@@ -10087,7 +9392,8 @@ function initVoiceAndUi() {
       if (activeModal === 'vehicle') {
         closeModal();
       } else if (!activeModal) {
-        openModal('vehicle');
+        const nearGar = Boolean(window.Priangan?.isPlayerNearGarage?.());
+        openModal('vehicle', { mode: nearGar ? 'garage' : 'dealer' });
       }
       return;
     }
@@ -10113,10 +9419,23 @@ function initVoiceAndUi() {
       return;
     }
   
-    if (e.code === 'KeyF' && !e.repeat && !activeModal) {
-      toggleScooterMount();
-      updateTouchButtonLabels();
+    if (e.code === 'KeyF' && !e.repeat) {
+      if (typeof handleUnifiedContextAction === 'function') {
+        handleUnifiedContextAction();
+      } else {
+        toggleScooterMount();
+        updateTouchButtonLabels();
+      }
       return;
+    }
+
+    // Hotkey Desktop Emote & Animasi Nongkrong (1=Duduk, 2=Melambai, 3=Tepuk/Senang, 4=Normal)
+    if (!e.repeat && !activeModal && !isChatOpen && !(typeof isCharStudioOpen !== 'undefined' && isCharStudioOpen)) {
+      const emoteKeyMap = { Digit1: 'sit', Digit2: 'wave', Digit3: 'cheer', Digit4: 'none' };
+      if (emoteKeyMap[e.code]) {
+        selectLocalEmotePose(emoteKeyMap[e.code]);
+        return;
+      }
     }
   
     if (e.code === 'KeyE' && !e.repeat) {
@@ -10135,14 +9454,28 @@ function initVoiceAndUi() {
       return;
     }
   
+    if (e.code === 'KeyL' && !e.repeat && !activeModal && isDriving) {
+      e.preventDefault();
+      if (typeof toggleLocalHeadlights === 'function') toggleLocalHeadlights();
+      return;
+    }
+
     if (e.code === 'KeyH' && !e.repeat && !activeModal) {
-      toggleHudVisibility();
+      if (isDriving) {
+        if (typeof playVehicleHorn === 'function') playVehicleHorn();
+      } else {
+        toggleHudVisibility();
+      }
       return;
     }
   
     if (e.code === 'KeyV' && !e.repeat && !activeModal) {
       e.preventDefault();
-      handleVoiceKeyDown();
+      if (isDriving && typeof window.cycleDriveCameraMode === 'function') {
+        window.cycleDriveCameraMode();
+      } else {
+        handleVoiceKeyDown();
+      }
       return;
     }
   
@@ -10182,8 +9515,8 @@ function initVoiceAndUi() {
   });
   
   window.addEventListener('blur', () => {
-    for (const k in keys) keys[k] = false;
-    resetTouchInputs();
+    isPointerLocked = false;
+    resetCameraInputState({ restorePov: false });
     handleVoiceKeyUp(true);
     setRadioTransmitActive(false, true);
     isTabOpen = false;
@@ -10192,7 +9525,8 @@ function initVoiceAndUi() {
   
   if (canvas) canvas.addEventListener('click', () => {
     closeHudMenuDrawer();
-    if (isMobileTouchMode || !hasEnteredGame || activeModal || isChatOpen) return;
+    if (isMobileTouchMode || !hasEnteredGame || isModalOpen || isUIBlocking || activeModal || isChatOpen) return;
+    if ((performance.now() - lastModalClosedAtMs) < 160) return;
     if (!isPointerLocked && canvas.requestPointerLock) {
       try {
         const pLock = canvas.requestPointerLock();
@@ -10206,29 +9540,1219 @@ function initVoiceAndUi() {
     if (isPointerLocked && !nextLocked) {
       lastPointerUnlockAt = performance.now();
     }
-    isPointerLocked = nextLocked;
+    isPointerLocked = nextLocked && !isModalOpen && !activeModal;
+    if (isPointerLocked && (isModalOpen || activeModal)) {
+      isPointerLocked = false;
+      if (document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch {}
+      }
+    }
+    if (!isPointerLocked) {
+      isDraggingCamera = false;
+      cameraDelta.x = 0;
+      cameraDelta.y = 0;
+    }
     if (pointerHintEl) pointerHintEl.classList.toggle('is-hidden', isMobileTouchMode || isPointerLocked || !hasEnteredGame || Boolean(activeModal) || isChatOpen);
     if (crosshairEl) crosshairEl.classList.toggle('is-visible', !isMobileTouchMode && isPointerLocked && hasEnteredGame && !activeModal && !isChatOpen);
   });
   
   document.addEventListener('mousemove', (e) => {
-    if (isMobileTouchMode || !hasEnteredGame || !isPointerLocked || activeModal || isChatOpen) return;
+    if (isMobileTouchMode || !hasEnteredGame || !isPointerLocked || isModalOpen || isUIBlocking || activeModal || isChatOpen || isEventInsideUiModal(e)) {
+      return;
+    }
+    const mx = THREE.MathUtils.clamp(Number(e.movementX || 0), -120, 120);
+    const my = THREE.MathUtils.clamp(Number(e.movementY || 0), -120, 120);
+    cameraDelta.x = mx;
+    cameraDelta.y = my;
     const sens = gameSettings.sensitivity;
-    cameraYaw -= e.movementX * MOUSE_SENSITIVITY * sens;
-    cameraPitch += e.movementY * MOUSE_SENSITIVITY * sens;
-    cameraPitch = THREE.MathUtils.clamp(cameraPitch, -0.15, 1.12);
+    cameraYaw -= mx * MOUSE_SENSITIVITY * sens;
+    cameraPitch = clampSafeCameraPitch(cameraPitch + my * MOUSE_SENSITIVITY * sens);
+    if (window.Priangan) window.Priangan.lastCamInputMs = performance.now();
   });
 }
 
+// =========================================================================
+// 11. CHARACTER STUDIO TURNTABLE (SMOOTH BLOCKY 3D + ADMIN REAL-TIME EDIT)
+// =========================================================================
+let isCharStudioOpen = false;
+let charStudioEl = null;
+let charStudioCanvas = null;
+let charStudioRenderer = null;
+let charStudioScene = null;
+let charStudioCamera = null;
+let charStudioRig = null;
+let charStudioTurntable = null;
+let charStudioRafId = null;
+let charStudioResizeBound = null;
+let charStudioYaw = 0.22;
+let charStudioTargetYaw = 0.22;
+let charStudioZoom = 3.55;
+let charStudioTargetZoom = 3.55;
+let charStudioClockLast = 0;
+let charStudioTab = 'presets';
+let charStudioSubTab = 'body';
+let charStudioTargetUid = '';
+let charStudioDraft = null;
+let charStudioInitialSnapshot = null;
+let charStudioDragging = false;
+let charStudioLastPtrX = 0;
+let charStudioPinchDist = null;
+const charStudioActivePointers = new Map();
+
+function cloneStudioState(src) {
+  const safeApp = normalizeAppearance(src && src.appearance ? src.appearance : src, src);
+  safeApp.headwear = 'none';
+  if (safeApp.gender === 'female') safeApp.facialHair = 'none';
+  const topDef = typeof FASHION_TOPS !== 'undefined' && FASHION_TOPS.some((t) => t.id === (src && src.outfitId))
+    ? src.outfitId
+    : 'kaos';
+  const botDef = typeof FASHION_BOTTOMS !== 'undefined' && FASHION_BOTTOMS.some((b) => b.id === (src && src.bottomId))
+    ? src.bottomId
+    : 'default';
+  const hatDef = typeof FASHION_HATS !== 'undefined' && FASHION_HATS.some((h) => h.id === (src && src.hatType))
+    ? src.hatType
+    : 'none';
+  const bagDef = typeof BAG_OPTIONS !== 'undefined' && BAG_OPTIONS.some((b) => b.id === (src && src.bagType))
+    ? src.bagType
+    : 'none';
+  const fallbackTop = (typeof DEFAULT_RP_STATE !== 'undefined' && DEFAULT_RP_STATE.topColor) || '#1e3a8a';
+  const fallbackBot = (typeof DEFAULT_RP_STATE !== 'undefined' && DEFAULT_RP_STATE.bottomColor) || '#18181b';
+  const fallbackShoe = (typeof DEFAULT_SHOE_COLOR !== 'undefined' ? DEFAULT_SHOE_COLOR : '#1e293b');
+  return {
+    appearance: { ...safeApp },
+    outfitId: topDef,
+    bottomId: botDef,
+    hatType: hatDef,
+    bagType: bagDef,
+    topColor: String((src && (src.topColor || src.shirtColor)) || fallbackTop),
+    bottomColor: String((src && src.bottomColor) || fallbackBot),
+    shoeColor: String((src && src.shoeColor) || fallbackShoe)
+  };
+}
+
+function buildStudioRigPayload(draft) {
+  const safe = cloneStudioState(draft);
+  const skinEntry = (typeof SKIN_TONE_MAP !== 'undefined' && SKIN_TONE_MAP[safe.appearance.skinTone]) || null;
+  const skinHex = (skinEntry && skinEntry.hex) || '#ecc19e';
+  return {
+    appearance: { ...safe.appearance },
+    gender: safe.appearance.gender,
+    hairStyle: safe.appearance.hairStyle,
+    glassesType: safe.appearance.glasses || 'none',
+    skinColor: skinHex,
+    outfitId: safe.outfitId,
+    bottomId: safe.bottomId,
+    hatType: safe.hatType,
+    bagType: safe.bagType,
+    topColor: safe.topColor,
+    shirtColor: safe.topColor,
+    bottomColor: safe.bottomColor,
+    shoeColor: safe.shoeColor
+  };
+}
+
+function studioSvgIcon(kind, key) {
+  const s = 'width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+  if (kind === 'head') {
+    if (key === 'round') return `<svg ${s}><circle cx="12" cy="12" r="7.5"/></svg>`;
+    if (key === 'oval') return `<svg ${s}><ellipse cx="12" cy="12" rx="6" ry="8"/></svg>`;
+    if (key === 'square') return `<svg ${s}><rect x="5.5" y="5" width="13" height="14" rx="2.5"/></svg>`;
+    if (key === 'heart') return `<svg ${s}><path d="M6 9.5C6 6.5 9 5 12 6.5C15 5 18 6.5 18 9.5C18 14.5 12 19 12 19C12 19 6 14.5 6 9.5Z"/></svg>`;
+    return `<svg ${s}><polygon points="12,4 18.5,11 12,19.5 5.5,11"/></svg>`;
+  }
+  if (kind === 'hair') {
+    if (key === 'bald') return `<svg ${s}><circle cx="12" cy="13" r="6.5"/><path d="M8 9.5c1.2-.8 2.5-1.2 4-1.2" opacity="0.5"/></svg>`;
+    if (key === 'buzz') return `<svg ${s}><rect x="6" y="7" width="12" height="11" rx="4"/><path d="M6.5 10.5h11"/></svg>`;
+    return `<svg ${s}><rect x="6" y="8" width="12" height="10" rx="3"/><path d="M5.5 10.5V7.5L9 5.5h6l3.5 2v3" fill="currentColor" fill-opacity="0.24"/></svg>`;
+  }
+  if (kind === 'glasses') {
+    if (key === 'none') return `<svg ${s}><circle cx="12" cy="12" r="7" opacity="0.4"/><path d="M7 17L17 7"/></svg>`;
+    if (key === 'round_vintage') return `<svg ${s}><circle cx="8" cy="12" r="3.4"/><circle cx="16" cy="12" r="3.4"/><path d="M11.4 12h1.2"/></svg>`;
+    return `<svg ${s}><rect x="4" y="9" width="6.5" height="5" rx="1"/><rect x="13.5" y="9" width="6.5" height="5" rx="1"/><path d="M10.5 11.5h3"/></svg>`;
+  }
+  if (kind === 'top') {
+    return `<svg ${s}><path d="M7 5l3 2h4l3-2 3 3-2 3-2-1v9H8v-9l-2 1-2-3 3-3z" fill="currentColor" fill-opacity="0.16"/></svg>`;
+  }
+  if (kind === 'bottom') {
+    return `<svg ${s}><path d="M7 4h10l1 16h-4.5L12 11l-1.5 9H6L7 4z" fill="currentColor" fill-opacity="0.16"/></svg>`;
+  }
+  if (kind === 'bag') {
+    if (key === 'none') return `<svg ${s}><circle cx="12" cy="12" r="7" opacity="0.4"/><path d="M7 17L17 7"/></svg>`;
+    if (key === 'backpack') return `<svg ${s}><path d="M9 6V4.8A1.8 1.8 0 0 1 10.8 3h2.4A1.8 1.8 0 0 1 15 4.8V6"/><rect x="6" y="6" width="12" height="14" rx="2.5" fill="currentColor" fill-opacity="0.2"/><path d="M6 12h12"/><path d="M9.5 12v3h5v-3"/></svg>`;
+    return `<svg ${s}><path d="M6 5l12 14"/><rect x="7" y="11" width="10" height="8" rx="2" fill="currentColor" fill-opacity="0.2"/></svg>`;
+  }
+  if (kind === 'hat') {
+    if (key === 'none') return `<svg ${s}><circle cx="12" cy="12" r="7" opacity="0.4"/><path d="M7 17L17 7"/></svg>`;
+    if (key === 'helmet') return `<svg ${s}><path d="M5 14a7 7 0 0 1 14 0v2H5v-2z" fill="currentColor" fill-opacity="0.2"/><path d="M12 11h6.5v3H12z"/></svg>`;
+    return `<svg ${s}><path d="M6 13a6 6 0 0 1 12 0v2H6v-2z" fill="currentColor" fill-opacity="0.2"/><path d="M14 15h6"/></svg>`;
+  }
+  if (kind === 'preset') {
+    return `<svg ${s}><rect x="7.5" y="4" width="9" height="8" rx="2" fill="currentColor" fill-opacity="0.2"/><rect x="6" y="13" width="12" height="7" rx="2" fill="currentColor" fill-opacity="0.14"/></svg>`;
+  }
+  if (kind === 'eye') {
+    return `<svg ${s}><path d="M3 12s3.5-5 9-5 9 5 9 5-3.5 5-9 5-9-5-9-5z"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>`;
+  }
+  if (kind === 'brow') {
+    return `<svg ${s}><path d="M4 13c2.5-3 5-3.5 7.5-1.5" stroke-width="2.4"/><path d="M20 13c-2.5-3-5-3.5-7.5-1.5" stroke-width="2.4"/></svg>`;
+  }
+  if (kind === 'mouth') {
+    return `<svg ${s}><path d="M6.5 11.5c1.5 3.5 9.5 3.5 11 0" stroke-width="2.2"/></svg>`;
+  }
+  if (kind === 'facialHair') {
+    if (key === 'none') return `<svg ${s}><circle cx="12" cy="12" r="7" opacity="0.4"/><path d="M7 17L17 7"/></svg>`;
+    return `<svg ${s}><path d="M5.5 10c0 5.5 2.5 9 6.5 9s6.5-3.5 6.5-9" fill="currentColor" fill-opacity="0.2"/><path d="M8.5 12h7"/></svg>`;
+  }
+  return `<svg ${s}><circle cx="12" cy="12" r="6"/></svg>`;
+}
+
+function injectCharacterStudioButtons() {
+  // 1) Tombol "Edit Karakter (Admin)" di HUD menu drawer — tampil hanya saat isAdmin === true
+  const drawerEl = document.getElementById('hud-menu-drawer');
+  if (drawerEl && !document.getElementById('qbtn-admin-char')) {
+    const adminBtn = document.getElementById('qbtn-admin');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'qbtn is-admin-qbtn admin-only-ui' + (isAdmin ? ' is-admin' : '');
+    btn.id = 'qbtn-admin-char';
+    btn.title = 'Edit Karakter 3D (Admin)';
+    btn.setAttribute('aria-label', 'Edit Karakter Admin');
+    btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"></path></svg><span class="qbtn-label">Edit Karakter</span>';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!isAdmin) return;
+      openCharacterStudio({ targetUid: myPlayerId });
+    });
+    if (adminBtn && adminBtn.nextSibling) {
+      drawerEl.insertBefore(btn, adminBtn.nextSibling);
+    } else {
+      drawerEl.appendChild(btn);
+    }
+  }
+
+  // 2) Tombol "Edit Karakter Pemain (3D Studio)" di dalam Admin Panel [F2]
+  const adminModal = document.getElementById('admin-modal');
+  if (adminModal && !document.getElementById('admin-open-char-studio-btn')) {
+    const modalHead = adminModal.querySelector('.modal-head');
+    if (modalHead && modalHead.parentNode) {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:12px;border-radius:10px;background:rgba(14,116,144,0.22);border:1px solid rgba(56,189,248,0.45);';
+      wrap.innerHTML = '<div><div style="font-size:13px;font-weight:800;color:#e0f2fe;">Studio Karakter 3D (Admin Mode)</div><div style="font-size:11.5px;color:#94a3b8;">Ubah wajah, rambut, outfit &amp; warna pemain online secara real-time.</div></div><button type="button" class="btn-primary" id="admin-open-char-studio-btn" style="white-space:nowrap;padding:8px 14px;font-size:12px;font-weight:800;">Edit Karakter (Admin)</button>';
+      modalHead.parentNode.insertBefore(wrap, modalHead.nextSibling);
+      const openBtn = document.getElementById('admin-open-char-studio-btn');
+      if (openBtn) {
+        openBtn.addEventListener('click', () => {
+          if (!isAdmin) return;
+          openCharacterStudio({ targetUid: myPlayerId });
+        });
+      }
+    }
+  }
+
+  // 2b) Tombol "Kirim Pengumuman Resmi (Pop-Up Global)" di dalam Admin Panel [F2]
+  if (adminModal && !document.getElementById('admin-open-ann-btn')) {
+    const modalHead = adminModal.querySelector('.modal-head');
+    if (modalHead && modalHead.parentNode) {
+      const annCard = document.createElement('div');
+      annCard.id = 'admin-open-ann-card';
+      annCard.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:12px;border-radius:10px;background:rgba(120,53,15,0.28);border:1px solid rgba(250,204,21,0.48);';
+      annCard.innerHTML = '<div><div style="font-size:13px;font-weight:800;color:#fef08a;">📢 Pengumuman Kota (Pop-Up Global)</div><div style="font-size:11.5px;color:#cbd5e1;">Kirim judul &amp; pesan resmi yang langsung meluncur di layar seluruh pemain online.</div></div><button type="button" class="btn-primary" id="admin-open-ann-btn" style="white-space:nowrap;padding:8px 14px;font-size:12px;font-weight:800;">Kirim Pengumuman</button>';
+      modalHead.parentNode.insertBefore(annCard, modalHead.nextSibling);
+      const annBtn = document.getElementById('admin-open-ann-btn');
+      if (annBtn) {
+        annBtn.addEventListener('click', () => {
+          if (!isAdmin) return;
+          openModal('noticeboard', { focusComposer: true });
+        });
+      }
+    }
+  }
+
+  // 3) Tombol "Buka Studio 3D" di Lemari Pakaian (Wardrobe)
+  const wardrobeModal = document.getElementById('wardrobe-modal');
+  if (wardrobeModal && !document.getElementById('wardrobe-open-studio-btn')) {
+    const modalHead = wardrobeModal.querySelector('.modal-head');
+    if (modalHead && modalHead.parentNode) {
+      const wWrap = document.createElement('div');
+      wWrap.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:12px;border-radius:10px;background:rgba(15,23,42,0.58);border:1px solid rgba(56,189,248,0.35);';
+      wWrap.innerHTML = '<div><div style="font-size:13px;font-weight:800;color:#f8fafc;">Studio Turntable 3D</div><div style="font-size:11.5px;color:#94a3b8;">Kustomisasi wajah, 14 model rambut, outfit &amp; warna sepatu dengan kamera putar.</div></div><button type="button" class="btn-primary" id="wardrobe-open-studio-btn" style="white-space:nowrap;padding:8px 14px;font-size:12px;font-weight:800;">Buka Studio 3D</button>';
+      modalHead.parentNode.insertBefore(wWrap, modalHead.nextSibling);
+      const wBtn = document.getElementById('wardrobe-open-studio-btn');
+      if (wBtn) {
+        wBtn.addEventListener('click', () => {
+          openCharacterStudio({ targetUid: myPlayerId });
+        });
+      }
+    }
+  }
+}
+
+function mountCharacterStudioDom() {
+  if (document.getElementById('char-studio-modal')) {
+    charStudioEl = document.getElementById('char-studio-modal');
+    charStudioCanvas = document.getElementById('char-studio-canvas');
+    return;
+  }
+  const el = document.createElement('div');
+  el.id = 'char-studio-modal';
+  el.className = 'char-studio-overlay';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Studio Kustomisasi Karakter 3D');
+  el.innerHTML = `
+    <div class="cs-stage">
+      <canvas id="char-studio-canvas"></canvas>
+      <div class="cs-stage-top">
+        <div class="cs-stage-brand">
+          <div class="cs-stage-title">Studio Karakter · Kota Priangan Baru</div>
+          <div class="cs-stage-sub">Smooth Blocky 3D · Putar &amp; Perbesar Karakter</div>
+        </div>
+        <div class="cs-admin-target-wrap" id="cs-admin-target-wrap">
+          <span class="cs-admin-badge">ADMIN EDIT</span>
+          <select class="cs-admin-target-select" id="cs-admin-target-select" aria-label="Pilih pemain target"></select>
+        </div>
+      </div>
+      <div class="cs-stage-controls">
+        <div class="cs-cam-bar">
+          <button type="button" class="cs-cam-btn" id="cs-rot-left" title="Putar Kiri" aria-label="Putar Kiri">◀</button>
+          <button type="button" class="cs-cam-btn" id="cs-rot-right" title="Putar Kanan" aria-label="Putar Kanan">▶</button>
+          <button type="button" class="cs-cam-btn" id="cs-zoom-out" title="Perkecil" aria-label="Perkecil">−</button>
+          <button type="button" class="cs-cam-btn" id="cs-zoom-in" title="Perbesar" aria-label="Perbesar">+</button>
+          <button type="button" class="cs-cam-btn" id="cs-cam-reset" title="Reset Kamera" aria-label="Reset Kamera">↻</button>
+          <span class="cs-cam-hint">Seret untuk putar · Scroll untuk zoom</span>
+        </div>
+      </div>
+    </div>
+    <aside class="cs-panel">
+      <div class="cs-panel-head">
+        <div>
+          <div class="cs-panel-title" id="cs-panel-title">Kustomisasi Karakter</div>
+          <div class="cs-panel-sub" id="cs-panel-sub">Perubahan langsung tampil di panggung 3D.</div>
+        </div>
+        <button type="button" class="cs-close-btn" id="cs-close-btn" aria-label="Tutup Studio">✕</button>
+      </div>
+      <div class="cs-tabs" id="cs-tabs">
+        <button type="button" class="cs-tab-btn" data-cs-tab="presets">PRESETS</button>
+        <button type="button" class="cs-tab-btn" data-cs-tab="appearance">APPEARANCE</button>
+        <button type="button" class="cs-tab-btn" data-cs-tab="outfits">OUTFITS</button>
+        <button type="button" class="cs-tab-btn" data-cs-tab="accessories">ACCESSORIES</button>
+      </div>
+      <div class="cs-subtabs" id="cs-subtabs"></div>
+      <div class="cs-body" id="cs-body"></div>
+      <div class="cs-footer">
+        <button type="button" class="cs-footer-btn" id="cs-random-btn" title="Acak Wajah">Acak Wajah</button>
+        <button type="button" class="cs-footer-btn" id="cs-reset-btn">RESET</button>
+        <button type="button" class="cs-footer-btn is-primary" id="cs-save-btn">CONFIRM &amp; SAVE</button>
+      </div>
+    </aside>
+  `;
+  document.body.appendChild(el);
+  charStudioEl = el;
+  charStudioCanvas = document.getElementById('char-studio-canvas');
+
+  // Bind controls
+  document.getElementById('cs-close-btn').addEventListener('click', closeCharacterStudio);
+  document.getElementById('cs-rot-left').addEventListener('click', () => { charStudioTargetYaw -= 0.45; });
+  document.getElementById('cs-rot-right').addEventListener('click', () => { charStudioTargetYaw += 0.45; });
+  document.getElementById('cs-zoom-in').addEventListener('click', () => { charStudioTargetZoom = Math.max(1.9, charStudioTargetZoom - 0.35); });
+  document.getElementById('cs-zoom-out').addEventListener('click', () => { charStudioTargetZoom = Math.min(5.2, charStudioTargetZoom + 0.35); });
+  document.getElementById('cs-cam-reset').addEventListener('click', () => {
+    charStudioTargetYaw = 0.22;
+    charStudioTargetZoom = 3.55;
+  });
+
+  document.getElementById('cs-tabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cs-tab]');
+    if (!btn) return;
+    charStudioTab = btn.dataset.csTab;
+    if (charStudioTab === 'appearance') charStudioSubTab = 'body';
+    else if (charStudioTab === 'outfits') charStudioSubTab = 'tops';
+    else if (charStudioTab === 'accessories') charStudioSubTab = 'glasses';
+    else charStudioSubTab = '';
+    renderStudioUi();
+  });
+
+  document.getElementById('cs-subtabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cs-subtab]');
+    if (!btn) return;
+    charStudioSubTab = btn.dataset.csSubtab;
+    renderStudioUi();
+  });
+
+  document.getElementById('cs-random-btn').addEventListener('click', () => {
+    if (!charStudioDraft) return;
+    const randApp = generateRandomAppearance(charStudioDraft.appearance.gender, false, charStudioDraft.appearance);
+    randApp.headwear = 'none';
+    if (randApp.gender === 'female') randApp.facialHair = 'none';
+    charStudioDraft.appearance = randApp;
+    applyDraftToStudioRig();
+    renderStudioUi();
+  });
+
+  document.getElementById('cs-reset-btn').addEventListener('click', () => {
+    if (!charStudioInitialSnapshot) return;
+    charStudioDraft = cloneStudioState(charStudioInitialSnapshot);
+    applyDraftToStudioRig();
+    renderStudioUi();
+    showToast('Perubahan dikembalikan ke kondisi awal.');
+  });
+
+  document.getElementById('cs-save-btn').addEventListener('click', confirmCharacterStudio);
+
+  const targetSel = document.getElementById('cs-admin-target-select');
+  if (targetSel) {
+    targetSel.addEventListener('change', () => {
+      if (!isAdmin) return;
+      loadStudioTarget(targetSel.value || myPlayerId);
+    });
+  }
+
+  // Drag rotate + wheel + pinch zoom
+  if (charStudioCanvas) {
+    charStudioCanvas.addEventListener('pointerdown', (e) => {
+      charStudioActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (charStudioActivePointers.size === 1) {
+        charStudioDragging = true;
+        charStudioLastPtrX = e.clientX;
+      } else if (charStudioActivePointers.size === 2) {
+        charStudioDragging = false;
+        const pts = [...charStudioActivePointers.values()];
+        charStudioPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
+      if (charStudioCanvas.setPointerCapture) {
+        try { charStudioCanvas.setPointerCapture(e.pointerId); } catch {}
+      }
+    });
+    charStudioCanvas.addEventListener('pointermove', (e) => {
+      if (!charStudioActivePointers.has(e.pointerId)) return;
+      charStudioActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (charStudioActivePointers.size === 2) {
+        const pts = [...charStudioActivePointers.values()];
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (charStudioPinchDist !== null) {
+          const delta = (charStudioPinchDist - dist) * 0.009;
+          charStudioTargetZoom = Math.min(5.2, Math.max(1.9, charStudioTargetZoom + delta));
+        }
+        charStudioPinchDist = dist;
+        return;
+      }
+      if (!charStudioDragging) return;
+      const dx = e.clientX - charStudioLastPtrX;
+      charStudioLastPtrX = e.clientX;
+      charStudioTargetYaw += dx * 0.011;
+    });
+    const endPtr = (e) => {
+      charStudioActivePointers.delete(e.pointerId);
+      if (charStudioActivePointers.size < 2) charStudioPinchDist = null;
+      if (charStudioActivePointers.size === 0) charStudioDragging = false;
+    };
+    charStudioCanvas.addEventListener('pointerup', endPtr);
+    charStudioCanvas.addEventListener('pointercancel', endPtr);
+    charStudioCanvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      charStudioTargetZoom = Math.min(5.2, Math.max(1.9, charStudioTargetZoom + e.deltaY * 0.0022));
+    }, { passive: false });
+  }
+}
+
+function initStudioScene() {
+  if (charStudioRenderer || !charStudioCanvas || typeof THREE === 'undefined') return;
+  const renderer = new THREE.WebGLRenderer({ canvas: charStudioCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) {
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+  }
+  if ('toneMapping' in renderer && THREE.ACESFilmicToneMapping) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+  }
+  charStudioRenderer = renderer;
+
+  const sScene = new THREE.Scene();
+  charStudioScene = sScene;
+
+  const sCam = new THREE.PerspectiveCamera(36, 1, 0.1, 40);
+  sCam.position.set(0, 1.18, 3.55);
+  sCam.lookAt(0, 0.92, 0);
+  charStudioCamera = sCam;
+
+  // 3-point soft studio lighting
+  const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.95);
+  sScene.add(hemi);
+  const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.25);
+  keyLight.position.set(2.8, 4.2, 3.6);
+  sScene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.85);
+  rimLight.position.set(-3.2, 2.6, -2.8);
+  sScene.add(rimLight);
+  const fillLight = new THREE.DirectionalLight(0xfde68a, 0.35);
+  fillLight.position.set(-2.2, 1.2, 2.8);
+  sScene.add(fillLight);
+
+  // Pedestal turntable group
+  const tt = new THREE.Group();
+  sScene.add(tt);
+  charStudioTurntable = tt;
+
+  const baseGeo = new THREE.CylinderGeometry(0.95, 1.08, 0.16, 40);
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.18 });
+  const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+  baseMesh.position.y = -0.08;
+  tt.add(baseMesh);
+
+  const ringGeo = new THREE.CylinderGeometry(0.98, 0.98, 0.024, 48);
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.65,
+    roughness: 0.32,
+    metalness: 0.55
+  });
+  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+  ringMesh.position.y = -0.012;
+  tt.add(ringMesh);
+
+  // Character rig built with exact same Smooth Blocky factory (dedicated cloned material!)
+  const factory = (window.Priangan && window.Priangan.createPlayerCharacter) || (typeof createPlayerCharacter === 'function' ? createPlayerCharacter : null);
+  if (factory) {
+    const studioJacketMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.80, metalness: 0.02 });
+    charStudioRig = factory(studioJacketMat);
+    if (charStudioRig && charStudioRig.root) {
+      if (charStudioRig.shadowDisc) charStudioRig.shadowDisc.visible = false;
+      tt.add(charStudioRig.root);
+    }
+    if (charStudioDraft && typeof updateCharacterAppearance === 'function') {
+      updateCharacterAppearance(charStudioRig, buildStudioRigPayload(charStudioDraft));
+    }
+  }
+
+  resizeStudioViewport();
+}
+
+function resizeStudioViewport() {
+  if (!charStudioRenderer || !charStudioCamera || !charStudioCanvas) return;
+  const stage = charStudioCanvas.parentElement;
+  if (!stage) return;
+  const w = Math.max(200, stage.clientWidth || 640);
+  const h = Math.max(200, stage.clientHeight || 480);
+  charStudioRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  charStudioRenderer.setSize(w, h, false);
+  charStudioCamera.aspect = w / h;
+  charStudioCamera.updateProjectionMatrix();
+}
+
+function startStudioLoop() {
+  if (charStudioRafId !== null) return;
+  charStudioClockLast = performance.now();
+  const tick = (now) => {
+    if (!isCharStudioOpen) {
+      charStudioRafId = null;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - charStudioClockLast) / 1000));
+    charStudioClockLast = now;
+
+    // Smooth camera yaw & zoom damping
+    const lerp = 1 - Math.exp(-10 * dt);
+    charStudioYaw += (charStudioTargetYaw - charStudioYaw) * lerp;
+    charStudioZoom += (charStudioTargetZoom - charStudioZoom) * lerp;
+
+    if (charStudioTurntable) charStudioTurntable.rotation.y = charStudioYaw;
+    if (charStudioCamera) {
+      const lookY = 0.88 + Math.max(0, (3.55 - charStudioZoom) * 0.24);
+      charStudioCamera.position.set(0, lookY + 0.24, charStudioZoom);
+      charStudioCamera.lookAt(0, lookY, 0);
+    }
+
+    // Subtle idle breathing animation
+    if (charStudioRig && charStudioRig.torsoGroup) {
+      const t = now * 0.0022;
+      const breath = Math.sin(t) * 0.012;
+      charStudioRig.torsoGroup.position.y = (charStudioRig.baseTorsoY || 0.34) + breath;
+      if (charStudioRig.headGroup) charStudioRig.headGroup.rotation.y = Math.sin(t * 0.45) * 0.04;
+      if (charStudioRig.leftArm) charStudioRig.leftArm.rotation.z = 0.04 + Math.sin(t) * 0.015;
+      if (charStudioRig.rightArm) charStudioRig.rightArm.rotation.z = -0.04 - Math.sin(t) * 0.015;
+    }
+
+    if (charStudioRenderer && charStudioScene && charStudioCamera) {
+      charStudioRenderer.render(charStudioScene, charStudioCamera);
+    }
+    charStudioRafId = requestAnimationFrame(tick);
+  };
+  charStudioRafId = requestAnimationFrame(tick);
+}
+
+function stopStudioLoop() {
+  if (charStudioRafId !== null) {
+    cancelAnimationFrame(charStudioRafId);
+    charStudioRafId = null;
+  }
+}
+
+function applyDraftToStudioRig() {
+  if (!charStudioRig || !charStudioDraft) return;
+  if (typeof updateCharacterAppearance === 'function') {
+    updateCharacterAppearance(charStudioRig, buildStudioRigPayload(charStudioDraft));
+  }
+}
+
+function renderStudioTargetDropdown() {
+  const wrap = document.getElementById('cs-admin-target-wrap');
+  const sel = document.getElementById('cs-admin-target-select');
+  if (!wrap || !sel) return;
+  wrap.classList.toggle('is-visible', Boolean(isAdmin));
+  if (!isAdmin) return;
+  sel.innerHTML = '';
+  const selfOpt = document.createElement('option');
+  selfOpt.value = myPlayerId;
+  selfOpt.textContent = `${rpState.playerName || 'Saya'} (Diri Sendiri)`;
+  sel.appendChild(selfOpt);
+  onlinePlayersMap.forEach((pData, pid) => {
+    if (!pid || pid === myPlayerId) return;
+    const opt = document.createElement('option');
+    opt.value = pid;
+    opt.textContent = `${pData.name || 'Warga'} (${pData.job || 'Warga'})`;
+    sel.appendChild(opt);
+  });
+  sel.value = [...sel.options].some((o) => o.value === charStudioTargetUid) ? charStudioTargetUid : myPlayerId;
+}
+
+function loadStudioTarget(uid) {
+  const target = String(uid || myPlayerId || '');
+  charStudioTargetUid = (isAdmin && target) ? target : myPlayerId;
+  let source = rpState;
+  let label = rpState.playerName || 'Karakter Anda';
+  if (isAdmin && charStudioTargetUid && charStudioTargetUid !== myPlayerId) {
+    const pData = onlinePlayersMap.get(charStudioTargetUid);
+    if (pData) {
+      source = pData;
+      label = pData.name || 'Warga Online';
+    }
+  }
+  const subEl = document.getElementById('cs-panel-sub');
+  if (subEl) {
+    subEl.textContent = (isAdmin && charStudioTargetUid !== myPlayerId)
+      ? `Mode Admin Real-Time · Target: ${label}`
+      : `Target: ${label} · Perubahan tampil langsung di panggung 3D.`;
+  }
+  charStudioInitialSnapshot = cloneStudioState(source);
+  charStudioDraft = cloneStudioState(source);
+  applyDraftToStudioRig();
+  renderStudioUi();
+}
+
+function renderStudioUi() {
+  if (!charStudioDraft) return;
+  const app = charStudioDraft.appearance;
+  const gender = app.gender === 'female' ? 'female' : 'male';
+  const presetSet = (typeof FACE_PRESETS !== 'undefined' && FACE_PRESETS[gender]) || { eyeStyle: [], browStyle: [], mouthStyle: [], facialHair: [] };
+
+  // Highlight tabs
+  document.querySelectorAll('#cs-tabs .cs-tab-btn').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.csTab === charStudioTab);
+  });
+
+  // Render sub-tabs
+  const subEl = document.getElementById('cs-subtabs');
+  let subDefs = [];
+  if (charStudioTab === 'appearance') subDefs = [{ id: 'body', label: 'BODY' }, { id: 'hair', label: 'HAIR' }];
+  else if (charStudioTab === 'outfits') subDefs = [{ id: 'tops', label: 'TOPS' }, { id: 'bottoms', label: 'BOTTOMS' }, { id: 'shoes', label: 'SHOES' }];
+  else if (charStudioTab === 'accessories') subDefs = [{ id: 'glasses', label: 'GLASSES' }, { id: 'bags', label: 'BAGS' }, { id: 'hats', label: 'HATS' }];
+  if (subEl) {
+    if (subDefs.length && !subDefs.some((d) => d.id === charStudioSubTab)) charStudioSubTab = subDefs[0].id;
+    subEl.innerHTML = subDefs.map((d) => (
+      `<button type="button" class="cs-subtab-btn${charStudioSubTab === d.id ? ' is-active' : ''}" data-cs-subtab="${d.id}">${d.label}</button>`
+    )).join('');
+  }
+
+  const bodyEl = document.getElementById('cs-body');
+  if (!bodyEl) return;
+  bodyEl.innerHTML = '';
+
+  const addSection = (title, valueText = '') => {
+    const sec = document.createElement('div');
+    sec.className = 'cs-section';
+    const head = document.createElement('div');
+    head.className = 'cs-section-head';
+    head.innerHTML = `<span>${title}</span>${valueText ? `<span class="cs-section-val">${valueText}</span>` : ''}`;
+    sec.appendChild(head);
+    bodyEl.appendChild(sec);
+    return sec;
+  };
+
+  const applyGenderSwitch = (nextGender) => {
+    if (charStudioDraft.appearance.gender === nextGender) return;
+    // Reset eyeStyle, browStyle, mouthStyle ke 0 & facialHair ke 'none';
+    // Pertahankan hairStyle, hairColor, skinTone, headShape, dan glasses!
+    charStudioDraft.appearance = normalizeAppearance({
+      ...charStudioDraft.appearance,
+      gender: nextGender,
+      eyeStyle: 0,
+      browStyle: 0,
+      mouthStyle: 0,
+      facialHair: 'none',
+      headwear: 'none'
+    });
+    applyDraftToStudioRig();
+    renderStudioUi();
+  };
+
+  const appendGenderToggle = (sec) => {
+    const row = document.createElement('div');
+    row.className = 'cs-gender-row';
+    [
+      { id: 'male', label: 'Laki-Laki' },
+      { id: 'female', label: 'Perempuan' }
+    ].forEach((g) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cs-card' + (gender === g.id ? ' is-active' : '');
+      btn.innerHTML = `<span class="cs-card-label">${g.label}</span>`;
+      btn.addEventListener('click', () => applyGenderSwitch(g.id));
+      row.appendChild(btn);
+    });
+    sec.appendChild(row);
+  };
+
+  const appendSwatches = (sec, items, activeVal, getVal, getHex, getLabel, onPick) => {
+    const row = document.createElement('div');
+    row.className = 'cs-swatch-row';
+    items.forEach((it) => {
+      const val = getVal(it);
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'cs-swatch' + (String(activeVal).toLowerCase() === String(val).toLowerCase() ? ' is-active' : '');
+      sw.style.backgroundColor = getHex(it);
+      sw.title = getLabel(it);
+      sw.setAttribute('aria-label', getLabel(it));
+      sw.addEventListener('click', () => {
+        onPick(val);
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      row.appendChild(sw);
+    });
+    sec.appendChild(row);
+  };
+
+  if (charStudioTab === 'presets') {
+    const gSec = addSection('Gender', gender === 'female' ? 'Perempuan' : 'Laki-Laki');
+    appendGenderToggle(gSec);
+
+    const presets = (typeof CHARACTER_PRESETS !== 'undefined' && Array.isArray(CHARACTER_PRESETS)) ? CHARACTER_PRESETS : [];
+    const pSec = addSection('Starter Presets', `${presets.length} Gaya`);
+    const grid = document.createElement('div');
+    grid.className = 'cs-card-grid';
+    presets.forEach((pr) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'cs-card';
+      card.innerHTML = `
+        <span class="cs-card-icon">${studioSvgIcon('preset', pr.id)}</span>
+        <span class="cs-card-label">${pr.label}</span>
+        <span class="cs-card-sub">${pr.desc || ''}</span>
+        <span class="cs-preset-chips">
+          <span class="cs-preset-dot" style="background:${pr.topColor || '#1e3a8a'}"></span>
+          <span class="cs-preset-dot" style="background:${pr.bottomColor || '#18181b'}"></span>
+          <span class="cs-preset-dot" style="background:${pr.shoeColor || '#1e293b'}"></span>
+        </span>
+      `;
+      card.addEventListener('click', () => {
+        charStudioDraft = cloneStudioState({
+          appearance: { ...pr.appearance, headwear: 'none' },
+          outfitId: pr.outfitId,
+          bottomId: pr.bottomId,
+          hatType: 'none',
+          bagType: pr.bagType || 'none',
+          topColor: pr.topColor,
+          bottomColor: pr.bottomColor,
+          shoeColor: pr.shoeColor
+        });
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      grid.appendChild(card);
+    });
+    pSec.appendChild(grid);
+    return;
+  }
+
+  if (charStudioTab === 'appearance' && charStudioSubTab === 'body') {
+    const gSec = addSection('Gender', gender === 'female' ? 'Perempuan' : 'Laki-Laki');
+    appendGenderToggle(gSec);
+
+    const skins = typeof SKIN_TONES !== 'undefined' ? SKIN_TONES : [];
+    const activeSkin = skins.find((s) => s.id === app.skinTone);
+    const sSec = addSection('Warna Kulit', activeSkin ? activeSkin.label : app.skinTone);
+    appendSwatches(sSec, skins, app.skinTone, (s) => s.id, (s) => s.hex, (s) => s.label, (v) => {
+      charStudioDraft.appearance.skinTone = v;
+    });
+
+    const shapes = typeof HEAD_SHAPES !== 'undefined' ? HEAD_SHAPES : [];
+    const activeShape = shapes.find((h) => h.id === app.headShape);
+    const hSec = addSection('Bentuk Kepala', activeShape ? activeShape.label : app.headShape);
+    const hGrid = document.createElement('div');
+    hGrid.className = 'cs-card-grid cols-3';
+    shapes.forEach((h) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (app.headShape === h.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('head', h.id)}</span><span class="cs-card-label">${h.label}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.appearance.headShape = h.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      hGrid.appendChild(c);
+    });
+    hSec.appendChild(hGrid);
+
+    const eyeColors = typeof EYE_COLORS !== 'undefined' ? EYE_COLORS : [];
+    const activeEyeCol = eyeColors.find((e) => e.id === app.eyeColor);
+    const ecSec = addSection('Warna Mata', activeEyeCol ? activeEyeCol.label : app.eyeColor);
+    appendSwatches(ecSec, eyeColors, app.eyeColor, (e) => e.id, (e) => e.hex, (e) => e.label, (v) => {
+      charStudioDraft.appearance.eyeColor = v;
+    });
+
+    const eyeStyles = presetSet.eyeStyle || [];
+    const activeEye = eyeStyles.find((e) => e.id === Number(app.eyeStyle));
+    const eSec = addSection('Gaya Mata', activeEye ? activeEye.label : '');
+    const eGrid = document.createElement('div');
+    eGrid.className = 'cs-card-grid';
+    eyeStyles.forEach((es) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (Number(app.eyeStyle) === es.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('eye', es.id)}</span><span class="cs-card-label">${es.label}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.appearance.eyeStyle = es.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      eGrid.appendChild(c);
+    });
+    eSec.appendChild(eGrid);
+
+    const browStyles = presetSet.browStyle || [];
+    const activeBrow = browStyles.find((b) => b.id === Number(app.browStyle));
+    const bSec = addSection('Gaya Alis', activeBrow ? activeBrow.label : '');
+    const bGrid = document.createElement('div');
+    bGrid.className = 'cs-card-grid cols-3';
+    browStyles.forEach((bs) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (Number(app.browStyle) === bs.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('brow', bs.id)}</span><span class="cs-card-label">${bs.label}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.appearance.browStyle = bs.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      bGrid.appendChild(c);
+    });
+    bSec.appendChild(bGrid);
+
+    const mouthStyles = presetSet.mouthStyle || [];
+    const activeMouth = mouthStyles.find((m) => m.id === Number(app.mouthStyle));
+    const mSec = addSection('Gaya Mulut', activeMouth ? activeMouth.label : '');
+    const mGrid = document.createElement('div');
+    mGrid.className = 'cs-card-grid';
+    mouthStyles.forEach((ms) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (Number(app.mouthStyle) === ms.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('mouth', ms.id)}</span><span class="cs-card-label">${ms.label}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.appearance.mouthStyle = ms.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      mGrid.appendChild(c);
+    });
+    mSec.appendChild(mGrid);
+
+    // Facial hair disembunyikan total saat female
+    if (gender === 'male') {
+      const fhList = presetSet.facialHair || [];
+      const activeFh = fhList.find((f) => f.id === app.facialHair);
+      const fhSec = addSection('Kumis & Jenggot', activeFh ? activeFh.label : app.facialHair);
+      const fhGrid = document.createElement('div');
+      fhGrid.className = 'cs-card-grid';
+      fhList.forEach((fh) => {
+        const c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'cs-card' + (app.facialHair === fh.id ? ' is-active' : '');
+        c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('facialHair', fh.id)}</span><span class="cs-card-label">${fh.label}</span>`;
+        c.addEventListener('click', () => {
+          charStudioDraft.appearance.facialHair = fh.id;
+          applyDraftToStudioRig();
+          renderStudioUi();
+        });
+        fhGrid.appendChild(c);
+      });
+      fhSec.appendChild(fhGrid);
+    }
+    return;
+  }
+
+  if (charStudioTab === 'appearance' && charStudioSubTab === 'hair') {
+    const hairCols = typeof HAIR_COLORS !== 'undefined' ? HAIR_COLORS : [];
+    const activeHc = hairCols.find((h) => h.id === app.hairColor);
+    const hcSec = addSection('Warna Rambut', activeHc ? activeHc.label : app.hairColor);
+    appendSwatches(hcSec, hairCols, app.hairColor, (h) => h.id, (h) => h.hex, (h) => h.label, (v) => {
+      charStudioDraft.appearance.hairColor = v;
+    });
+
+    const hairOpts = typeof HAIR_OPTIONS !== 'undefined' ? HAIR_OPTIONS : [];
+    const activeHs = hairOpts.find((h) => h.id === app.hairStyle);
+    const hsSec = addSection('Model Rambut Unisex (14 Pilihan)', activeHs ? activeHs.name : app.hairStyle);
+    const hsGrid = document.createElement('div');
+    hsGrid.className = 'cs-card-grid';
+    hairOpts.forEach((h) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (app.hairStyle === h.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('hair', h.id)}</span><span class="cs-card-label">${h.name}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.appearance.hairStyle = h.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      hsGrid.appendChild(c);
+    });
+    hsSec.appendChild(hsGrid);
+    return;
+  }
+
+  if (charStudioTab === 'outfits' && charStudioSubTab === 'tops') {
+    const tops = typeof FASHION_TOPS !== 'undefined' ? FASHION_TOPS : [];
+    const tSec = addSection('Model Atasan', charStudioDraft.outfitId);
+    const tGrid = document.createElement('div');
+    tGrid.className = 'cs-card-grid';
+    tops.forEach((t) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (charStudioDraft.outfitId === t.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('top', t.id)}</span><span class="cs-card-label">${t.name}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.outfitId = t.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      tGrid.appendChild(c);
+    });
+    tSec.appendChild(tGrid);
+
+    const topCols = typeof STUDIO_TOP_COLORS !== 'undefined' ? STUDIO_TOP_COLORS : [];
+    const activeTc = topCols.find((x) => x.hex.toLowerCase() === charStudioDraft.topColor.toLowerCase());
+    const tcSec = addSection('Warna Baju', activeTc ? activeTc.label : charStudioDraft.topColor);
+    appendSwatches(tcSec, topCols, charStudioDraft.topColor, (x) => x.hex, (x) => x.hex, (x) => x.label, (v) => {
+      charStudioDraft.topColor = v;
+    });
+    return;
+  }
+
+  if (charStudioTab === 'outfits' && charStudioSubTab === 'bottoms') {
+    const bots = typeof FASHION_BOTTOMS !== 'undefined' ? FASHION_BOTTOMS : [];
+    const bSec = addSection('Model Bawahan', charStudioDraft.bottomId);
+    const bGrid = document.createElement('div');
+    bGrid.className = 'cs-card-grid';
+    bots.forEach((b) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (charStudioDraft.bottomId === b.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('bottom', b.id)}</span><span class="cs-card-label">${b.name}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.bottomId = b.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      bGrid.appendChild(c);
+    });
+    bSec.appendChild(bGrid);
+
+    const botCols = typeof STUDIO_BOTTOM_COLORS !== 'undefined' ? STUDIO_BOTTOM_COLORS : [];
+    const activeBc = botCols.find((x) => x.hex.toLowerCase() === charStudioDraft.bottomColor.toLowerCase());
+    const bcSec = addSection('Warna Bawahan', activeBc ? activeBc.label : charStudioDraft.bottomColor);
+    appendSwatches(bcSec, botCols, charStudioDraft.bottomColor, (x) => x.hex, (x) => x.hex, (x) => x.label, (v) => {
+      charStudioDraft.bottomColor = v;
+    });
+    return;
+  }
+
+  if (charStudioTab === 'outfits' && charStudioSubTab === 'shoes') {
+    const shoeCols = typeof SHOE_COLORS !== 'undefined' ? SHOE_COLORS : [];
+    const activeSc = shoeCols.find((x) => x.hex.toLowerCase() === charStudioDraft.shoeColor.toLowerCase());
+    const scSec = addSection('Warna Sepatu Sneakers', activeSc ? activeSc.label : charStudioDraft.shoeColor);
+    appendSwatches(scSec, shoeCols, charStudioDraft.shoeColor, (x) => x.hex, (x) => x.hex, (x) => x.label, (v) => {
+      charStudioDraft.shoeColor = v;
+    });
+    return;
+  }
+
+  if (charStudioTab === 'accessories' && charStudioSubTab === 'glasses') {
+    const glList = typeof GLASSES_OPTIONS !== 'undefined' ? GLASSES_OPTIONS : [];
+    const activeGl = glList.find((g) => g.id === app.glasses);
+    const glSec = addSection('Kacamata Blocky', activeGl ? activeGl.name : app.glasses);
+    const glGrid = document.createElement('div');
+    glGrid.className = 'cs-card-grid';
+    glList.forEach((g) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (app.glasses === g.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('glasses', g.id)}</span><span class="cs-card-label">${g.name}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.appearance.glasses = g.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      glGrid.appendChild(c);
+    });
+    glSec.appendChild(glGrid);
+    return;
+  }
+
+  if (charStudioTab === 'accessories' && charStudioSubTab === 'bags') {
+    const bags = typeof BAG_OPTIONS !== 'undefined' ? BAG_OPTIONS : [];
+    const bgSec = addSection('Tas & Ransel', charStudioDraft.bagType);
+    const bgGrid = document.createElement('div');
+    bgGrid.className = 'cs-card-grid';
+    bags.forEach((b) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (charStudioDraft.bagType === b.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('bag', b.id)}</span><span class="cs-card-label">${b.name}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.bagType = b.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      bgGrid.appendChild(c);
+    });
+    bgSec.appendChild(bgGrid);
+    return;
+  }
+
+  if (charStudioTab === 'accessories' && charStudioSubTab === 'hats') {
+    const hats = typeof FASHION_HATS !== 'undefined' ? FASHION_HATS : [];
+    const htSec = addSection('Topi & Helm', charStudioDraft.hatType);
+    const htGrid = document.createElement('div');
+    htGrid.className = 'cs-card-grid';
+    hats.forEach((h) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'cs-card' + (charStudioDraft.hatType === h.id ? ' is-active' : '');
+      c.innerHTML = `<span class="cs-card-icon">${studioSvgIcon('hat', h.id)}</span><span class="cs-card-label">${h.name}</span>`;
+      c.addEventListener('click', () => {
+        charStudioDraft.hatType = h.id;
+        applyDraftToStudioRig();
+        renderStudioUi();
+      });
+      htGrid.appendChild(c);
+    });
+    htSec.appendChild(htGrid);
+  }
+}
+
+function confirmCharacterStudio() {
+  if (!charStudioDraft) {
+    closeCharacterStudio();
+    return;
+  }
+  const payload = buildStudioRigPayload(charStudioDraft);
+  if (isAdmin && charStudioTargetUid && charStudioTargetUid !== myPlayerId) {
+    const fn = (window.Priangan && window.Priangan.adminApplyCharacterToPlayer) || (typeof adminApplyCharacterToPlayer === 'function' ? adminApplyCharacterToPlayer : null);
+    if (fn && fn(charStudioTargetUid, payload)) {
+      const pName = (onlinePlayersMap.get(charStudioTargetUid) || {}).name || 'Pemain';
+      showToast(`Karakter ${pName} berhasil diperbarui real-time (Admin)!`);
+    } else {
+      showToast('Gagal menyimpan perubahan karakter pemain.', true);
+    }
+    closeCharacterStudio();
+    return;
+  }
+
+  Object.assign(rpState, payload);
+  if (player && typeof updateCharacterAppearance === 'function') {
+    updateCharacterAppearance(player, rpState);
+  }
+  if (typeof saveRpState === 'function') saveRpState(true);
+  if (typeof syncLocalPlayer === 'function') syncLocalPlayer(performance.now(), true);
+  showToast('Penampilan karakter berhasil disimpan!');
+  closeCharacterStudio();
+}
+
+function openCharacterStudio(opts = {}) {
+  mountCharacterStudioDom();
+  if (!charStudioEl) return;
+  if (activeModal) closeModal();
+  if (typeof closeHudMenuDrawer === 'function') closeHudMenuDrawer();
+  if (typeof isPhoneOpen !== 'undefined' && isPhoneOpen) setPrianganPhoneOpen(false);
+  if (typeof isWalkieOpen !== 'undefined' && isWalkieOpen) toggleWalkiePanel(false);
+  if (document.pointerLockElement === canvas && document.exitPointerLock) {
+    try { document.exitPointerLock(); } catch {}
+  }
+  for (const k in keys) keys[k] = false;
+  if (typeof resetTouchInputs === 'function') resetTouchInputs();
+
+  isCharStudioOpen = true;
+  document.body.classList.add('has-active-modal');
+  charStudioEl.classList.add('is-open');
+  charStudioTab = opts.tab || 'presets';
+  charStudioSubTab = opts.subTab || '';
+  charStudioYaw = 0.22;
+  charStudioTargetYaw = 0.22;
+  charStudioZoom = 3.55;
+  charStudioTargetZoom = 3.55;
+
+  charStudioTargetUid = (isAdmin && opts.targetUid) ? opts.targetUid : myPlayerId;
+  renderStudioTargetDropdown();
+  loadStudioTarget(charStudioTargetUid);
+  initStudioScene();
+  resizeStudioViewport();
+  applyDraftToStudioRig();
+
+  if (!charStudioResizeBound) {
+    charStudioResizeBound = () => { if (isCharStudioOpen) resizeStudioViewport(); };
+    window.addEventListener('resize', charStudioResizeBound);
+  }
+  startStudioLoop();
+}
+
+function closeCharacterStudio() {
+  if (!isCharStudioOpen) return;
+  isCharStudioOpen = false;
+  stopStudioLoop();
+  charStudioDragging = false;
+  charStudioActivePointers.clear();
+  charStudioPinchDist = null;
+  if (charStudioEl) charStudioEl.classList.remove('is-open');
+  if (!activeModal) document.body.classList.remove('has-active-modal');
+  if (pointerHintEl) pointerHintEl.classList.toggle('is-hidden', isMobileTouchMode || isPointerLocked || !hasEnteredGame || isChatOpen || Boolean(activeModal));
+  if (crosshairEl) crosshairEl.classList.toggle('is-visible', !isMobileTouchMode && isPointerLocked && hasEnteredGame && !isChatOpen && !activeModal);
+}
+
+// =========================================================================
+// 12. MENU PENGATURAN GRAFIS CEPAT (IKON GERIGI DI HUD — LOW / MED / HIGH)
+// =========================================================================
+let hudGraphicsBtnEl = null;
+let hudGraphicsPopoverEl = null;
+let isHudGraphicsOpen = false;
+
+function syncHudGraphicsPopover() {
+  const currentQ = QUALITY_PRESETS[gameSettings.quality] ? gameSettings.quality : 'medium';
+  const labelMap = { low: 'LOW', medium: 'MED', high: 'HIGH' };
+  const badge = document.getElementById('hud-gfx-badge');
+  if (badge) badge.textContent = labelMap[currentQ] || 'MED';
+  if (hudGraphicsPopoverEl) {
+    hudGraphicsPopoverEl.querySelectorAll('[data-gfx-quality]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.gfxQuality === currentQ);
+      btn.setAttribute('aria-pressed', String(btn.dataset.gfxQuality === currentQ));
+    });
+  }
+}
+
+function setHudGraphicsOpen(nextOpen) {
+  isHudGraphicsOpen = Boolean(nextOpen);
+  if (hudGraphicsPopoverEl) hudGraphicsPopoverEl.classList.toggle('is-open', isHudGraphicsOpen);
+  if (hudGraphicsBtnEl) hudGraphicsBtnEl.setAttribute('aria-expanded', String(isHudGraphicsOpen));
+}
+
+function injectHudGraphicsButton() {
+  if (document.getElementById('hud-graphics-btn')) {
+    hudGraphicsBtnEl = document.getElementById('hud-graphics-btn');
+    hudGraphicsPopoverEl = document.getElementById('hud-graphics-popover');
+    syncHudGraphicsPopover();
+    return;
+  }
+  const topRow = document.querySelector('.hud-top-left-row');
+  if (!topRow) return;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'hud-graphics-wrap';
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'hud-graphics-btn';
+  btn.className = 'hud-icon-pill-btn hud-graphics-btn';
+  btn.title = 'Pengaturan Grafis (Low / Medium / High)';
+  btn.setAttribute('aria-label', 'Pengaturan Grafis');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg><span id="hud-gfx-badge">MED</span>';
+
+  const pop = document.createElement('div');
+  pop.id = 'hud-graphics-popover';
+  pop.className = 'hud-graphics-popover';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Pilih Kualitas Grafis');
+  pop.innerHTML = `
+    <div class="gfx-pop-head">
+      <div class="gfx-pop-title">Pengaturan Grafis</div>
+      <button type="button" class="gfx-pop-close" id="gfx-pop-close" aria-label="Tutup">✕</button>
+    </div>
+    <div class="gfx-pop-list">
+      <button type="button" class="gfx-opt-btn" data-gfx-quality="low">
+        <span class="gfx-opt-name">Low</span>
+        <span class="gfx-opt-meta">Pixel 1x · Blob Shadow · Kabut Dekat</span>
+      </button>
+      <button type="button" class="gfx-opt-btn" data-gfx-quality="medium">
+        <span class="gfx-opt-name">Medium</span>
+        <span class="gfx-opt-meta">Pixel 1.25x · Shadow 1024 · Jarak Sedang</span>
+      </button>
+      <button type="button" class="gfx-opt-btn" data-gfx-quality="high">
+        <span class="gfx-opt-name">High</span>
+        <span class="gfx-opt-meta">Pixel 1.5x · Shadow 2048 Soft · Jarak Penuh</span>
+      </button>
+    </div>
+    <button type="button" class="gfx-pop-more" id="gfx-pop-more">Semua Pengaturan…</button>
+  `;
+
+  wrap.appendChild(btn);
+  wrap.appendChild(pop);
+  topRow.appendChild(wrap);
+  hudGraphicsBtnEl = btn;
+  hudGraphicsPopoverEl = pop;
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setHudGraphicsOpen(!isHudGraphicsOpen);
+  });
+  pop.addEventListener('click', (e) => e.stopPropagation());
+  pop.querySelector('#gfx-pop-close').addEventListener('click', () => setHudGraphicsOpen(false));
+  pop.querySelector('#gfx-pop-more').addEventListener('click', () => {
+    setHudGraphicsOpen(false);
+    openModal('settings');
+  });
+  pop.querySelectorAll('[data-gfx-quality]').forEach((qBtn) => {
+    qBtn.addEventListener('click', () => {
+      const q = qBtn.dataset.gfxQuality;
+      if (!QUALITY_PRESETS[q]) return;
+      gameSettings.quality = q;
+      applyGameSettings();
+      const label = q === 'low' ? 'Low (Hemat Daya)' : (q === 'high' ? 'High (Detail Penuh)' : 'Medium (Seimbang)');
+      showToast(`Grafis diubah ke ${label}.`);
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (isHudGraphicsOpen && !wrap.contains(e.target)) {
+      setHudGraphicsOpen(false);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && isHudGraphicsOpen) {
+      setHudGraphicsOpen(false);
+    }
+  });
+
+  syncHudGraphicsPopover();
+}
+
 Object.defineProperties(window.Priangan, {
-  peer: { get: () => voicePeerInstance, configurable: true },
-  voicePeer: { get: () => voicePeerInstance, configurable: true },
-  radioPeer: { get: () => radioPeerInstance, configurable: true },
-  voicePeers: { get: () => voicePeers, configurable: true },
-  radioPeers: { get: () => radioPeers, configurable: true },
+
   activeModal: { get: () => activeModal, set: (v) => { activeModal = v; }, configurable: true },
   keys: { get: () => keys, configurable: true },
-  isMobileTouchMode: { get: () => isMobileTouchMode, configurable: true }
+  isMobileTouchMode: { get: () => isMobileTouchMode, configurable: true },
+  isCharStudioOpen: { get: () => isCharStudioOpen, configurable: true }
 });
 Object.assign(window.Priangan, {
   initVoiceAndUi,
@@ -10236,6 +10760,8 @@ Object.assign(window.Priangan, {
   showToast,
   openModal,
   closeModal,
+  openCharacterStudio,
+  closeCharacterStudio,
   appendChatMessage,
   refreshPlayerListUI,
   renderPrianganPhoneBody,
@@ -10253,4 +10779,544 @@ Object.assign(window.Priangan, {
   renderOrgModal,
   renderBalaiKotaModal,
   renderHouseModal
+});
+
+
+// Ekspos fungsi UI & kontrol penting ke window & window.Priangan
+Object.assign(window.Priangan, {
+  mountPrianganUI,
+  initUI: initVoiceAndUi
+});
+function mountDealerModalDom() {
+  if (document.getElementById('dealer-modal')) return;
+  const overlay = document.createElement('div');
+  overlay.id = 'dealer-modal';
+  overlay.className = 'dealer-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Dealer & Garasi Kendaraan');
+  overlay.innerHTML = `
+    <div class="dealer-panel">
+      <div class="dealer-head">
+        <div>
+          <div class="dealer-title">Showroom Dealer &amp; Garasi Pribadi</div>
+          <div class="dealer-subtitle" id="dealer-active-summary">Pilih kendaraan Smooth Blocky atau kelola garasi Anda</div>
+        </div>
+        <div class="dealer-head-right">
+          <div class="dealer-cash-chip" id="dealer-cash-val">Rp 0</div>
+          <button type="button" class="dealer-close-btn" id="dealer-close-btn" aria-label="Tutup Showroom">✕</button>
+        </div>
+      </div>
+      <div class="dealer-garage-bar" id="dealer-garage-bar"></div>
+      <div class="dealer-cat-tabs" id="dealer-category-tabs"></div>
+      <div class="dealer-vehicle-grid" id="dealer-vehicle-grid"></div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  const closeBtn = overlay.querySelector('#dealer-close-btn');
+  if (closeBtn) closeBtn.addEventListener('click', () => closeModal());
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closeModal();
+  });
+}
+
+function mountFloatingAnnouncementBannerDom() {
+  if (!annBannerEl) {
+    annBannerEl = document.getElementById('ann-banner');
+  }
+  if (!annBannerEl || annBannerEl.dataset.popupReady === '1') return;
+  annBannerEl.dataset.popupReady = '1';
+  annBannerEl.innerHTML = `
+    <div class="ann-popup-row">
+      <div class="ann-popup-clickable" id="ann-popup-clickable" role="button" tabindex="0" title="Klik untuk membuka arsip Papan Pengumuman">
+        <div class="ann-popup-icon" aria-hidden="true">📢</div>
+        <div class="ann-popup-body">
+          <div class="ann-popup-meta">
+            <span class="ann-popup-badge">[PENGUMUMAN]</span>
+            <span class="ann-popup-sender" id="ann-popup-sender">Oleh: Admin</span>
+          </div>
+          <div class="ann-title" id="ann-title"></div>
+          <div class="ann-text" id="ann-text"></div>
+          <div class="ann-popup-hint">Klik untuk membuka arsip Papan Pengumuman</div>
+        </div>
+      </div>
+      <button type="button" class="ann-close-btn" id="ann-close-btn" aria-label="Tutup pengumuman" title="Tutup">✕</button>
+    </div>
+    <div class="ann-progress-bar" aria-hidden="true">
+      <div class="ann-progress-fill" id="ann-progress-fill"></div>
+    </div>
+  `;
+
+  annTitleEl = annBannerEl.querySelector('#ann-title');
+  annTextEl = annBannerEl.querySelector('#ann-text');
+
+  const closeBtn = annBannerEl.querySelector('#ann-close-btn');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideServerAnnouncement();
+    });
+  }
+
+  const clickable = annBannerEl.querySelector('#ann-popup-clickable');
+  if (clickable) {
+    const openArchive = (e) => {
+      e.stopPropagation();
+      hideServerAnnouncement();
+      openModal('noticeboard');
+    };
+    clickable.addEventListener('click', openArchive);
+    clickable.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        openArchive(e);
+      }
+    });
+  }
+}
+
+function injectAnnouncementHudButtons() {
+  const topRow = document.querySelector('.hud-top-left-row');
+  if (!topRow) return;
+
+  // Tombol kecil arsip Papan Pengumuman untuk semua warga
+  if (!document.getElementById('hud-noticeboard-btn')) {
+    const boardBtn = document.createElement('button');
+    boardBtn.type = 'button';
+    boardBtn.id = 'hud-noticeboard-btn';
+    boardBtn.className = 'hud-icon-pill-btn hud-ann-btn';
+    boardBtn.title = 'Arsip Papan Pengumuman Kota';
+    boardBtn.setAttribute('aria-label', 'Buka Papan Pengumuman Kota');
+    boardBtn.innerHTML = '<span aria-hidden="true">📋</span><span>Info</span>';
+    boardBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (activeModal === 'noticeboard') closeModal();
+      else openModal('noticeboard');
+    });
+    topRow.appendChild(boardBtn);
+  }
+
+  // Tombol ikon Megafon khusus Admin untuk langsung mengirim Pengumuman Baru
+  if (!document.getElementById('hud-admin-megafon-btn')) {
+    const megafonBtn = document.createElement('button');
+    megafonBtn.type = 'button';
+    megafonBtn.id = 'hud-admin-megafon-btn';
+    megafonBtn.className = 'hud-icon-pill-btn hud-admin-megafon-btn' + (isAdmin ? ' is-admin' : '');
+    megafonBtn.title = 'Kirim Pengumuman Resmi (Khusus Admin)';
+    megafonBtn.setAttribute('aria-label', 'Kirim Pengumuman Resmi');
+    megafonBtn.innerHTML = '<span aria-hidden="true">📢</span><span>Umumkan</span>';
+    megafonBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!isAdmin) return;
+      openModal('noticeboard', { focusComposer: true });
+    });
+    topRow.appendChild(megafonBtn);
+  }
+}
+
+function mountAnnouncementFeedHeaderDom() {
+  // Tidak digunakan lagi: diganti Pop-Up Banner & tombol HUD
+}
+
+let activeNoticeboardTab = 'archive';
+
+function resetNoticeboardForm() {
+  const titleEl = document.getElementById('nb-title-input');
+  const bodyEl = document.getElementById('nb-body-input');
+  const countEl = document.getElementById('nb-char-count');
+  if (titleEl) titleEl.value = '';
+  if (bodyEl) bodyEl.value = '';
+  if (countEl) countEl.textContent = '0/500';
+}
+
+function setNoticeboardTab(tab) {
+  const next = (tab === 'compose' && isAdmin) ? 'compose' : 'archive';
+  activeNoticeboardTab = next;
+  const tabArchiveBtn = document.getElementById('nb-tab-archive');
+  const tabComposeBtn = document.getElementById('nb-tab-compose');
+  const paneArchive = document.getElementById('nb-pane-archive');
+  const paneCompose = document.getElementById('nb-pane-compose');
+  if (tabArchiveBtn) tabArchiveBtn.classList.toggle('is-active', next === 'archive');
+  if (tabComposeBtn) tabComposeBtn.classList.toggle('is-active', next === 'compose');
+  if (paneArchive) paneArchive.classList.toggle('is-active', next === 'archive');
+  if (paneCompose) paneCompose.classList.toggle('is-active', next === 'compose');
+}
+
+function setNoticeboardModalVisible(isVisible) {
+  if (isVisible && !document.getElementById('noticeboard-modal')) {
+    mountNoticeboardModalDom();
+  }
+  const el = document.getElementById('noticeboard-modal');
+  const touchLayer = document.getElementById('touch-controls-layer');
+
+  if (isVisible) {
+    if (el) {
+      el.classList.remove('hidden');
+      el.classList.add('open', 'is-open');
+      el.style.display = 'flex';
+      el.style.pointerEvents = 'auto';
+      el.style.zIndex = '2000';
+      el.setAttribute('aria-hidden', 'false');
+    }
+    document.body.classList.add('has-noticeboard-open');
+    if (touchLayer) {
+      touchLayer.style.display = 'none';
+      touchLayer.style.pointerEvents = 'none';
+    }
+  } else {
+    if (el) {
+      el.classList.remove('open', 'is-open');
+      el.classList.add('hidden');
+      el.style.display = 'none';
+      el.style.pointerEvents = 'none';
+      el.setAttribute('aria-hidden', 'true');
+    }
+    document.body.classList.remove('has-noticeboard-open');
+    if (touchLayer) {
+      touchLayer.style.display = '';
+      touchLayer.style.pointerEvents = '';
+    }
+  }
+}
+
+function mountNoticeboardModalDom() {
+  if (document.getElementById('noticeboard-modal')) return;
+  const overlay = document.createElement('div');
+  overlay.id = 'noticeboard-modal';
+  overlay.className = 'modal-backdrop hidden';
+  overlay.style.display = 'none';
+  overlay.style.pointerEvents = 'none';
+  overlay.style.zIndex = '2000';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-hidden', 'true');
+  overlay.setAttribute('aria-label', 'Papan Pengumuman Kota Priangan Baru');
+  overlay.innerHTML = `
+    <div class="modal-card noticeboard-card">
+      <div class="modal-head">
+        <div>
+          <h2 class="modal-title">📢 Papan Pengumuman Kota</h2>
+          <div class="noticeboard-sub" id="nb-subtitle">Arsip 20 pengumuman resmi terbaru dari Admin</div>
+        </div>
+        <button type="button" class="modal-close" id="nb-close-btn" aria-label="Tutup Papan Pengumuman">✕</button>
+      </div>
+      <div class="noticeboard-tabs" id="nb-tabs" role="tablist">
+        <button type="button" class="noticeboard-tab-btn is-active" id="nb-tab-archive" role="tab">📋 Arsip Pengumuman</button>
+        <button type="button" class="noticeboard-tab-btn" id="nb-tab-compose" role="tab">➕ Buat Pengumuman</button>
+      </div>
+      <div class="noticeboard-pane is-active" id="nb-pane-archive" role="tabpanel">
+        <div class="noticeboard-list" id="nb-list"></div>
+      </div>
+      <div class="noticeboard-pane" id="nb-pane-compose" role="tabpanel">
+        <div class="noticeboard-composer" id="nb-composer">
+          <div class="noticeboard-field">
+            <div class="noticeboard-label-row">
+              <label for="nb-title-input">Judul Pengumuman</label>
+              <span class="noticeboard-char-count">Opsional</span>
+            </div>
+            <input type="text" class="noticeboard-input" id="nb-title-input" maxlength="80" placeholder="Contoh: Event Balap Malam / Pemeliharaan Kota..." />
+          </div>
+          <div class="noticeboard-field">
+            <div class="noticeboard-label-row">
+              <label for="nb-body-input">Isi Pengumuman</label>
+              <span class="noticeboard-char-count" id="nb-char-count">0/500</span>
+            </div>
+            <textarea class="noticeboard-textarea" id="nb-body-input" maxlength="500" placeholder="Tulis pesan resmi yang akan tampil sebagai pop-up di layar seluruh warga online..."></textarea>
+          </div>
+          <div class="noticeboard-actions">
+            <button type="button" class="noticeboard-reset-btn" id="nb-reset-btn">Bersihkan</button>
+            <button type="button" class="noticeboard-publish-btn" id="nb-publish-btn">Publikasikan Pengumuman</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  const closeBtn = overlay.querySelector('#nb-close-btn');
+  if (closeBtn) closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeModal();
+  });
+  overlay.addEventListener('pointerdown', (e) => {
+    overlay._backdropDownTarget = e.target;
+  });
+  overlay.addEventListener('click', (e) => {
+    const startedOnBackdrop = overlay._backdropDownTarget === undefined || overlay._backdropDownTarget === overlay;
+    overlay._backdropDownTarget = null;
+    if (e.target === overlay && startedOnBackdrop) closeModal();
+  });
+  const nbCard = overlay.querySelector('.noticeboard-card');
+  if (nbCard) {
+    ['pointerdown', 'touchstart', 'wheel'].forEach((ev) => {
+      nbCard.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    });
+  }
+
+  const tabArchiveBtn = overlay.querySelector('#nb-tab-archive');
+  const tabComposeBtn = overlay.querySelector('#nb-tab-compose');
+  if (tabArchiveBtn) tabArchiveBtn.addEventListener('click', () => setNoticeboardTab('archive'));
+  if (tabComposeBtn) tabComposeBtn.addEventListener('click', () => setNoticeboardTab('compose'));
+
+  const bodyInput = overlay.querySelector('#nb-body-input');
+  const countEl = overlay.querySelector('#nb-char-count');
+  if (bodyInput && countEl) {
+    bodyInput.addEventListener('input', () => {
+      countEl.textContent = `${bodyInput.value.length}/500`;
+    });
+  }
+
+  const resetBtn = overlay.querySelector('#nb-reset-btn');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      resetNoticeboardForm();
+      if (bodyInput) bodyInput.focus();
+    });
+  }
+
+  const publishBtn = overlay.querySelector('#nb-publish-btn');
+  if (publishBtn) {
+    publishBtn.addEventListener('click', async () => {
+      if (!isAdmin) {
+        showToast('Hanya Admin yang dapat membuat pengumuman.', true);
+        return;
+      }
+      const titleEl = document.getElementById('nb-title-input');
+      const bodyEl = document.getElementById('nb-body-input');
+      const titleVal = titleEl ? titleEl.value.trim() : '';
+      const bodyVal = bodyEl ? bodyEl.value.trim() : '';
+      if (!bodyVal) {
+        showToast('Isi pengumuman wajib diisi.', true);
+        if (bodyEl) bodyEl.focus();
+        return;
+      }
+      publishBtn.disabled = true;
+      publishBtn.textContent = 'Mengirim...';
+      try {
+        const res = (window.Priangan && typeof window.Priangan.publishCityAnnouncement === 'function')
+          ? await window.Priangan.publishCityAnnouncement({ title: titleVal, text: bodyVal })
+          : { ok: false };
+        if (res && res.ok) {
+          resetNoticeboardForm();
+          closeModal();
+        }
+      } finally {
+        publishBtn.disabled = false;
+        publishBtn.textContent = 'Publikasikan Pengumuman';
+      }
+    });
+  }
+}
+
+function renderNoticeboardModal() {
+  const tabsEl = document.getElementById('nb-tabs');
+  const tabArchiveBtn = document.getElementById('nb-tab-archive');
+  const subEl = document.getElementById('nb-subtitle');
+  const listEl = document.getElementById('nb-list');
+  const items = (window.Priangan && Array.isArray(window.Priangan.announcementsList))
+    ? window.Priangan.announcementsList
+    : [];
+
+  if (tabsEl) {
+    tabsEl.classList.toggle('is-visible', Boolean(isAdmin));
+  }
+  if (tabArchiveBtn) {
+    tabArchiveBtn.textContent = `📋 Arsip Pengumuman (${items.length}/20)`;
+  }
+  if (subEl) {
+    subEl.textContent = isAdmin
+      ? 'Kelola arsip atau publikasikan pengumuman resmi ke seluruh warga'
+      : `Arsip ${items.length} pengumuman resmi terbaru dari Admin`;
+  }
+  setNoticeboardTab(isAdmin ? activeNoticeboardTab : 'archive');
+
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'noticeboard-empty';
+    empty.textContent = 'Belum ada pengumuman resmi dari Admin Kota saat ini.';
+    listEl.appendChild(empty);
+    return;
+  }
+
+  items.forEach((item) => {
+    const card = document.createElement('article');
+    card.className = 'noticeboard-item';
+
+    const head = document.createElement('div');
+    head.className = 'noticeboard-item-head';
+
+    const titleWrap = document.createElement('div');
+    const badge = document.createElement('span');
+    badge.className = 'ann-msg-badge';
+    badge.textContent = '[PENGUMUMAN]';
+    titleWrap.appendChild(badge);
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'noticeboard-item-title';
+    titleSpan.textContent = item.title || 'Pengumuman Resmi Kota';
+    titleWrap.appendChild(titleSpan);
+    head.appendChild(titleWrap);
+
+    if (isAdmin) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'noticeboard-del-btn';
+      delBtn.textContent = 'Hapus';
+      delBtn.addEventListener('click', async () => {
+        if (!isAdmin) return;
+        delBtn.disabled = true;
+        try {
+          if (window.Priangan && typeof window.Priangan.deleteCityAnnouncement === 'function') {
+            await window.Priangan.deleteCityAnnouncement(item.id);
+          }
+        } finally {
+          delBtn.disabled = false;
+        }
+      });
+      head.appendChild(delBtn);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'noticeboard-item-body';
+    body.textContent = item.text || '';
+
+    const meta = document.createElement('div');
+    meta.className = 'noticeboard-item-meta';
+    const senderSpan = document.createElement('span');
+    senderSpan.textContent = `Oleh: ${item.adminName || 'Admin'}`;
+    const timeSpan = document.createElement('span');
+    timeSpan.textContent = (window.Priangan && typeof window.Priangan.formatAnnouncementTime === 'function')
+      ? window.Priangan.formatAnnouncementTime(item.createdAt, true)
+      : '';
+    meta.append(senderSpan, timeSpan);
+
+    card.append(head, body, meta);
+    listEl.appendChild(card);
+  });
+}
+
+window.renderNoticeboardModal = renderNoticeboardModal;
+window.clearAnnouncementFeedDom = clearAnnouncementFeedDom;
+
+function mountDrivingHudDom() {
+  if (!document.getElementById('driving-hud-panel')) {
+    const hud = document.createElement('div');
+    hud.id = 'driving-hud-panel';
+    hud.className = 'driving-hud-panel';
+    hud.setAttribute('aria-live', 'off');
+    hud.innerHTML = `
+      <div class="drv-hud-top">
+        <div class="drv-speed-group">
+          <span class="drv-speed-val" id="drv-speed-val">0</span>
+          <span class="drv-speed-unit">KM/H</span>
+        </div>
+        <div class="drv-indicators">
+          <span class="drv-ind" id="drv-ind-cam" title="Sudut Kamera [V]">DEKAT</span>
+          <span class="drv-ind" id="drv-ind-light" title="Lampu Depan [L]">💡</span>
+          <span class="drv-ind" id="drv-ind-brake" title="Rem [S]">REM</span>
+          <span class="drv-ind" id="drv-ind-hand" title="Rem Tangan [Space]">P</span>
+          <span class="drv-ind" id="drv-ind-lock" title="Kunci">🔓</span>
+        </div>
+      </div>
+      <div class="drv-veh-name" id="drv-veh-name">Kendaraan</div>
+      <div class="drv-key-hints">W/S Gas·Rem · A/D Belok · Space P · L Lampu · H Klakson · V Cam · F Turun</div>
+    `;
+    document.body.appendChild(hud);
+  }
+
+  if (!document.getElementById('mobile-driving-controls')) {
+    const m = document.createElement('div');
+    m.id = 'mobile-driving-controls';
+    m.className = 'mobile-driving-controls';
+    m.innerHTML = `
+      <div class="mdrv-steer-pad">
+        <button type="button" class="mdrv-btn mdrv-steer" id="mdrv-btn-left" aria-label="Belok Kiri">◀</button>
+        <button type="button" class="mdrv-btn mdrv-steer" id="mdrv-btn-right" aria-label="Belok Kanan">▶</button>
+      </div>
+      <div class="mdrv-right-pad">
+        <div class="mdrv-util-row">
+          <button type="button" class="mdrv-btn mdrv-util" id="mdrv-btn-cam" aria-label="Ganti Kamera">🎥</button>
+          <button type="button" class="mdrv-btn mdrv-util" id="mdrv-btn-horn" aria-label="Klakson">📣</button>
+          <button type="button" class="mdrv-btn mdrv-util" id="mdrv-btn-light" aria-label="Lampu">💡</button>
+          <button type="button" class="mdrv-btn mdrv-util is-exit" id="mdrv-btn-exit" aria-label="Turun">Turun</button>
+        </div>
+        <div class="mdrv-pedal-row">
+          <button type="button" class="mdrv-btn mdrv-pedal-hand" id="mdrv-btn-hand" aria-label="Rem Tangan">P</button>
+          <button type="button" class="mdrv-btn mdrv-pedal-brake" id="mdrv-btn-brake" aria-label="Rem Mundur">REM</button>
+          <button type="button" class="mdrv-btn mdrv-pedal-gas" id="mdrv-btn-gas" aria-label="Gas">GAS</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(m);
+
+    const bindHold = (id, action) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      const setState = (on, e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        btn.classList.toggle('is-pressed', on);
+        if (typeof setDriveTouchControl === 'function') setDriveTouchControl(action, on);
+      };
+      btn.addEventListener('pointerdown', (e) => setState(true, e));
+      btn.addEventListener('pointerup', (e) => setState(false, e));
+      btn.addEventListener('pointercancel', (e) => setState(false, e));
+      btn.addEventListener('pointerleave', (e) => setState(false, e));
+    };
+    bindHold('mdrv-btn-left', 'left');
+    bindHold('mdrv-btn-right', 'right');
+    bindHold('mdrv-btn-gas', 'gas');
+    bindHold('mdrv-btn-brake', 'brake');
+    bindHold('mdrv-btn-hand', 'handbrake');
+
+    const camBtn = document.getElementById('mdrv-btn-cam');
+    if (camBtn) camBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (typeof window.cycleDriveCameraMode === 'function') window.cycleDriveCameraMode();
+    });
+    const hornBtn = document.getElementById('mdrv-btn-horn');
+    if (hornBtn) hornBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (typeof playVehicleHorn === 'function') playVehicleHorn();
+    });
+    const lightBtn = document.getElementById('mdrv-btn-light');
+    if (lightBtn) lightBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (typeof toggleLocalHeadlights === 'function') toggleLocalHeadlights();
+    });
+    const exitBtn = document.getElementById('mdrv-btn-exit');
+    if (exitBtn) exitBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      toggleScooterMount();
+      updateTouchButtonLabels();
+    });
+  }
+}
+
+Object.assign(window, {
+  mountPrianganUI,
+  mountDealerModalDom,
+  mountDrivingHudDom,
+  openModal,
+  closeModal,
+  openCharacterStudio,
+  closeCharacterStudio,
+  showToast,
+  updateRpHud,
+  togglePrianganPhone,
+  setPrianganPhoneOpen,
+  toggleWalkiePanel,
+  dismissNewbieGuide,
+  closeResignConfirmModal,
+  refreshPlayerListUI,
+  renderAdminPanel,
+  renderOrgModal,
+  renderGpsModal,
+  renderPublicInfoModal,
+  renderSettingsModal,
+  toggleChatVisibility,
+  toggleHudVisibility,
+  toggleTouchModeQuick: typeof toggleTouchModeQuick === 'function' ? toggleTouchModeQuick : undefined
 });

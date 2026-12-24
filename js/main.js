@@ -9,6 +9,161 @@ let _moveDir = null;
 let _camTarget = null;
 let _camDesiredPos = null;
 let _lookAtPos = null;
+let _camRaycaster = null;
+let _camRayDir = null;
+let _camRayPos = null;
+let _driveCamMode = 'close'; // 'close' | 'far' | 'hood'
+let _allSolidWorldMeshes = null;
+let _nearbyCamColliders = [];
+let _camColCacheX = 9999;
+let _camColCacheZ = 9999;
+let _camColLastMs = 0;
+let _isCamClippedLast = false;
+let _lastPosSyncTimer = 0;
+let _lastInteractTriggerMs = 0;
+let _mainLoopStarted = false;
+
+function cancelLocalEmotePose(syncNow = false) {
+  if (typeof localEmotePose === 'undefined' || localEmotePose === 'none') return false;
+  localEmotePose = 'none';
+  if (typeof hudEmoteBtnEl !== 'undefined' && hudEmoteBtnEl) hudEmoteBtnEl.textContent = '🕺 Pose';
+  if (typeof emotePickerPopEl !== 'undefined' && emotePickerPopEl) {
+    emotePickerPopEl.querySelectorAll('.emote-choice-btn').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.poseId === 'none');
+    });
+  }
+  if (syncNow && typeof syncLocalPlayer === 'function' && hasEnteredGame) {
+    syncLocalPlayer(performance.now(), true);
+  }
+  return true;
+}
+
+const DRIVE_CAM_MODES = ['close', 'far', 'hood'];
+const DRIVE_CAM_LABELS = { close: 'DEKAT', far: 'JAUH', hood: 'KAP' };
+const DRIVE_CAM_TOASTS = {
+  close: '🎥 Kamera Berkendara: Dekat (Close Chase)',
+  far: '🎥 Kamera Berkendara: Jauh (Far Chase)',
+  hood: '🎥 Kamera Berkendara: Depan Kap / First-Person'
+};
+
+function getDriveCameraModeLabel(mode = _driveCamMode) {
+  return DRIVE_CAM_LABELS[mode] || 'DEKAT';
+}
+
+function cycleDriveCameraMode() {
+  const idx = DRIVE_CAM_MODES.indexOf(_driveCamMode);
+  _driveCamMode = DRIVE_CAM_MODES[(idx + 1) % DRIVE_CAM_MODES.length];
+  const badge = typeof document !== 'undefined' ? document.getElementById('drv-ind-cam') : null;
+  if (badge) badge.textContent = getDriveCameraModeLabel(_driveCamMode);
+  if (typeof showToast === 'function') showToast(DRIVE_CAM_TOASTS[_driveCamMode] || 'Mode kamera berubah.');
+  return _driveCamMode;
+}
+
+function collectWorldCameraCollidersOnce() {
+  if (_allSolidWorldMeshes) return _allSolidWorldMeshes;
+  const root = (typeof worldGroup !== 'undefined' && worldGroup) ? worldGroup : (typeof scene !== 'undefined' ? scene : null);
+  if (!root || typeof root.traverse !== 'function') return [];
+  const list = [];
+  const box = typeof THREE !== 'undefined' && THREE.Box3 ? new THREE.Box3() : null;
+  const center = typeof THREE !== 'undefined' && THREE.Vector3 ? new THREE.Vector3() : null;
+  const size = typeof THREE !== 'undefined' && THREE.Vector3 ? new THREE.Vector3() : null;
+  const skipRoots = new Set();
+  if (typeof player !== 'undefined' && player?.root) skipRoots.add(player.root);
+  if (typeof scooter !== 'undefined' && scooter?.root) skipRoots.add(scooter.root);
+  if (typeof bengkelBayBikeMesh !== 'undefined' && bengkelBayBikeMesh?.root) skipRoots.add(bengkelBayBikeMesh.root);
+  if (typeof remotePlayers !== 'undefined' && remotePlayers?.forEach) {
+    remotePlayers.forEach((e) => { if (e?.rig?.root) skipRoots.add(e.rig.root); });
+  }
+  if (typeof remoteVehicles !== 'undefined' && remoteVehicles?.forEach) {
+    remoteVehicles.forEach((rv) => { if (rv?.meshData?.root) skipRoots.add(rv.meshData.root); });
+  }
+  const hasSkippedAncestor = (obj) => {
+    let cur = obj;
+    while (cur) {
+      if (skipRoots.has(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+  root.traverse((obj) => {
+    if (!obj || !obj.isMesh || !obj.visible || !obj.geometry) return;
+    if (obj.userData && obj.userData.ignoreCameraRay) return;
+    if (skipRoots.size > 0 && hasSkippedAncestor(obj)) return;
+    const mat = obj.material;
+    if (mat && !Array.isArray(mat) && (mat.transparent && Number(mat.opacity ?? 1) < 0.65)) return;
+    if (box && center && size) {
+      box.setFromObject(obj);
+      box.getCenter(center);
+      box.getSize(size);
+      const radius = Math.hypot(size.x, size.y, size.z) * 0.5;
+      // Abaikan dekorasi sangat kecil (daun ranting / baut) agar raycast super ringan
+      if (radius < 0.35 || !Number.isFinite(radius)) return;
+      obj.userData = obj.userData || {};
+      obj.userData.__camCX = center.x;
+      obj.userData.__camCY = center.y;
+      obj.userData.__camCZ = center.z;
+      obj.userData.__camR = radius;
+      list.push(obj);
+    } else {
+      list.push(obj);
+    }
+  });
+  _allSolidWorldMeshes = list;
+  return list;
+}
+
+function refreshNearbyCameraColliders(px, pz, nowMs) {
+  const distMoved = Math.hypot(px - _camColCacheX, pz - _camColCacheZ);
+  if (_allSolidWorldMeshes && distMoved < 6.0 && (nowMs - _camColLastMs) < 400) {
+    return _nearbyCamColliders;
+  }
+  const all = collectWorldCameraCollidersOnce();
+  const radius = 38.0;
+  const next = [];
+  for (let i = 0; i < all.length; i++) {
+    const m = all[i];
+    if (!m.visible) continue;
+    const cx = m.userData?.__camCX;
+    const cz = m.userData?.__camCZ;
+    const r = m.userData?.__camR || 2.0;
+    if (typeof cx === 'number' && typeof cz === 'number') {
+      if (Math.abs(cx - px) <= radius + r && Math.abs(cz - pz) <= radius + r) {
+        next.push(m);
+      }
+    } else {
+      next.push(m);
+    }
+  }
+  _nearbyCamColliders = next;
+  _camColCacheX = px;
+  _camColCacheZ = pz;
+  _camColLastMs = nowMs;
+  return _nearbyCamColliders;
+}
+
+function getVehicleCameraPreset(veh, mode) {
+  const vType = veh?.vehicleType || 'sedan';
+  const isTwoWheel = vType === 'bicycle' || vType === 'motor' || vType === 'bebek';
+  const isLarge = vType === 'mpv' || vType === 'suv' || vType === 'angkot' || vType === 'van' || vType === 'pickup';
+  const isSport = vType === 'sport';
+  if (mode === 'hood') {
+    if (isTwoWheel) return { dist: 0, height: 1.55, forward: 0.42, targetY: 1.48 };
+    if (isLarge) return { dist: 0, height: vType === 'van' ? 1.88 : 1.72, forward: 1.38, targetY: 1.62 };
+    if (isSport) return { dist: 0, height: 1.12, forward: 0.92, targetY: 1.05 };
+    return { dist: 0, height: 1.40, forward: 0.96, targetY: 1.32 };
+  }
+  if (mode === 'far') {
+    if (isTwoWheel) return { dist: 7.6, height: 2.9, targetY: 1.55 };
+    if (isLarge) return { dist: 11.8, height: 4.1, targetY: 1.95 };
+    if (isSport) return { dist: 9.2, height: 2.8, targetY: 1.38 };
+    return { dist: 9.8, height: 3.3, targetY: 1.68 };
+  }
+  // 'close' default
+  if (isTwoWheel) return { dist: 5.2, height: 2.1, targetY: 1.45 };
+  if (isLarge) return { dist: 7.8, height: 2.8, targetY: 1.85 };
+  if (isSport) return { dist: 6.0, height: 1.95, targetY: 1.30 };
+  return { dist: 6.5, height: 2.35, targetY: 1.55 };
+}
 let clock = null;
 let houseOwnerLabelPool = [];
 
@@ -41,6 +196,14 @@ function findNearbyContextAction() {
   const px = player.root.position.x;
   const py = player.root.position.y;
   const pz = player.root.position.z;
+
+  if (isDriving && typeof isVehicleNearGarage === 'function' && (isVehicleNearGarage() || (typeof isPlayerNearGarage === 'function' && isPlayerNearGarage()))) {
+    return {
+      kind: 'store_garage',
+      label: 'Tekan [E] untuk Simpan Kendaraan ke Garasi Kota',
+      touchLabel: 'Simpan [E]'
+    };
+  }
 
   if (!isDriving && rpState.onDuty && (rpState.orgId === 'ems' || rpState.orgId === 'bidang_kesehatan' || rpState.activeJobId === 'ems')) {
     let bestEntry = null;
@@ -287,6 +450,7 @@ function completeMissionStep() {
 
 function startPhysicalAction(ctx) {
   if (activeAction || rpState.isDowned || isDriving) return;
+  cancelLocalEmotePose(true);
   if (ctx.kind === 'heal_patient') {
     activeAction = {
       kind: 'heal_patient',
@@ -387,28 +551,34 @@ function completePhysicalAction(act) {
   } else if (act.kind === 'bank_heist') {
     lastBankVaultAlertAt = Date.now();
     const heistCash = 30000;
-    rpState.cash += heistCash;
-    saveRpState(true);
-    syncLocalPlayer(performance.now(), true);
-    const alertText = `[ALERT BANK PRIANGAN] Sensor Brankas Besi aktif! Terdeteksi pembobolan brankas oleh ${rpState.playerName}. Unit Polres harap segera merapat!`;
-    if (isOnlineConnected && fbApi && fbDb) {
-      fbApi.push(fbApi.ref(fbDb, 'announcements'), {
-        text: alertText,
-        adminName: 'Sistem Keamanan Bank',
-        adminUid: myPlayerId,
-        createdAt: Date.now()
-      }).catch(() => {});
-    } else {
-      showServerAnnouncement(alertText, 'Sistem Keamanan Bank');
-      appendChatMessage({ type: 'ann', name: 'Sistem Keamanan Bank', text: alertText, isAdmin: false });
-    }
-    showToast(`💰 Skenario RP Brankas Bank berhasil! +${formatRupiah(heistCash)} & alarm ke Polres aktif!`);
+    const applyHeist = typeof executeMoneyTransaction === 'function'
+      ? executeMoneyTransaction({ account: 'cash', delta: heistCash, reason: 'bank_heist', txKey: 'bank_heist', cooldownMs: 5000 })
+      : Promise.resolve({ ok: (() => { rpState.cash += heistCash; return true; })() });
+    applyHeist.then((res) => {
+      if (!res.ok) return;
+      saveRpState(false);
+      updateRpHud(true);
+      syncLocalPlayer(performance.now(), true);
+      const alertText = `[ALERT BANK PRIANGAN] Sensor Brankas Besi aktif! Terdeteksi pembobolan brankas oleh ${rpState.playerName}. Unit Polres harap segera merapat!`;
+      if (isOnlineConnected && fbApi && fbDb) {
+        fbApi.push(fbApi.ref(fbDb, 'announcements'), {
+          text: alertText,
+          adminName: 'Sistem Keamanan Bank',
+          adminUid: myPlayerId,
+          createdAt: Date.now()
+        }).catch(() => {});
+      } else {
+        showServerAnnouncement(alertText, 'Sistem Keamanan Bank');
+        appendChatMessage({ type: 'ann', name: 'Sistem Keamanan Bank', text: alertText, isAdmin: false });
+      }
+      showToast(`💰 Skenario RP Brankas Bank berhasil! +${formatRupiah(heistCash)} & alarm ke Polres aktif!`);
+    });
   }
 }
 
 let lastBankVaultAlertAt = 0;
 
-function handleHospitalBedHeal() {
+async function handleHospitalBedHeal() {
   if (rpState.hp >= 100 && rpState.hunger >= 80 && rpState.thirst >= 80) {
     showToast('Kondisi kesehatanmu sudah prima! Tidak perlu perawatan IGD.');
     return;
@@ -426,7 +596,13 @@ function handleHospitalBedHeal() {
     }
   }
   if (paid > 0) {
-    rpState.cash -= paid;
+    const tx = typeof executeMoneyTransaction === 'function'
+      ? await executeMoneyTransaction({ account: 'cash', delta: -paid, reason: 'hospital_igd', txKey: 'hospital_igd', cooldownMs: 1200 })
+      : { ok: (() => { rpState.cash -= paid; return true; })() };
+    if (!tx.ok) {
+      showToast(`Uang tunai tidak cukup! Biaya IGD: ${formatRupiah(paid)}`, true);
+      return;
+    }
     let emsCredit = paid;
     if (pricing.isSubsidized && pricing.subsidyPay > 0 && getCityTreasuryBalance() >= pricing.subsidyPay) {
       addOrgTreasury('pemkot', -pricing.subsidyPay);
@@ -437,7 +613,9 @@ function handleHospitalBedHeal() {
   rpState.hp = 100;
   rpState.hunger = Math.max(rpState.hunger, 80);
   rpState.thirst = Math.max(rpState.thirst, 80);
+  rpState.stamina = Math.max(rpState.stamina ?? 100, 80);
   saveRpState(true);
+  updateRpHud(true);
   syncLocalPlayer(performance.now(), true);
   if (isFreeEmergency) {
     showToast('🏥 Penanganan Darurat IGD gratis! Darah & energi dipulihkan ke 100%.');
@@ -477,24 +655,111 @@ function handleBankVaultScenario() {
   worldProgSprite.visible = true;
 }
 
+function canTriggerInteractionNow(minGapMs = 280) {
+  const now = performance.now();
+  if (now - _lastInteractTriggerMs < minGapMs) return false;
+  _lastInteractTriggerMs = now;
+  return true;
+}
+
+function handleUnifiedContextAction() {
+  if (activeModal) {
+    if (activeModal !== 'invite' && activeModal !== 'settings') closeModal();
+    return;
+  }
+  if (rpState.isDowned) {
+    showToast('Anda sedang pingsan! Tunggu pertolongan EMS atau tekan [R] untuk Respawn.', true);
+    return;
+  }
+  if (activeAction) return;
+  if (!canTriggerInteractionNow(280)) return;
+
+  // Saat berkendara: [F] tetap memprioritaskan turun kendaraan (kecuali [E] simpan garasi via triggerPrimaryInteraction)
+  if (isDriving) {
+    toggleScooterMount();
+    if (typeof updateTouchButtonLabels === 'function') updateTouchButtonLabels();
+    return;
+  }
+
+  // Bandingkan jarak ke kendaraan aktif pribadi vs aksi kontekstual/marker terdekat
+  const px = player?.root?.position?.x ?? 0;
+  const pz = player?.root?.position?.z ?? 0;
+  const ctxAction = findNearbyContextAction();
+  const hasOwnVeh = Boolean(!rpState.vehicleStored && scooter?.root?.visible && player?.root?.position?.y >= -50);
+  const vehMountRange = scooter?.driverPose === 'car' ? 3.8 : 3.2;
+  const vehDist = hasOwnVeh
+    ? Math.hypot(px - scooter.root.position.x, pz - scooter.root.position.z)
+    : Infinity;
+  const nearOwnVeh = vehDist <= vehMountRange;
+  const markerDist = nearestInteractable
+    ? Math.hypot(px - nearestInteractable.x, pz - nearestInteractable.z)
+    : Infinity;
+
+  if (ctxAction) {
+    cancelLocalEmotePose(true);
+    _executeContextAction(ctxAction);
+    return;
+  }
+
+  if (nearOwnVeh && vehDist <= markerDist) {
+    cancelLocalEmotePose(true);
+    toggleScooterMount();
+    if (typeof updateTouchButtonLabels === 'function') updateTouchButtonLabels();
+    return;
+  }
+
+  if (nearestInteractable) {
+    cancelLocalEmotePose(true);
+    _executeNearestInteractable();
+    return;
+  }
+
+  if (nearbyTransferTarget) {
+    cancelLocalEmotePose(true);
+    openModal('transfer', {
+      mode: 'nearby',
+      targetUid: nearbyTransferTarget.uid,
+      targetName: nearbyTransferTarget.name
+    });
+  } else if (currentInterior !== null) {
+    teleportExitInterior();
+  }
+}
+
+function _executeContextAction(ctxAction) {
+  if (ctxAction.kind === 'store_garage') {
+    if (typeof storePersonalVehicle === 'function') storePersonalVehicle();
+  } else if (ctxAction.kind === 'police_menu') {
+    openModal('police_rp', { targetUid: ctxAction.uid });
+  } else if (ctxAction.kind === 'mission_step') {
+    completeMissionStep();
+  } else {
+    startPhysicalAction(ctxAction);
+  }
+}
+
 function triggerPrimaryInteraction() {
   if (activeModal) {
     if (activeModal !== 'invite' && activeModal !== 'settings') closeModal();
     return;
   }
-  if (rpState.isDowned || activeAction) return;
+  if (rpState.isDowned) {
+    showToast('Anda sedang pingsan! Tunggu pertolongan EMS atau tekan [R] untuk Respawn.', true);
+    return;
+  }
+  if (activeAction) return;
+  if (!canTriggerInteractionNow(280)) return;
 
   const ctxAction = findNearbyContextAction();
   if (ctxAction) {
-    if (ctxAction.kind === 'police_menu') {
-      openModal('police_rp', { targetUid: ctxAction.uid });
-    } else if (ctxAction.kind === 'mission_step') {
-      completeMissionStep();
-    } else {
-      startPhysicalAction(ctxAction);
-    }
+    cancelLocalEmotePose(true);
+    _executeContextAction(ctxAction);
     return;
   }
+  _executeNearestInteractable();
+}
+
+function _executeNearestInteractable() {
 
   if (!nearestInteractable) {
     if (!isDriving && nearbyTransferTarget) {
@@ -547,6 +812,10 @@ function triggerPrimaryInteraction() {
     openModal('warung');
   } else if (nearestInteractable.type === 'npc_backup_mekanik') {
     if (typeof handleBackupMechanicRepair === 'function') handleBackupMechanicRepair();
+  } else if (nearestInteractable.type === 'garage') {
+    openModal('vehicle', { mode: 'garage' });
+  } else if (nearestInteractable.type === 'noticeboard') {
+    openModal('noticeboard');
   } else if (nearestInteractable.type === 'bank_vault') {
     handleBankVaultScenario();
   } else {
@@ -604,9 +873,66 @@ function resolveColliderList(list, pos, y, radius) {
   }
 }
 
-function resolveCollisions(pos, y, radius = PLAYER_RADIUS) {
+function resolveVehicleOBBCollisions(pos, y, radius = PLAYER_RADIUS, options = {}) {
+  if (typeof getActiveVehicleColliders !== 'function') return;
+  const ignoreRoot = options && options.ignoreVehicleRoot ? options.ignoreVehicleRoot : null;
+  const vehicles = getActiveVehicleColliders(ignoreRoot);
+  for (let i = 0; i < vehicles.length; i++) {
+    const v = vehicles[i];
+    const bodyH = Number(v.bodyHeight || 1.65);
+    if (y >= v.y + bodyH || y + 1.65 <= v.y - 0.15) continue;
+
+    const hw = Number(v.halfWidth || 0.7);
+    const hl = Number(v.halfLength || 1.6);
+    const dx = pos.x - v.x;
+    const dz = pos.z - v.z;
+    const rotY = Number(v.rotY || 0);
+    const cosY = Math.cos(rotY);
+    const sinY = Math.sin(rotY);
+
+    // Transform ke ruang lokal kendaraan (+Z = depan [sinY, cosY], +X = kanan [cosY, -sinY])
+    const localX = dx * cosY - dz * sinY;
+    const localZ = dx * sinY + dz * cosY;
+
+    const clampedX = Math.max(-hw, Math.min(hw, localX));
+    const clampedZ = Math.max(-hl, Math.min(hl, localZ));
+    const diffX = localX - clampedX;
+    const diffZ = localZ - clampedZ;
+    const distSq = diffX * diffX + diffZ * diffZ;
+
+    if (distSq < radius * radius) {
+      let pushLX = 0;
+      let pushLZ = 0;
+      if (distSq > 1e-6) {
+        const dist = Math.sqrt(distSq);
+        const overlap = radius - dist;
+        pushLX = (diffX / dist) * overlap;
+        pushLZ = (diffZ / dist) * overlap;
+      } else {
+        const leftPen = localX + hw;
+        const rightPen = hw - localX;
+        const backPen = localZ + hl;
+        const frontPen = hl - localZ;
+        const minPen = Math.min(leftPen, rightPen, backPen, frontPen);
+        if (minPen === leftPen) pushLX = -(leftPen + radius);
+        else if (minPen === rightPen) pushLX = rightPen + radius;
+        else if (minPen === backPen) pushLZ = -(backPen + radius);
+        else pushLZ = frontPen + radius;
+      }
+
+      // Kembalikan vektor dorong ke ruang dunia agar karakter bergeser mulus di sisi bodi mobil
+      pos.x += pushLX * cosY + pushLZ * sinY;
+      pos.z += -pushLX * sinY + pushLZ * cosY;
+    }
+  }
+}
+
+function resolveCollisions(pos, y, radius = PLAYER_RADIUS, options = {}) {
   resolveColliderList(colliders, pos, y, radius);
   resolveColliderList(dynColliders, pos, y, radius);
+  if (!options || options.includeVehicles !== false) {
+    resolveVehicleOBBCollisions(pos, y, radius, options);
+  }
   if (y >= -50) {
     pos.x = THREE.MathUtils.clamp(pos.x, -WORLD_LIMIT_X, dynamicWorldLimitX);
     pos.z = THREE.MathUtils.clamp(pos.z, -WORLD_LIMIT_Z, dynamicWorldLimitZ);
@@ -663,10 +989,16 @@ function updateFlyPlayer(delta) {
   }
   player.shadowDisc.visible = false;
   player.bodyRig.rotation.x = 0;
+  if (player.torsoGroup) player.torsoGroup.rotation.set(0.18, 0, 0);
+  if (player.headGroup) player.headGroup.rotation.set(-0.14, 0, 0);
   player.leftLeg.rotation.x = 0.15;
   player.rightLeg.rotation.x = -0.15;
+  if (player.leftCalf) player.leftCalf.rotation.x = 0.22;
+  if (player.rightCalf) player.rightCalf.rotation.x = 0.12;
   player.leftArm.rotation.x = -0.35;
   player.rightArm.rotation.x = -0.35;
+  if (player.leftForearm) player.leftForearm.rotation.x = -0.35;
+  if (player.rightForearm) player.rightForearm.rotation.x = -0.35;
 }
 
 function updatePlayer(delta) {
@@ -690,10 +1022,19 @@ function updatePlayer(delta) {
     }
     player.bodyRig.position.y = -0.52;
     player.bodyRig.rotation.x = 0.72;
+    if (player.torsoGroup) {
+      player.torsoGroup.rotation.set(0.08, 0, 0);
+      player.torsoGroup.position.y = player.baseTorsoY ?? 0.04;
+    }
+    if (player.headGroup) player.headGroup.rotation.set(0.15, 0, 0);
     player.leftLeg.rotation.x = -1.1;
     player.rightLeg.rotation.x = -1.1;
+    if (player.leftCalf) player.leftCalf.rotation.x = 0.65;
+    if (player.rightCalf) player.rightCalf.rotation.x = 0.55;
     player.leftArm.rotation.x = -0.35;
     player.rightArm.rotation.x = -0.35;
+    if (player.leftForearm) player.leftForearm.rotation.x = -0.45;
+    if (player.rightForearm) player.rightForearm.rotation.x = -0.45;
     player.leftArm.rotation.z = 0;
     player.rightArm.rotation.z = 0;
     return;
@@ -754,81 +1095,176 @@ function updatePlayer(delta) {
   player.shadowDisc.scale.setScalar(shadowScale);
 
   const isCarrying = rpState.carryProp === 'box' || rpState.carryProp === 'tray';
+  const animEase = 1 - Math.exp(-12 * delta);
+  const tNow = clock.elapsedTime;
+  const basePelvisY = player.basePelvisY ?? 0.90;
+  const baseTorsoY = player.baseTorsoY ?? 0.04;
+
   if (!isGrounded) {
     const airEase = 1 - Math.exp(-10 * delta);
-    player.leftLeg.rotation.x = THREE.MathUtils.lerp(player.leftLeg.rotation.x, 0.35, airEase);
-    player.rightLeg.rotation.x = THREE.MathUtils.lerp(player.rightLeg.rotation.x, -0.3, airEase);
-    player.leftArm.rotation.x = THREE.MathUtils.lerp(player.leftArm.rotation.x, -0.5, airEase);
-    player.rightArm.rotation.x = THREE.MathUtils.lerp(player.rightArm.rotation.x, -0.5, airEase);
+    player.leftLeg.rotation.x = THREE.MathUtils.lerp(player.leftLeg.rotation.x, -0.32, airEase);
+    player.rightLeg.rotation.x = THREE.MathUtils.lerp(player.rightLeg.rotation.x, 0.24, airEase);
+    if (player.leftCalf) player.leftCalf.rotation.x = THREE.MathUtils.lerp(player.leftCalf.rotation.x, 0.58, airEase);
+    if (player.rightCalf) player.rightCalf.rotation.x = THREE.MathUtils.lerp(player.rightCalf.rotation.x, 0.36, airEase);
+    player.leftArm.rotation.x = THREE.MathUtils.lerp(player.leftArm.rotation.x, -0.46, airEase);
+    player.rightArm.rotation.x = THREE.MathUtils.lerp(player.rightArm.rotation.x, -0.46, airEase);
+    if (player.leftForearm) player.leftForearm.rotation.x = THREE.MathUtils.lerp(player.leftForearm.rotation.x, -0.55, airEase);
+    if (player.rightForearm) player.rightForearm.rotation.x = THREE.MathUtils.lerp(player.rightForearm.rotation.x, -0.55, airEase);
+    if (player.torsoGroup) {
+      player.torsoGroup.rotation.x = THREE.MathUtils.lerp(player.torsoGroup.rotation.x, 0.12, airEase);
+      player.torsoGroup.rotation.y = THREE.MathUtils.lerp(player.torsoGroup.rotation.y, 0, airEase);
+    }
+    if (player.headGroup) player.headGroup.rotation.x = THREE.MathUtils.lerp(player.headGroup.rotation.x, -0.08, airEase);
   } else if (isMoving) {
-    const cycleSpeed = isSprinting ? 14.5 : 9.5;
-    const swingAmp = isSprinting ? 0.75 : 0.52;
+    const cycleSpeed = isSprinting ? 13.8 : 9.2;
+    const swingAmp = isSprinting ? 0.72 : 0.48;
     walkCycleTime += delta * cycleSpeed;
-    const swing = Math.sin(walkCycleTime) * swingAmp;
+    const sinW = Math.sin(walkCycleTime);
+    const cosW = Math.cos(walkCycleTime);
+    const swing = sinW * swingAmp;
 
-    player.leftLeg.rotation.x = swing;
-    player.rightLeg.rotation.x = -swing;
-    player.leftArm.rotation.x = -swing * 0.85;
-    player.rightArm.rotation.x = swing * 0.85;
-    player.bodyRig.position.y = Math.abs(Math.cos(walkCycleTime)) * (isSprinting ? 0.08 : 0.04);
-  }
+    // Ayunan paha & lengan berlawanan secara natural
+    player.leftLeg.rotation.x = THREE.MathUtils.lerp(player.leftLeg.rotation.x, swing, animEase);
+    player.rightLeg.rotation.x = THREE.MathUtils.lerp(player.rightLeg.rotation.x, -swing, animEase);
 
-  if (isMoving || isDriving || rpState.isDowned || isCuffedNow || isCarrying) {
-    if (localEmotePose !== 'none') {
-      localEmotePose = 'none';
-      if (hudEmoteBtnEl) hudEmoteBtnEl.textContent = '🕺 Pose';
-      if (emotePickerPopEl) {
-        emotePickerPopEl.querySelectorAll('.emote-choice-btn').forEach((b) => {
-          b.classList.toggle('is-active', b.dataset.poseId === 'none');
-        });
-      }
+    // Tekukan lutut (menekuk ke belakang saat fase ayunan kaki)
+    const kneeAmp = isSprinting ? 0.85 : 0.50;
+    const leftKneeTarget = Math.max(0.06, (-sinW * 0.6 + 0.35) * kneeAmp);
+    const rightKneeTarget = Math.max(0.06, (sinW * 0.6 + 0.35) * kneeAmp);
+    if (player.leftCalf) player.leftCalf.rotation.x = THREE.MathUtils.lerp(player.leftCalf.rotation.x, leftKneeTarget, animEase);
+    if (player.rightCalf) player.rightCalf.rotation.x = THREE.MathUtils.lerp(player.rightCalf.rotation.x, rightKneeTarget, animEase);
+
+    // Ayunan bahu + tekukan siku halus (lebih dalam saat berlari)
+    const armSwingAmp = isSprinting ? 0.90 : 0.75;
+    player.leftArm.rotation.x = THREE.MathUtils.lerp(player.leftArm.rotation.x, -swing * armSwingAmp, animEase);
+    player.rightArm.rotation.x = THREE.MathUtils.lerp(player.rightArm.rotation.x, swing * armSwingAmp, animEase);
+    const elbowBase = isSprinting ? -0.95 : -0.32;
+    const elbowDyn = isSprinting ? 0.30 : 0.16;
+    if (player.leftForearm) player.leftForearm.rotation.x = THREE.MathUtils.lerp(player.leftForearm.rotation.x, elbowBase - Math.max(0, -sinW) * elbowDyn, animEase);
+    if (player.rightForearm) player.rightForearm.rotation.x = THREE.MathUtils.lerp(player.rightForearm.rotation.x, elbowBase - Math.max(0, sinW) * elbowDyn, animEase);
+
+    // Pantulan pinggul (bob) & putaran bahu berlawanan + condong ke depan saat sprint
+    const bobAmp = isSprinting ? 0.055 : 0.028;
+    player.bodyRig.position.y = THREE.MathUtils.lerp(player.bodyRig.position.y, Math.abs(cosW) * bobAmp, animEase);
+    if (player.pelvisGroup) {
+      player.pelvisGroup.position.y = basePelvisY;
+      player.pelvisGroup.rotation.y = THREE.MathUtils.lerp(player.pelvisGroup.rotation.y, sinW * 0.06, animEase);
+      player.pelvisGroup.rotation.z = THREE.MathUtils.lerp(player.pelvisGroup.rotation.z, cosW * (isSprinting ? 0.03 : 0.018), animEase);
+    }
+    const targetLean = isSprinting ? 0.19 : 0.05;
+    if (player.torsoGroup) {
+      player.torsoGroup.position.y = THREE.MathUtils.lerp(player.torsoGroup.position.y, baseTorsoY, animEase);
+      player.torsoGroup.rotation.x = THREE.MathUtils.lerp(player.torsoGroup.rotation.x, targetLean, animEase);
+      player.torsoGroup.rotation.y = THREE.MathUtils.lerp(player.torsoGroup.rotation.y, -sinW * (isSprinting ? 0.12 : 0.075), animEase);
+    }
+    if (player.headGroup) {
+      player.headGroup.rotation.x = THREE.MathUtils.lerp(player.headGroup.rotation.x, -targetLean * 0.80, animEase);
+      player.headGroup.rotation.y = THREE.MathUtils.lerp(player.headGroup.rotation.y, sinW * 0.04, animEase);
     }
   }
 
+  if (isMoving || isDriving || rpState.isDowned || isCuffedNow || isCarrying || activeAction) {
+    cancelLocalEmotePose(true);
+  }
+
   if (isDriving || !isGrounded || isMoving || isCuffedNow || isCarrying || localEmotePose === 'none') {
-    player.leftArm.rotation.z = 0;
-    player.rightArm.rotation.z = 0;
+    player.leftArm.rotation.z = THREE.MathUtils.lerp(player.leftArm.rotation.z, isMoving ? -0.06 : -0.05, animEase);
+    player.rightArm.rotation.z = THREE.MathUtils.lerp(player.rightArm.rotation.z, isMoving ? 0.06 : 0.05, animEase);
   }
 
   if (!isDriving && isGrounded && !isMoving && !rpState.isDowned && !isCuffedNow && !isCarrying && localEmotePose !== 'none') {
-    const t = clock.elapsedTime;
+    if (player.torsoGroup) {
+      player.torsoGroup.rotation.set(0, 0, 0);
+      player.torsoGroup.position.y = baseTorsoY + Math.sin(tNow * 2.0) * 0.008;
+    }
+    if (player.pelvisGroup) {
+      player.pelvisGroup.rotation.set(0, 0, 0);
+    }
+    if (player.headGroup) {
+      player.headGroup.rotation.set(Math.sin(tNow * 2.0 - 0.5) * 0.018, 0, 0);
+    }
+    if (player.leftCalf) player.leftCalf.rotation.x = 0;
+    if (player.rightCalf) player.rightCalf.rotation.x = 0;
+    if (player.leftForearm) player.leftForearm.rotation.x = -0.18;
+    if (player.rightForearm) player.rightForearm.rotation.x = -0.18;
+
     if (localEmotePose === 'sit') {
       player.bodyRig.position.y = -0.34;
       player.leftLeg.rotation.x = -1.35;
       player.rightLeg.rotation.x = -1.35;
+      if (player.leftCalf) player.leftCalf.rotation.x = 1.25;
+      if (player.rightCalf) player.rightCalf.rotation.x = 1.25;
       player.leftArm.rotation.x = -0.35;
       player.rightArm.rotation.x = -0.35;
+      if (player.leftForearm) player.leftForearm.rotation.x = -0.45;
+      if (player.rightForearm) player.rightForearm.rotation.x = -0.45;
     } else if (localEmotePose === 'wave') {
-      player.rightArm.rotation.x = -0.2;
-      player.rightArm.rotation.z = 2.6 + Math.sin(t * 6) * 0.32;
+      player.rightArm.rotation.x = -0.25;
+      player.rightArm.rotation.z = 2.45 + Math.sin(tNow * 6.2) * 0.28;
+      if (player.rightForearm) player.rightForearm.rotation.x = -0.35 + Math.sin(tNow * 6.2) * 0.14;
     } else if (localEmotePose === 'salute') {
-      player.rightArm.rotation.x = -2.05;
-      player.rightArm.rotation.z = -0.35;
+      player.rightArm.rotation.x = -1.65;
+      player.rightArm.rotation.z = -0.42;
+      if (player.rightForearm) player.rightForearm.rotation.x = -1.25;
     } else if (localEmotePose === 'clap') {
-      player.leftArm.rotation.x = -1.15;
-      player.rightArm.rotation.x = -1.15;
-      player.leftArm.rotation.z = -0.25 + Math.abs(Math.sin(t * 8)) * 0.28;
-      player.rightArm.rotation.z = 0.25 - Math.abs(Math.sin(t * 8)) * 0.28;
+      player.leftArm.rotation.x = -1.08;
+      player.rightArm.rotation.x = -1.08;
+      player.leftArm.rotation.z = -0.24 + Math.abs(Math.sin(tNow * 8)) * 0.26;
+      player.rightArm.rotation.z = 0.24 - Math.abs(Math.sin(tNow * 8)) * 0.26;
+      if (player.leftForearm) player.leftForearm.rotation.x = -0.58;
+      if (player.rightForearm) player.rightForearm.rotation.x = -0.58;
+    } else if (localEmotePose === 'cheer') {
+      const bounce = Math.abs(Math.sin(tNow * 6.5));
+      player.bodyRig.position.y = bounce * 0.14;
+      player.leftArm.rotation.x = -0.22;
+      player.rightArm.rotation.x = -0.22;
+      player.leftArm.rotation.z = -2.55 - Math.sin(tNow * 6.5) * 0.22;
+      player.rightArm.rotation.z = 2.55 + Math.sin(tNow * 6.5) * 0.22;
+      if (player.leftForearm) player.leftForearm.rotation.x = -0.28;
+      if (player.rightForearm) player.rightForearm.rotation.x = -0.28;
     }
   } else {
-    const idleEase = 1 - Math.exp(-12 * delta);
+    const idleEase = 1 - Math.exp(-10 * delta);
     if (!isDriving && isGrounded && !isMoving) {
-      player.leftLeg.rotation.x *= 1 - idleEase;
-      player.rightLeg.rotation.x *= 1 - idleEase;
-      player.leftArm.rotation.x *= 1 - idleEase;
-      player.rightArm.rotation.x *= 1 - idleEase;
-      player.bodyRig.position.y *= 1 - idleEase;
+      // Animasi bernapas idle yang halus (bahu & dada naik-turun, lengan & kepala mikro)
+      const breath = Math.sin(tNow * 2.1 + (player.idlePhase || 0));
+      player.leftLeg.rotation.x = THREE.MathUtils.lerp(player.leftLeg.rotation.x, 0, idleEase);
+      player.rightLeg.rotation.x = THREE.MathUtils.lerp(player.rightLeg.rotation.x, 0, idleEase);
+      if (player.leftCalf) player.leftCalf.rotation.x = THREE.MathUtils.lerp(player.leftCalf.rotation.x, 0.04, idleEase);
+      if (player.rightCalf) player.rightCalf.rotation.x = THREE.MathUtils.lerp(player.rightCalf.rotation.x, 0.04, idleEase);
+      player.leftArm.rotation.x = THREE.MathUtils.lerp(player.leftArm.rotation.x, 0.02 + breath * 0.018, idleEase);
+      player.rightArm.rotation.x = THREE.MathUtils.lerp(player.rightArm.rotation.x, 0.02 + breath * 0.018, idleEase);
+      if (player.leftForearm) player.leftForearm.rotation.x = THREE.MathUtils.lerp(player.leftForearm.rotation.x, -0.14 - breath * 0.02, idleEase);
+      if (player.rightForearm) player.rightForearm.rotation.x = THREE.MathUtils.lerp(player.rightForearm.rotation.x, -0.14 - breath * 0.02, idleEase);
+      player.bodyRig.position.y = THREE.MathUtils.lerp(player.bodyRig.position.y, 0, idleEase);
+      if (player.pelvisGroup) {
+        player.pelvisGroup.rotation.y = THREE.MathUtils.lerp(player.pelvisGroup.rotation.y, 0, idleEase);
+        player.pelvisGroup.rotation.z = THREE.MathUtils.lerp(player.pelvisGroup.rotation.z, 0, idleEase);
+      }
+      if (player.torsoGroup) {
+        player.torsoGroup.position.y = THREE.MathUtils.lerp(player.torsoGroup.position.y, baseTorsoY + breath * 0.012, idleEase);
+        player.torsoGroup.rotation.x = THREE.MathUtils.lerp(player.torsoGroup.rotation.x, breath * 0.015, idleEase);
+        player.torsoGroup.rotation.y = THREE.MathUtils.lerp(player.torsoGroup.rotation.y, 0, idleEase);
+      }
+      if (player.headGroup) {
+        player.headGroup.rotation.x = THREE.MathUtils.lerp(player.headGroup.rotation.x, -breath * 0.016, idleEase);
+        player.headGroup.rotation.y = THREE.MathUtils.lerp(player.headGroup.rotation.y, Math.sin(tNow * 0.55) * 0.04, idleEase);
+      }
     }
     if (isCuffedNow) {
       player.leftArm.rotation.x = 0.52;
       player.rightArm.rotation.x = 0.52;
       player.leftArm.rotation.z = -0.18;
       player.rightArm.rotation.z = 0.18;
+      if (player.leftForearm) player.leftForearm.rotation.x = -0.45;
+      if (player.rightForearm) player.rightForearm.rotation.x = -0.45;
     } else if (isCarrying) {
       player.leftArm.rotation.x = -0.78;
       player.rightArm.rotation.x = -0.78;
       player.leftArm.rotation.z = 0;
       player.rightArm.rotation.z = 0;
+      if (player.leftForearm) player.leftForearm.rotation.x = -0.72;
+      if (player.rightForearm) player.rightForearm.rotation.x = -0.72;
     }
   }
 
@@ -839,10 +1275,71 @@ function updatePlayer(delta) {
   }
 }
 
+function restoreActiveCameraPov() {
+  if (!camera || !player || !player.root) return;
+  const pMin = typeof CAMERA_PITCH_MIN === 'number' ? CAMERA_PITCH_MIN : -0.3;
+  const pMax = typeof CAMERA_PITCH_MAX === 'number' ? CAMERA_PITCH_MAX : 1.2;
+  if (!Number.isFinite(cameraYaw)) cameraYaw = player.root.rotation.y || 0;
+  if (!Number.isFinite(cameraPitch)) cameraPitch = 0.26;
+  cameraPitch = THREE.MathUtils.clamp(cameraPitch, pMin, pMax);
+  _isCamClippedLast = false;
+
+  const isVehActive = Boolean(isDriving && scooter && scooter.root);
+  const baseTargetX = isVehActive ? scooter.root.position.x : player.root.position.x;
+  const baseTargetY = isVehActive ? scooter.root.position.y : player.root.position.y;
+  const baseTargetZ = isVehActive ? scooter.root.position.z : player.root.position.z;
+
+  if (isVehActive && _driveCamMode === 'hood') {
+    const preset = getVehicleCameraPreset(scooter, 'hood');
+    const vRot = scooter.root.rotation.y;
+    const sinV = Math.sin(vRot);
+    const cosV = Math.cos(vRot);
+    const hoodX = baseTargetX + sinV * preset.forward;
+    const hoodZ = baseTargetZ + cosV * preset.forward;
+    const groundHood = typeof getGroundHeight === 'function' ? getGroundHeight(hoodX, hoodZ, baseTargetY) : baseTargetY;
+    camera.position.set(hoodX, Math.max(groundHood + 0.5, baseTargetY + preset.height), hoodZ);
+    _lookAtPos.set(
+      baseTargetX + sinV * (preset.forward + 16.0),
+      baseTargetY + preset.targetY - Math.sin(Math.max(-0.25, Math.min(0.45, cameraPitch - 0.18))) * 3.0,
+      baseTargetZ + cosV * (preset.forward + 16.0)
+    );
+    camera.lookAt(_lookAtPos);
+    return;
+  }
+
+  const vehPreset = isVehActive ? getVehicleCameraPreset(scooter, _driveCamMode) : null;
+  const baseThirdPersonDist = gameSettings?.cameraPos === 'far' ? 8.4 : CAMERA_DIST;
+  currentCamDist = isVehActive && vehPreset ? vehPreset.dist : baseThirdPersonDist;
+
+  _camTarget.set(
+    baseTargetX,
+    baseTargetY + (isVehActive && vehPreset ? vehPreset.targetY : 1.55),
+    baseTargetZ
+  );
+  const horizDist = Math.cos(cameraPitch) * currentCamDist;
+  const vertDist = Math.sin(cameraPitch) * currentCamDist + (isVehActive && vehPreset ? (vehPreset.height - vehPreset.targetY) * 0.45 : 0);
+  let camY = Math.max(baseTargetY + 0.5, _camTarget.y + vertDist);
+  const camX = _camTarget.x + Math.sin(cameraYaw) * horizDist;
+  const camZ = _camTarget.z + Math.cos(cameraYaw) * horizDist;
+  const groundAtCam = typeof getGroundHeight === 'function' ? getGroundHeight(camX, camZ, baseTargetY) : 0.14;
+  camY = Math.max(camY, groundAtCam + 0.5);
+
+  camera.position.set(camX, camY, camZ);
+  _lookAtPos.copy(_camTarget);
+  camera.lookAt(_lookAtPos);
+}
+
 function updateCamera(delta) {
+  const pMin = typeof CAMERA_PITCH_MIN === 'number' ? CAMERA_PITCH_MIN : -0.3;
+  const pMax = typeof CAMERA_PITCH_MAX === 'number' ? CAMERA_PITCH_MAX : 1.2;
+  if (!Number.isFinite(cameraYaw)) cameraYaw = player?.root?.rotation?.y || 0;
+  if (!Number.isFinite(cameraPitch)) cameraPitch = 0.26;
+  cameraPitch = THREE.MathUtils.clamp(cameraPitch, pMin, pMax);
+
   const px = player.root.position.x;
   const py = player.root.position.y;
   const pz = player.root.position.z;
+  const nowPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   let insideZone = null;
   for (let i = 0; i < interiorZones.length; i++) {
@@ -874,25 +1371,68 @@ function updateCamera(delta) {
   const isFashionPreview = activeModal === 'fashion_shop' || activeModal === 'wardrobe';
   const desktopRightShift = (isFashionPreview && window.innerWidth >= 900) ? 0.72 : 0;
 
-  // Titik fokus di bahu/kepala karakter (digeser ke kiri layar saat modal Distro/Lemari terbuka di desktop)
+  // --- Mode Depan Kap / First-Person saat berkendara ---
+  if (isDriving && scooter && scooter.root && _driveCamMode === 'hood') {
+    const preset = getVehicleCameraPreset(scooter, 'hood');
+    const vPos = scooter.root.position;
+    const vRot = scooter.root.rotation.y;
+    const sinV = Math.sin(vRot);
+    const cosV = Math.cos(vRot);
+    const hoodX = vPos.x + sinV * preset.forward;
+    const hoodZ = vPos.z + cosV * preset.forward;
+    const groundHood = typeof getGroundHeight === 'function' ? getGroundHeight(hoodX, hoodZ, vPos.y) : vPos.y;
+    const hoodY = Math.max(groundHood + 0.5, vPos.y + preset.height);
+
+    camera.position.set(hoodX, hoodY, hoodZ);
+    _lookAtPos.set(
+      vPos.x + sinV * (preset.forward + 16.0),
+      vPos.y + preset.targetY - Math.sin(Math.max(-0.25, Math.min(0.45, cameraPitch - 0.18))) * 3.0,
+      vPos.z + cosV * (preset.forward + 16.0)
+    );
+    camera.lookAt(_lookAtPos);
+    return;
+  }
+
+  // --- Auto-align kamera ke belakang kendaraan setelah ~2.2s tidak menyentuh mouse/layar ---
+  const lastInputMs = Number(window.Priangan?.lastCamInputMs || 0);
+  if (
+    isDriving && scooter && scooter.root &&
+    Math.abs(typeof scooterSpeed === 'number' ? scooterSpeed : 0) > 1.2 &&
+    (nowPerfMs - lastInputMs) > 2200
+  ) {
+    const behindYaw = scooter.root.rotation.y + Math.PI;
+    const alignEase = 1 - Math.exp(-3.8 * delta);
+    cameraYaw = shortestAngleLerp(cameraYaw, behindYaw, alignEase);
+    cameraPitch = THREE.MathUtils.lerp(cameraPitch, 0.24, alignEase);
+  }
+
+  // --- Titik Fokus (kepala karakter atau tengah atap kendaraan) ---
+  const baseTargetX = isDriving && scooter?.root ? scooter.root.position.x : px;
+  const baseTargetY = isDriving && scooter?.root ? scooter.root.position.y : py;
+  const baseTargetZ = isDriving && scooter?.root ? scooter.root.position.z : pz;
+  const vehPreset = isDriving && scooter ? getVehicleCameraPreset(scooter, _driveCamMode) : null;
+
   _camTarget.set(
-    px + Math.cos(cameraYaw) * desktopRightShift,
-    py + (isDriving ? 1.75 : (isFashionPreview ? 1.15 : 1.55)),
-    pz - Math.sin(cameraYaw) * desktopRightShift
+    baseTargetX + Math.cos(cameraYaw) * desktopRightShift,
+    baseTargetY + (isDriving && vehPreset ? vehPreset.targetY : (isFashionPreview ? 1.15 : 1.55)),
+    baseTargetZ - Math.sin(cameraYaw) * desktopRightShift
   );
 
+  // --- Jarak Ideal Follow Camera ---
   const baseThirdPersonDist = gameSettings.cameraPos === 'far' ? 8.4 : CAMERA_DIST;
-  const desiredCamDist = isDriving
-    ? (gameSettings.cameraPos === 'far' ? 8.8 : 7.2)
+  const desiredCamDist = isDriving && vehPreset
+    ? vehPreset.dist
     : (isFashionPreview
       ? 2.85
       : (insideZone ? insideZone.camDist : baseThirdPersonDist));
-  currentCamDist = THREE.MathUtils.damp(currentCamDist, desiredCamDist, 10, delta);
+
+  // Kembalikan jarak dengan halus (lerp) saat tidak terhalang
+  currentCamDist = THREE.MathUtils.damp(currentCamDist, desiredCamDist, _isCamClippedLast ? 6.0 : 9.0, delta);
 
   const horizDist = Math.cos(cameraPitch) * currentCamDist;
-  const vertDist = Math.sin(cameraPitch) * currentCamDist;
+  const vertDist = Math.sin(cameraPitch) * currentCamDist + (isDriving && vehPreset ? (vehPreset.height - vehPreset.targetY) * 0.45 : 0);
 
-  let camDesiredY = Math.max(py + 0.35, _camTarget.y + vertDist);
+  let camDesiredY = Math.max(baseTargetY + 0.5, _camTarget.y + vertDist);
   const activeCeilingY = insideZone?.ceilingY ?? null;
   if (Number.isFinite(activeCeilingY)) {
     camDesiredY = Math.min(camDesiredY, activeCeilingY - 0.28);
@@ -908,13 +1448,55 @@ function updateCamera(delta) {
     _camDesiredPos.z = THREE.MathUtils.clamp(_camDesiredPos.z, insideZone.minZ + 0.35, insideZone.maxZ - 0.35);
   }
 
-  if (camera.position.distanceToSquared(_camDesiredPos) > 900) {
+  // --- Anti-Tembus Kamera (THREE.Raycaster dari titik fokus ke desiredCameraPos) ---
+  let wasClipped = false;
+  if (_camRaycaster && _camRayDir && _camRayPos && !isFashionPreview) {
+    _camRayDir.subVectors(_camDesiredPos, _camTarget);
+    const rayLen = _camRayDir.length();
+    if (rayLen > 0.25) {
+      _camRayDir.divideScalar(rayLen);
+      const nearby = refreshNearbyCameraColliders(baseTargetX, baseTargetZ, nowPerfMs);
+      if (nearby.length > 0) {
+        _camRaycaster.set(_camTarget, _camRayDir);
+        _camRaycaster.near = 0.25;
+        _camRaycaster.far = rayLen;
+        const hits = _camRaycaster.intersectObjects(nearby, false);
+        if (hits && hits.length > 0) {
+          const hitDist = hits[0].distance;
+          const safeDist = Math.max(0.85, hitDist - 0.42); // offset aman 0.42 unit
+          if (safeDist < rayLen) {
+            _camDesiredPos.copy(_camTarget).addScaledVector(_camRayDir, safeDist);
+            currentCamDist = Math.min(currentCamDist, safeDist);
+            wasClipped = true;
+          }
+        }
+      }
+    }
+  }
+  _isCamClippedLast = wasClipped;
+
+  // --- Ground Clearance: kamera tidak pernah tenggelam di bawah aspal/trotoar ---
+  const groundAtCam = typeof getGroundHeight === 'function'
+    ? getGroundHeight(_camDesiredPos.x, _camDesiredPos.z, baseTargetY)
+    : 0.14;
+  _camDesiredPos.y = Math.max(_camDesiredPos.y, groundAtCam + 0.5);
+
+  // Jika menabrak tembok, majukan INSTAN agar tidak mengintip ke dalam dinding; jika aman, lerp halus
+  if (wasClipped || camera.position.distanceToSquared(_camDesiredPos) > 900) {
     camera.position.copy(_camDesiredPos);
-    _lookAtPos.copy(_camTarget);
+    if (!wasClipped) _lookAtPos.copy(_camTarget);
+    else _lookAtPos.lerp(_camTarget, 1 - Math.exp(-18 * delta));
   } else {
-    const dampFactor = 1 - Math.exp(-16 * delta);
+    const dampFactor = 1 - Math.exp(-14 * delta);
     camera.position.lerp(_camDesiredPos, dampFactor);
     _lookAtPos.lerp(_camTarget, dampFactor);
+  }
+  // Jaga lagi clearance final setelah lerp
+  const groundFinal = typeof getGroundHeight === 'function'
+    ? getGroundHeight(camera.position.x, camera.position.z, baseTargetY)
+    : 0.14;
+  if (camera.position.y < groundFinal + 0.5) {
+    camera.position.y = groundFinal + 0.5;
   }
   camera.lookAt(_lookAtPos);
 }
@@ -947,10 +1529,14 @@ function updateNeeds(delta, isSprintingAndMoving) {
       const scalePct = Math.round(scale * 100);
       addOrgTreasury('pemkot', -scaledSalary).then((ok) => {
         if (ok) {
-          rpState.bank += scaledSalary;
-          saveRpState();
-          updateRpHud(true);
-          showToast(`Gaji Pokok Shift On Duty (${scalePct}%) +${formatRupiah(scaledSalary)} masuk ke Saldo Bank!`);
+          const payFn = typeof executeMoneyTransaction === 'function'
+            ? executeMoneyTransaction({ account: 'bank', delta: scaledSalary, reason: 'gov_salary' })
+            : Promise.resolve({ ok: (() => { rpState.bank += scaledSalary; return true; })() });
+          payFn.then((tx) => {
+            if (!tx.ok) return;
+            updateRpHud(true);
+            showToast(`Gaji Pokok Shift On Duty (${scalePct}%) +${formatRupiah(scaledSalary)} masuk ke Saldo Bank!`);
+          });
         } else {
           showToast('Kas Kota (cityTreasury) tidak mencukupi untuk pembayaran gaji shift ini.', true);
         }
@@ -970,10 +1556,14 @@ function updateNeeds(delta, isSprintingAndMoving) {
         const stimulus = 3500;
         addOrgTreasury('pemkot', -stimulus).then((ok) => {
           if (ok) {
-            rpState.cash += stimulus;
-            saveRpState();
-            updateRpHud(true);
-            showToast(`🎉 Bonus Festival & Car Free Day Alun-Alun +${formatRupiah(stimulus)}!`);
+            const payFn = typeof executeMoneyTransaction === 'function'
+              ? executeMoneyTransaction({ account: 'cash', delta: stimulus, reason: 'festival_stimulus' })
+              : Promise.resolve({ ok: (() => { rpState.cash += stimulus; return true; })() });
+            payFn.then((tx) => {
+              if (!tx.ok) return;
+              updateRpHud(true);
+              showToast(`🎉 Bonus Festival & Car Free Day Alun-Alun +${formatRupiah(stimulus)}!`);
+            });
           }
         });
       }
@@ -1041,12 +1631,20 @@ function updateNeeds(delta, isSprintingAndMoving) {
   saveTimer += delta;
   if (saveTimer >= 2.5) {
     saveTimer = 0;
+    if (typeof captureCurrentLastPos === 'function') captureCurrentLastPos();
     saveRpState(false);
+  }
+
+  _lastPosSyncTimer += delta;
+  if (_lastPosSyncTimer >= 2.8) {
+    _lastPosSyncTimer = 0;
+    if (typeof syncLastPosToFirebase === 'function') syncLastPosToFirebase(false);
   }
 
   userProfileSyncTimer += delta;
   if (userProfileSyncTimer >= 15) {
     userProfileSyncTimer = 0;
+    if (typeof captureCurrentLastPos === 'function') captureCurrentLastPos();
     syncUserProfileToFirebase(false);
   }
 }
@@ -1055,8 +1653,14 @@ function updateInteractions(elapsed, delta) {
   if (!player || !player.root) return;
   const pulse = 1 + Math.sin(elapsed * 3.2) * 0.06;
   for (let i = 0; i < interactables.length; i++) {
-    if (interactables[i].mesh && interactables[i].mesh.visible) {
-      interactables[i].mesh.scale.set(pulse, 1, pulse);
+    const mesh = interactables[i].mesh;
+    if (mesh && mesh.visible) {
+      mesh.scale.set(pulse, 1, pulse);
+      const beacon = mesh.userData && mesh.userData.beacon;
+      if (beacon) {
+        beacon.position.y = (mesh.userData.baseBeaconY || 0.72) + Math.sin(elapsed * 3.0 + i * 0.7) * 0.10;
+        beacon.rotation.y = elapsed * 1.4 + i * 0.5;
+      }
     }
   }
   const canSeeTataMarkers = isTataRuangMode && canUseTataRuang();
@@ -1223,7 +1827,7 @@ function updateInteractions(elapsed, delta) {
 
   // 2. Cek jarak ke Kendaraan Aktif (jika tidak sedang mengemudi)
   let nearScooter = false;
-  if (!isDriving && py >= -50 && scooter && scooter.root) {
+  if (!isDriving && !rpState.vehicleStored && py >= -50 && scooter && scooter.root && scooter.root.visible) {
     const mountRange = scooter?.driverPose === 'car' ? 3.8 : 3.2;
     const sdx = px - scooter.root.position.x;
     const sdz = pz - scooter.root.position.z;
@@ -1292,60 +1896,64 @@ function updateInteractions(elapsed, delta) {
       if (touchBtnInteract) touchBtnInteract.classList.remove('is-visible');
     } else {
       const nextInteractLabel = closest.type === 'cart'
-        ? 'Beli Jajanan [E]'
+        ? 'Beli Jajanan [F]'
         : closest.type === 'atm'
-        ? 'Buka ATM [E]'
+        ? 'Buka ATM [F]'
         : closest.type === 'balaikota'
-        ? 'Balai Kota [E]'
+        ? 'Balai Kota [F]'
         : closest.type === 'finance_desk'
-        ? 'Keuangan [E]'
+        ? 'Keuangan [F]'
         : closest.type === 'job_pos'
-        ? (rpState.onDuty && rpState.activeJobId === closest.extra?.jobId ? 'Off Duty [E]' : 'Mulai Shift [E]')
+        ? (rpState.onDuty && rpState.activeJobId === closest.extra?.jobId ? 'Off Duty [F]' : 'Mulai Shift [F]')
         : closest.type === 'urban_plot'
-        ? 'Tata Ruang [E]'
+        ? 'Tata Ruang [F]'
         : closest.type === 'angkot'
-        ? 'Naik Angkot [E]'
+        ? 'Naik Angkot [F]'
         : closest.type === 'fashion_shop'
-        ? 'Katalog Baju [E]'
+        ? 'Katalog Baju [F]'
         : closest.type === 'wardrobe'
-        ? 'Lemari Pakaian [E]'
+        ? 'Lemari Pakaian [F]'
         : closest.type === 'home_kitchen'
-        ? 'Dapur Masak [E]'
+        ? 'Dapur Masak [F]'
         : closest.type === 'home_bed'
-        ? 'Istirahat Kasur [E]'
+        ? 'Istirahat [F]'
         : closest.type === 'home_stash'
-        ? 'Brankas Rumah [E]'
+        ? 'Brankas Rumah [F]'
         : closest.type === 'paguyuban_desk'
-        ? 'Paguyuban [E]'
+        ? 'Paguyuban [F]'
         : closest.type === 'sirkuit_race'
-        ? 'Balap Sirkuit [E]'
+        ? 'Balap Sirkuit [F]'
         : closest.type === 'black_market'
-        ? 'Pasar Gelap [E]'
+        ? 'Pasar Gelap [F]'
         : closest.type === 'npc_backup_ems'
-        ? 'Perawat Jaga [E]'
+        ? 'Perawat Jaga [F]'
         : closest.type === 'npc_backup_warung'
-        ? 'Penjaga Warung [E]'
+        ? 'Buka Warung [F]'
         : closest.type === 'npc_backup_mekanik'
-        ? 'Montir Jaga [E]'
+        ? 'Montir Jaga [F]'
         : closest.type === 'warung'
-        ? 'Buka Warung [E]'
+        ? 'Buka Warung [F]'
         : closest.type === 'self_service_kiosk'
-        ? 'Loket Mandiri [E]'
+        ? 'Loket Mandiri [F]'
         : closest.type === 'hospital_bed'
-        ? 'Berobat IGD [E]'
+        ? 'Berobat IGD [F]'
         : closest.type === 'bank_vault'
-        ? 'Brankas Bank [E]'
+        ? 'Brankas Bank [F]'
         : closest.type === 'pengepul'
-        ? 'Pengepul [E]'
+        ? 'Pengepul [F]'
+        : closest.type === 'garage'
+        ? 'Buka Garasi [F]'
+        : closest.type === 'noticeboard'
+        ? 'Baca Pengumuman [F]'
         : closest.type === 'vehicle'
-        ? 'Showroom & Garasi [E]'
+        ? 'Beli Kendaraan [F]'
         : closest.type === 'enter_interior'
-        ? 'Masuk [E]'
+        ? (closest.extra?.interiorId === 'warung_kafe' ? 'Masuk Warkop [F]' : 'Masuk [F]')
         : closest.type === 'exit_interior'
-        ? 'Keluar [E]'
+        ? 'Keluar [F]'
         : closest.type === 'house'
-        ? 'Info & Beli Rumah [E]'
-        : 'Interaksi [E]';
+        ? 'Info Rumah [F]'
+        : 'Interaksi [F]';
       if (touchBtnInteract) {
         if (touchBtnInteract.textContent !== nextInteractLabel) {
           touchBtnInteract.textContent = nextInteractLabel;
@@ -1404,12 +2012,13 @@ function updateInteractions(elapsed, delta) {
 
   if (interactPromptEl) {
     interactPromptEl.classList.toggle('is-locked', isLockedJobPrompt);
-    if (primaryLabel && nearScooter && !isDriving) {
-      const nextPrompt = isLockedJobPrompt ? primaryLabel : `${primaryLabel}  ·  [F] Naik ${vehTypeLabel}`;
+    const displayLabel = primaryLabel ? primaryLabel.replace(/\[E\]/g, '[F]') : '';
+    if (displayLabel && nearScooter && !isDriving) {
+      const nextPrompt = isLockedJobPrompt ? displayLabel : `${displayLabel}  ·  [F] Naik ${vehTypeLabel}`;
       if (interactPromptEl.textContent !== nextPrompt) interactPromptEl.textContent = nextPrompt;
       interactPromptEl.classList.add('is-visible');
-    } else if (primaryLabel) {
-      if (interactPromptEl.textContent !== primaryLabel) interactPromptEl.textContent = primaryLabel;
+    } else if (displayLabel) {
+      if (interactPromptEl.textContent !== displayLabel) interactPromptEl.textContent = displayLabel;
       interactPromptEl.classList.add('is-visible');
     } else if (nearScooter) {
       const nextPrompt = `Tekan [F] untuk Naik ${activeVehMeta.name} (${vehTypeLabel})`;
@@ -1456,100 +2065,195 @@ function updateRemotePlayers(delta) {
     const remoteCarry = entry.carryProp === 'box' || entry.carryProp === 'tray';
     const rv = remoteVehicles.get(entry.id);
 
+    const rRig = entry.rig;
+    const rBaseTorsoY = rRig.baseTorsoY ?? 0.04;
+    const rEase = 1 - Math.exp(-11 * delta);
+    const tNowR = clock.elapsedTime;
+
     if (entry.isDriving) {
-      entry.rig.shadowDisc.visible = false;
+      rRig.shadowDisc.visible = false;
+      const isRemoteClosed = Boolean(rv && rv.meshData && rv.meshData.isClosedRoof);
+      if (rRig.bodyRig) rRig.bodyRig.visible = !isRemoteClosed;
       if (rv && rv.meshData && rv.meshData.driverPose === 'car') {
-        entry.rig.bodyRig.position.y = -0.30;
-        entry.rig.bodyRig.rotation.x = 0;
-        entry.rig.leftLeg.rotation.x = -1.25;
-        entry.rig.rightLeg.rotation.x = -1.25;
-        entry.rig.leftArm.rotation.x = -0.78;
-        entry.rig.rightArm.rotation.x = -0.78;
         entry.tagSprite.position.y = 2.42;
       } else {
-        entry.rig.bodyRig.position.y = 0.12;
-        entry.rig.bodyRig.rotation.x = 0;
-        entry.rig.leftLeg.rotation.x = -0.55;
-        entry.rig.rightLeg.rotation.x = -0.55;
-        entry.rig.leftArm.rotation.x = -0.95;
-        entry.rig.rightArm.rotation.x = -0.95;
+        rRig.bodyRig.position.y = 0.04;
+        rRig.bodyRig.rotation.x = 0;
+        if (rRig.torsoGroup) rRig.torsoGroup.rotation.set(0.14, 0, 0);
+        if (rRig.headGroup) rRig.headGroup.rotation.set(-0.12, 0, 0);
+        rRig.leftLeg.rotation.x = -0.92;
+        rRig.rightLeg.rotation.x = -0.92;
+        if (rRig.leftCalf) rRig.leftCalf.rotation.x = 1.05;
+        if (rRig.rightCalf) rRig.rightCalf.rotation.x = 1.05;
+        rRig.leftArm.rotation.x = -0.78;
+        rRig.rightArm.rotation.x = -0.78;
+        if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.45;
+        if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.45;
         entry.tagSprite.position.y = 2.62;
       }
-      entry.rig.leftArm.rotation.z = 0;
-      entry.rig.rightArm.rotation.z = 0;
+      rRig.leftArm.rotation.z = 0;
+      rRig.rightArm.rotation.z = 0;
     } else if (entry.isDowned) {
-      entry.rig.shadowDisc.visible = true;
-      entry.rig.bodyRig.position.y = -0.52;
-      entry.rig.bodyRig.rotation.x = 0.72;
-      entry.rig.leftLeg.rotation.x = -1.1;
-      entry.rig.rightLeg.rotation.x = -1.1;
-      entry.rig.leftArm.rotation.x = -0.35;
-      entry.rig.rightArm.rotation.x = -0.35;
-      entry.rig.leftArm.rotation.z = 0;
-      entry.rig.rightArm.rotation.z = 0;
+      if (rRig.bodyRig) rRig.bodyRig.visible = true;
+      rRig.shadowDisc.visible = true;
+      rRig.bodyRig.position.y = -0.52;
+      rRig.bodyRig.rotation.x = 0.72;
+      if (rRig.torsoGroup) rRig.torsoGroup.rotation.set(0.08, 0, 0);
+      if (rRig.headGroup) rRig.headGroup.rotation.set(0.15, 0, 0);
+      rRig.leftLeg.rotation.x = -1.1;
+      rRig.rightLeg.rotation.x = -1.1;
+      if (rRig.leftCalf) rRig.leftCalf.rotation.x = 0.65;
+      if (rRig.rightCalf) rRig.rightCalf.rotation.x = 0.55;
+      rRig.leftArm.rotation.x = -0.35;
+      rRig.rightArm.rotation.x = -0.35;
+      if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.45;
+      if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.45;
+      rRig.leftArm.rotation.z = 0;
+      rRig.rightArm.rotation.z = 0;
       entry.tagSprite.position.y = 1.72;
     } else {
-      entry.rig.shadowDisc.visible = true;
-      entry.rig.bodyRig.rotation.x = 0;
+      if (rRig.bodyRig) rRig.bodyRig.visible = true;
+      rRig.shadowDisc.visible = true;
+      rRig.bodyRig.rotation.x = 0;
       entry.tagSprite.position.y = 2.38;
 
       if (approxSpeed > 0.35) {
-        entry.walkPhase += delta * Math.min(14, 7 + approxSpeed * 0.8);
-        const swing = Math.sin(entry.walkPhase) * 0.55;
-        entry.rig.leftLeg.rotation.x = swing;
-        entry.rig.rightLeg.rotation.x = -swing;
-        entry.rig.leftArm.rotation.x = -swing * 0.85;
-        entry.rig.rightArm.rotation.x = swing * 0.85;
-        entry.rig.bodyRig.position.y = Math.abs(Math.cos(entry.walkPhase)) * 0.04;
+        const isFastRun = approxSpeed > 5.8;
+        const speedNorm = Math.min(1, approxSpeed / 7.2);
+        entry.walkPhase += delta * Math.min(14.5, 6.8 + approxSpeed * 0.95);
+        const sinW = Math.sin(entry.walkPhase);
+        const cosW = Math.cos(entry.walkPhase);
+        const swingAmp = 0.42 + speedNorm * 0.30;
+        const swing = sinW * swingAmp;
+
+        rRig.leftLeg.rotation.x = THREE.MathUtils.lerp(rRig.leftLeg.rotation.x, swing, rEase);
+        rRig.rightLeg.rotation.x = THREE.MathUtils.lerp(rRig.rightLeg.rotation.x, -swing, rEase);
+
+        const kneeAmp = 0.45 + speedNorm * 0.40;
+        if (rRig.leftCalf) rRig.leftCalf.rotation.x = THREE.MathUtils.lerp(rRig.leftCalf.rotation.x, Math.max(0.06, (-sinW * 0.6 + 0.35) * kneeAmp), rEase);
+        if (rRig.rightCalf) rRig.rightCalf.rotation.x = THREE.MathUtils.lerp(rRig.rightCalf.rotation.x, Math.max(0.06, (sinW * 0.6 + 0.35) * kneeAmp), rEase);
+
+        const armSwingAmp = isFastRun ? 0.90 : 0.75;
+        rRig.leftArm.rotation.x = THREE.MathUtils.lerp(rRig.leftArm.rotation.x, -swing * armSwingAmp, rEase);
+        rRig.rightArm.rotation.x = THREE.MathUtils.lerp(rRig.rightArm.rotation.x, swing * armSwingAmp, rEase);
+
+        const elbowBase = isFastRun ? -0.92 : -0.32;
+        const elbowDyn = isFastRun ? 0.28 : 0.15;
+        if (rRig.leftForearm) rRig.leftForearm.rotation.x = THREE.MathUtils.lerp(rRig.leftForearm.rotation.x, elbowBase - Math.max(0, -sinW) * elbowDyn, rEase);
+        if (rRig.rightForearm) rRig.rightForearm.rotation.x = THREE.MathUtils.lerp(rRig.rightForearm.rotation.x, elbowBase - Math.max(0, sinW) * elbowDyn, rEase);
+
+        rRig.bodyRig.position.y = THREE.MathUtils.lerp(rRig.bodyRig.position.y, Math.abs(cosW) * (0.025 + speedNorm * 0.028), rEase);
+        if (rRig.pelvisGroup) {
+          rRig.pelvisGroup.rotation.y = THREE.MathUtils.lerp(rRig.pelvisGroup.rotation.y, sinW * 0.055, rEase);
+          rRig.pelvisGroup.rotation.z = THREE.MathUtils.lerp(rRig.pelvisGroup.rotation.z, cosW * 0.022, rEase);
+        }
+        const targetLean = 0.04 + speedNorm * 0.14;
+        if (rRig.torsoGroup) {
+          rRig.torsoGroup.position.y = THREE.MathUtils.lerp(rRig.torsoGroup.position.y, rBaseTorsoY, rEase);
+          rRig.torsoGroup.rotation.x = THREE.MathUtils.lerp(rRig.torsoGroup.rotation.x, targetLean, rEase);
+          rRig.torsoGroup.rotation.y = THREE.MathUtils.lerp(rRig.torsoGroup.rotation.y, -sinW * 0.10, rEase);
+        }
+        if (rRig.headGroup) {
+          rRig.headGroup.rotation.x = THREE.MathUtils.lerp(rRig.headGroup.rotation.x, -targetLean * 0.80, rEase);
+          rRig.headGroup.rotation.y = THREE.MathUtils.lerp(rRig.headGroup.rotation.y, sinW * 0.035, rEase);
+        }
       } else if (!remoteCuffed && !remoteCarry && entry.emotePose && entry.emotePose !== 'none') {
-        const t = clock.elapsedTime;
-        entry.rig.leftLeg.rotation.x = 0;
-        entry.rig.rightLeg.rotation.x = 0;
-        entry.rig.leftArm.rotation.x = 0;
-        entry.rig.rightArm.rotation.x = 0;
-        entry.rig.leftArm.rotation.z = 0;
-        entry.rig.rightArm.rotation.z = 0;
-        entry.rig.bodyRig.position.y = 0;
+        rRig.leftLeg.rotation.x = 0;
+        rRig.rightLeg.rotation.x = 0;
+        if (rRig.leftCalf) rRig.leftCalf.rotation.x = 0;
+        if (rRig.rightCalf) rRig.rightCalf.rotation.x = 0;
+        rRig.leftArm.rotation.x = 0;
+        rRig.rightArm.rotation.x = 0;
+        if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.18;
+        if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.18;
+        rRig.leftArm.rotation.z = 0;
+        rRig.rightArm.rotation.z = 0;
+        rRig.bodyRig.position.y = 0;
+        if (rRig.pelvisGroup) rRig.pelvisGroup.rotation.set(0, 0, 0);
+        if (rRig.torsoGroup) {
+          rRig.torsoGroup.rotation.set(0, 0, 0);
+          rRig.torsoGroup.position.y = rBaseTorsoY + Math.sin(tNowR * 2.0 + (rRig.idlePhase || 0)) * 0.008;
+        }
+        if (rRig.headGroup) rRig.headGroup.rotation.set(0, 0, 0);
         if (entry.emotePose === 'sit') {
-          entry.rig.bodyRig.position.y = -0.34;
-          entry.rig.leftLeg.rotation.x = -1.35;
-          entry.rig.rightLeg.rotation.x = -1.35;
-          entry.rig.leftArm.rotation.x = -0.35;
-          entry.rig.rightArm.rotation.x = -0.35;
+          rRig.bodyRig.position.y = -0.34;
+          rRig.leftLeg.rotation.x = -1.35;
+          rRig.rightLeg.rotation.x = -1.35;
+          if (rRig.leftCalf) rRig.leftCalf.rotation.x = 1.25;
+          if (rRig.rightCalf) rRig.rightCalf.rotation.x = 1.25;
+          rRig.leftArm.rotation.x = -0.35;
+          rRig.rightArm.rotation.x = -0.35;
+          if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.45;
+          if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.45;
         } else if (entry.emotePose === 'wave') {
-          entry.rig.rightArm.rotation.x = -0.2;
-          entry.rig.rightArm.rotation.z = 2.6 + Math.sin(t * 6) * 0.32;
+          rRig.rightArm.rotation.x = -0.25;
+          rRig.rightArm.rotation.z = 2.45 + Math.sin(tNowR * 6.2) * 0.28;
+          if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.35 + Math.sin(tNowR * 6.2) * 0.14;
         } else if (entry.emotePose === 'salute') {
-          entry.rig.rightArm.rotation.x = -2.05;
-          entry.rig.rightArm.rotation.z = -0.35;
+          rRig.rightArm.rotation.x = -1.65;
+          rRig.rightArm.rotation.z = -0.42;
+          if (rRig.rightForearm) rRig.rightForearm.rotation.x = -1.25;
         } else if (entry.emotePose === 'clap') {
-          entry.rig.leftArm.rotation.x = -1.15;
-          entry.rig.rightArm.rotation.x = -1.15;
-          entry.rig.leftArm.rotation.z = -0.25 + Math.abs(Math.sin(t * 8)) * 0.28;
-          entry.rig.rightArm.rotation.z = 0.25 - Math.abs(Math.sin(t * 8)) * 0.28;
+          rRig.leftArm.rotation.x = -1.08;
+          rRig.rightArm.rotation.x = -1.08;
+          rRig.leftArm.rotation.z = -0.24 + Math.abs(Math.sin(tNowR * 8)) * 0.26;
+          rRig.rightArm.rotation.z = 0.24 - Math.abs(Math.sin(tNowR * 8)) * 0.26;
+          if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.58;
+          if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.58;
+        } else if (entry.emotePose === 'cheer') {
+          const bounceR = Math.abs(Math.sin(tNowR * 6.5));
+          rRig.bodyRig.position.y = bounceR * 0.14;
+          rRig.leftArm.rotation.x = -0.22;
+          rRig.rightArm.rotation.x = -0.22;
+          rRig.leftArm.rotation.z = -2.55 - Math.sin(tNowR * 6.5) * 0.22;
+          rRig.rightArm.rotation.z = 2.55 + Math.sin(tNowR * 6.5) * 0.22;
+          if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.28;
+          if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.28;
         }
       } else {
         const idleEase = 1 - Math.exp(-10 * delta);
-        entry.rig.leftLeg.rotation.x *= 1 - idleEase;
-        entry.rig.rightLeg.rotation.x *= 1 - idleEase;
-        entry.rig.leftArm.rotation.x *= 1 - idleEase;
-        entry.rig.rightArm.rotation.x *= 1 - idleEase;
-        entry.rig.bodyRig.position.y *= 1 - idleEase;
+        const breath = Math.sin(tNowR * 2.0 + (rRig.idlePhase || 0));
+        rRig.leftLeg.rotation.x = THREE.MathUtils.lerp(rRig.leftLeg.rotation.x, 0, idleEase);
+        rRig.rightLeg.rotation.x = THREE.MathUtils.lerp(rRig.rightLeg.rotation.x, 0, idleEase);
+        if (rRig.leftCalf) rRig.leftCalf.rotation.x = THREE.MathUtils.lerp(rRig.leftCalf.rotation.x, 0.04, idleEase);
+        if (rRig.rightCalf) rRig.rightCalf.rotation.x = THREE.MathUtils.lerp(rRig.rightCalf.rotation.x, 0.04, idleEase);
+        rRig.leftArm.rotation.x = THREE.MathUtils.lerp(rRig.leftArm.rotation.x, 0.02 + breath * 0.018, idleEase);
+        rRig.rightArm.rotation.x = THREE.MathUtils.lerp(rRig.rightArm.rotation.x, 0.02 + breath * 0.018, idleEase);
+        if (rRig.leftForearm) rRig.leftForearm.rotation.x = THREE.MathUtils.lerp(rRig.leftForearm.rotation.x, -0.14 - breath * 0.02, idleEase);
+        if (rRig.rightForearm) rRig.rightForearm.rotation.x = THREE.MathUtils.lerp(rRig.rightForearm.rotation.x, -0.14 - breath * 0.02, idleEase);
+        rRig.bodyRig.position.y = THREE.MathUtils.lerp(rRig.bodyRig.position.y, 0, idleEase);
+        if (rRig.pelvisGroup) {
+          rRig.pelvisGroup.rotation.y = THREE.MathUtils.lerp(rRig.pelvisGroup.rotation.y, 0, idleEase);
+          rRig.pelvisGroup.rotation.z = THREE.MathUtils.lerp(rRig.pelvisGroup.rotation.z, 0, idleEase);
+        }
+        if (rRig.torsoGroup) {
+          rRig.torsoGroup.position.y = THREE.MathUtils.lerp(rRig.torsoGroup.position.y, rBaseTorsoY + breath * 0.012, idleEase);
+          rRig.torsoGroup.rotation.x = THREE.MathUtils.lerp(rRig.torsoGroup.rotation.x, breath * 0.014, idleEase);
+          rRig.torsoGroup.rotation.y = THREE.MathUtils.lerp(rRig.torsoGroup.rotation.y, 0, idleEase);
+        }
+        if (rRig.headGroup) {
+          rRig.headGroup.rotation.x = THREE.MathUtils.lerp(rRig.headGroup.rotation.x, -breath * 0.015, idleEase);
+          rRig.headGroup.rotation.y = THREE.MathUtils.lerp(rRig.headGroup.rotation.y, 0, idleEase);
+        }
       }
 
       if (remoteCuffed) {
-        entry.rig.leftArm.rotation.x = 0.52;
-        entry.rig.rightArm.rotation.x = 0.52;
-        entry.rig.leftArm.rotation.z = -0.18;
-        entry.rig.rightArm.rotation.z = 0.18;
+        rRig.leftArm.rotation.x = 0.52;
+        rRig.rightArm.rotation.x = 0.52;
+        rRig.leftArm.rotation.z = -0.18;
+        rRig.rightArm.rotation.z = 0.18;
+        if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.45;
+        if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.45;
       } else if (remoteCarry) {
-        entry.rig.leftArm.rotation.x = -0.78;
-        entry.rig.rightArm.rotation.x = -0.78;
-        entry.rig.leftArm.rotation.z = 0;
-        entry.rig.rightArm.rotation.z = 0;
+        rRig.leftArm.rotation.x = -0.78;
+        rRig.rightArm.rotation.x = -0.78;
+        rRig.leftArm.rotation.z = 0;
+        rRig.rightArm.rotation.z = 0;
+        if (rRig.leftForearm) rRig.leftForearm.rotation.x = -0.72;
+        if (rRig.rightForearm) rRig.rightForearm.rotation.x = -0.72;
       } else if (!entry.emotePose || entry.emotePose === 'none' || approxSpeed > 0.35) {
-        entry.rig.leftArm.rotation.z = 0;
-        entry.rig.rightArm.rotation.z = 0;
+        rRig.leftArm.rotation.z = THREE.MathUtils.lerp(rRig.leftArm.rotation.z, approxSpeed > 0.35 ? -0.06 : -0.05, rEase);
+        rRig.rightArm.rotation.z = THREE.MathUtils.lerp(rRig.rightArm.rotation.z, approxSpeed > 0.35 ? 0.06 : 0.05, rEase);
       }
     }
 
@@ -1605,7 +2309,7 @@ function updateRemotePlayers(delta) {
     }
 
     const ownerEntry = remotePlayers.get(rv.uid);
-    vRoot.visible = localOutdoor && vRoot.position.y >= -50 && (!rv.isDriving || !ownerEntry || ownerEntry.rig.root.visible);
+    vRoot.visible = localOutdoor && !rv.isStored && vRoot.position.y >= -50 && (!rv.isDriving || !ownerEntry || ownerEntry.rig.root.visible);
   });
 }
 
@@ -1702,7 +2406,7 @@ let lastUndergroundRoomBucket = NaN;
 
 function animate() {
   requestAnimationFrame(animate);
-  if (!scene || !camera || !renderer || !player || !player.root || !clock) return;
+  if (!window.Priangan?.scene || !window.Priangan?.player || !camera || !renderer || !clock) return;
   try {
     const delta = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
@@ -1852,8 +2556,19 @@ function initMain() {
   _moveDir = new THREE.Vector3();
   _camTarget = new THREE.Vector3();
   _camDesiredPos = new THREE.Vector3();
+  _camRayDir = new THREE.Vector3();
+  _camRayPos = new THREE.Vector3();
+  if (typeof THREE.Raycaster === 'function') _camRaycaster = new THREE.Raycaster();
   _lookAtPos = new THREE.Vector3(0, 0.14, 18.2);
   if (camera) camera.position.set(2.2, 3.0, 24.0);
+  Object.assign(window.Priangan, {
+    cycleDriveCameraMode,
+    getDriveCameraModeLabel,
+    getVehicleCameraPreset,
+    DRIVE_CAM_MODES
+  });
+  window.cycleDriveCameraMode = cycleDriveCameraMode;
+  window.getDriveCameraModeLabel = getDriveCameraModeLabel;
   
 
   clock = new THREE.Clock();
@@ -1884,7 +2599,10 @@ function initMain() {
   document.addEventListener('fullscreenchange', handleFullscreenStateChange);
   document.addEventListener('webkitfullscreenchange', handleFullscreenStateChange);
 
-  animate();
+  if (!_mainLoopStarted) {
+    _mainLoopStarted = true;
+    animate();
+  }
 }
 
 function bootPrianganGame() {
@@ -1898,6 +2616,9 @@ function bootPrianganGame() {
     return;
   }
   window.Priangan._booted = true;
+
+  // Bangun seluruh elemen HUD, menu, modal, KTP/SIM, phone, walkie & admin secara dinamis
+  if (typeof mountPrianganUI === 'function') mountPrianganUI();
 
   // Muat state RP lokal setelah katalog kendaraan (vehicles.js) tersedia
   rpState = loadRpState();
@@ -1918,12 +2639,22 @@ Object.assign(window.Priangan, {
   boot: bootPrianganGame,
   animate,
   triggerPrimaryInteraction,
+  handleUnifiedContextAction,
+  cancelLocalEmotePose,
   findNearbyContextAction,
   performEmergencyRespawn,
   syncViewportAndRendererSize,
-  resolveCollisions
+  resolveVehicleOBBCollisions,
+  resolveCollisions,
+  restoreActiveCameraPov
 });
 
 if (window.Priangan._threeReady) {
   bootPrianganGame();
 }
+
+Object.assign(window, {
+  triggerPrimaryInteraction,
+  performEmergencyRespawn,
+  toggleScooterMount: typeof toggleScooterMount === "function" ? toggleScooterMount : undefined
+});

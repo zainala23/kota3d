@@ -1,14 +1,24 @@
 // =========================================================================
-// js/world-scene.js — Three.js Scene, Kamera, Pencahayaan, 4 Zona, Interior Y=-500 & Karakter
+// js/world.js — Three.js Scene, Kamera, ToneMapping, Fog, 4 Zona & Interior Y=-500
 // =========================================================================
 window.Priangan = window.Priangan || {};
 
+
+function bindWorldDomRefs() {
+  canvas = document.getElementById('game-canvas');
+  fallbackEl = document.getElementById('webgl-fallback');
+  pointerHintEl = document.getElementById('pointer-hint');
+  crosshairEl = document.getElementById('crosshair');
+  fpsCounterEl = document.getElementById('fps-counter');
+  interiorExitHudBtn = document.getElementById('interior-exit-hud-btn');
+}
 // Variabel & Referensi Three.js Dunia (diinisialisasi di initWorldScene setelah THREE siap)
 let renderer = null;
 let scene = null;
 let camera = null;
 let hemiLight = null;
 let sunLight = null;
+let isSoftwareGl = false;
 let interiorAmbientLight = null;
 let interiorPointLightA = null;
 let interiorPointLightB = null;
@@ -21,11 +31,21 @@ let surfaceWorldGroup = null;
 let dynamicWorldGroup = null;
 let undergroundInteriorsGroup = null;
 let cloudsGroup = null;
+let skyDome = null;
+let skyUniforms = null;
+let moonSprite = null;
+let starPoints = null;
+let streetLampPositions = [];
+let streetLampLightPool = [];
+let lastLampPoolUpdateMs = 0;
 let HOUSE_ROOF_MATS = null;
 let HOUSE_GEO = null;
 let DYN_MARKER_GEO = null;
 let DAY_NIGHT_KEYFRAMES = [];
 let _dnSkyColor = null;
+let _dnSkyTopColor = null;
+let _dnSkyHorizonColor = null;
+let _dnSkyBottomColor = null;
 let _dnFogColor = null;
 let _dnHemiSky = null;
 let _dnHemiGround = null;
@@ -53,70 +73,15 @@ let medPillar = null;
 let worldProgCanvas = null;
 let worldProgTex = null;
 let worldProgSprite = null;
-const SKY_COLOR = 0x9ad3f5;
 
 // =========================================================================
 // 1. INISIALISASI RENDERER RINGAN (OPTIMASI INTEL HD GRAPHICS)
 // =========================================================================
-const canvas = document.getElementById('game-canvas');
-const fallbackEl = document.getElementById('webgl-fallback');
-const pointerHintEl = document.getElementById('pointer-hint');
-const crosshairEl = document.getElementById('crosshair');
-const fpsCounterEl = document.getElementById('fps-counter');
-
-const isTouchHardware = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-const SETTINGS_STORAGE_KEY = 'bandung_rp_settings';
-const QUALITY_PRESETS = {
-  low: { pixelRatio: 1.0, fogNear: 28, fogFar: 65, cullRadius: 55 },
-  medium: { pixelRatio: 1.25, fogNear: 42, fogFar: 95, cullRadius: 85 },
-  high: { pixelRatio: 1.5, fogNear: 56, fogFar: 130, cullRadius: 110 }
-};
-const DEFAULT_GAME_SETTINGS = {
-  quality: 'medium',
-  showFps: false,
-  showNametags: true,
-  ambientAudio: true,
-  sensitivity: 1.0,
-  touchMode: 'auto',
-  cameraPos: 'normal'
-};
-
-function loadGameSettings() {
-  try {
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_GAME_SETTINGS };
-    const parsed = JSON.parse(raw);
-    return {
-      quality: QUALITY_PRESETS[parsed?.quality] ? parsed.quality : 'medium',
-      showFps: Boolean(parsed?.showFps),
-      showNametags: parsed?.showNametags === undefined ? true : Boolean(parsed.showNametags),
-      ambientAudio: parsed?.ambientAudio === undefined ? true : Boolean(parsed.ambientAudio),
-      sensitivity: Math.min(2.5, Math.max(0.2, Number(parsed?.sensitivity) || 1.0)),
-      touchMode: ['auto', 'on', 'off'].includes(parsed?.touchMode) ? parsed.touchMode : 'auto',
-      cameraPos: parsed?.cameraPos === 'far' ? 'far' : 'normal'
-    };
-  } catch {
-    return { ...DEFAULT_GAME_SETTINGS };
-  }
-}
-
-const gameSettings = loadGameSettings();
-function saveGameSettings() {
-  try {
-    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(gameSettings));
-  } catch {
-    // Abaikan jika penyimpanan lokal dibatasi
-  }
-}
-
-function resolveTouchModeFromSetting() {
-  if (gameSettings.touchMode === 'on') return true;
-  if (gameSettings.touchMode === 'off') return false;
-  return isTouchHardware;
-}
-
-let isMobileTouchMode = resolveTouchModeFromSetting();
-let activeChunkCullRadiusSq = QUALITY_PRESETS[gameSettings.quality].cullRadius ** 2;
+let canvas = null;
+let fallbackEl = null;
+let pointerHintEl = null;
+let crosshairEl = null;
+let fpsCounterEl = null;
 
 function mergeGeometriesLocal(geometries) {
   if (!geometries || geometries.length === 0) return null;
@@ -256,26 +221,55 @@ function buildSignboardCanvasTexture(title, subtitle, bgColor = '#0f172a', accen
   c.width = 1024;
   c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = bgColor;
+
+  // Latar belakang papan dengan gradasi halus agar tampak seperti papan akrilik/aluminium kota
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, c.height);
+  bgGrad.addColorStop(0, bgColor);
+  bgGrad.addColorStop(1, '#090d16');
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, c.width, c.height);
+
+  // Lapisan kilap atas sangat lembut
+  const sheen = ctx.createLinearGradient(0, 0, 0, c.height * 0.48);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.14)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, c.width, c.height * 0.48);
+
+  // Bingkai luar & aksen sudut
   ctx.strokeStyle = accentColor;
   ctx.lineWidth = 14;
   ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24, 24, c.width - 48, c.height - 48);
 
-  const safeMaxWidth = c.width * 0.88;
-  ctx.fillStyle = '#ffffff';
+  // Garis pemisah tipis antara judul dan subjudul
+  if (subtitle) {
+    ctx.fillStyle = accentColor;
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(c.width * 0.14, 144, c.width * 0.72, 3);
+    ctx.globalAlpha = 1.0;
+  }
+
+  const safeMaxWidth = c.width * 0.86;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  drawAutoFitCanvasText(ctx, title, c.width / 2, subtitle ? 92 : c.height / 2, safeMaxWidth, 72, 22, 'bold');
+
+  // Bayangan tipis agar huruf tetap terbaca tajam di siang & malam
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  drawAutoFitCanvasText(ctx, title, c.width / 2 + 2, (subtitle ? 90 : c.height / 2) + 3, safeMaxWidth, 72, 22, '800');
+  ctx.fillStyle = '#ffffff';
+  drawAutoFitCanvasText(ctx, title, c.width / 2, subtitle ? 90 : c.height / 2, safeMaxWidth, 72, 22, '800');
 
   if (subtitle) {
     ctx.fillStyle = accentColor;
-    drawAutoFitCanvasText(ctx, subtitle, c.width / 2, 184, safeMaxWidth, 44, 18, '600');
+    drawAutoFitCanvasText(ctx, subtitle, c.width / 2, 188, safeMaxWidth, 40, 18, '700');
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+  tex.anisotropy = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 1);
   return tex;
 }
 
@@ -360,13 +354,13 @@ function createMountedSignboard(
 ) {
   const grp = new THREE.Group();
   const depth = Math.max(0.08, backingDepth);
-  const backMat = new THREE.MeshLambertMaterial({ color: bgColor });
+  const backMat = new THREE.MeshStandardMaterial({ color: bgColor, roughness: 0.85, metalness: 0.02 });
   const backing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, depth), backMat);
   grp.add(backing);
 
   const faceMat = createSignboardMaterial(title, subtitle, bgColor, accentColor);
   faceMat.side = THREE.FrontSide;
-  const faceOffset = depth * 0.5 + 0.10;
+  const faceOffset = depth * 0.5 + 0.012;
 
   const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
   frontFace.position.z = faceOffset;
@@ -642,48 +636,78 @@ function getGroundHeight(x, z, currentY = 0) {
 
 
 const interactables = [];
+let _sbMarkerGeo = null;
+
+function getSmoothBlockyMarkerGeo() {
+  if (!_sbMarkerGeo) {
+    _sbMarkerGeo = {
+      fill: new THREE.BoxGeometry(1.06, 0.025, 1.06),
+      barNS: new THREE.BoxGeometry(1.30, 0.045, 0.12),
+      barEW: new THREE.BoxGeometry(0.12, 0.045, 1.06),
+      beacon: new THREE.BoxGeometry(0.24, 0.24, 0.24)
+    };
+  }
+  return _sbMarkerGeo;
+}
 
 function addInteractionMarker(x, z, type, label, colorHex = null, extra = null, y = 0.165) {
   const isAtm = type === 'atm';
+  const baseColor = colorHex !== null ? colorHex : (isAtm ? 0x22c55e : 0xfacc15);
+  const safeGround = (typeof getGroundHeight === 'function' && y >= -50)
+    ? getGroundHeight(x, z, y)
+    : y;
+  const safeY = y >= -50 ? Math.max(y, safeGround + 0.028) : y;
+
+  const geo = getSmoothBlockyMarkerGeo();
   const markerGroup = new THREE.Group();
 
-  const ringMat = colorHex !== null
-    ? new THREE.MeshBasicMaterial({
-        color: colorHex,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false
-      })
-    : (isAtm ? MAT.markerRingAtm : MAT.markerRingCart);
+  const frameMat = new THREE.MeshBasicMaterial({
+    color: baseColor,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false
+  });
+  const fillMat = new THREE.MeshBasicMaterial({
+    color: baseColor,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false
+  });
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: baseColor,
+    emissive: baseColor,
+    emissiveIntensity: 0.55,
+    roughness: 0.45,
+    metalness: 0.08
+  });
 
-  const fillMat = colorHex !== null
-    ? new THREE.MeshBasicMaterial({
-        color: colorHex,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.22,
-        depthWrite: false
-      })
-    : (isAtm ? MAT.markerFillAtm : MAT.markerFillCart);
+  const fill = new THREE.Mesh(geo.fill, fillMat);
+  const nBar = new THREE.Mesh(geo.barNS, frameMat);
+  nBar.position.set(0, 0.01, -0.59);
+  const sBar = new THREE.Mesh(geo.barNS, frameMat);
+  sBar.position.set(0, 0.01, 0.59);
+  const eBar = new THREE.Mesh(geo.barEW, frameMat);
+  eBar.position.set(0.59, 0.01, 0);
+  const wBar = new THREE.Mesh(geo.barEW, frameMat);
+  wBar.position.set(-0.59, 0.01, 0);
 
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 18), ringMat);
-  ring.rotation.x = -Math.PI / 2;
+  const beacon = new THREE.Mesh(geo.beacon, beaconMat);
+  beacon.position.set(0, 0.72, 0);
+  beacon.rotation.set(Math.PI * 0.25, Math.PI * 0.25, 0);
 
-  const fill = new THREE.Mesh(new THREE.CircleGeometry(0.55, 18), fillMat);
-  fill.rotation.x = -Math.PI / 2;
-
-  markerGroup.add(fill, ring);
-  markerGroup.position.set(x, y, z);
+  markerGroup.add(fill, nBar, sBar, eBar, wBar, beacon);
+  markerGroup.userData.beacon = beacon;
+  markerGroup.userData.baseBeaconY = 0.72;
+  markerGroup.position.set(x, safeY, z);
   scene.add(markerGroup);
 
   interactables.push({
     x,
-    y,
+    y: safeY,
     z,
     type,
     label,
-    radius: 2.35,
+    radius: 2.45,
     mesh: markerGroup,
     extra
   });
@@ -760,6 +784,7 @@ function addFloatingDoorMarker(x, z, type, label, isExit = false, colorHex = 0x3
 
 function buildEnvironment() {
   const worldGroup = surfaceWorldGroup;
+  streetLampPositions.length = 0;
 
   // A. Tanah luar dasar (dinamis mengikuti pemekaran tak terbatas)
   outerGroundMesh = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), MAT.outerGround);
@@ -772,16 +797,21 @@ function buildEnvironment() {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), MAT.asphalt);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(cx, 0.0, cz);
+    mesh.receiveShadow = true;
     worldGroup.add(mesh);
   }
   ASPHALT_ROAD_RECTS.forEach((r) => {
     createAsphaltBlock((r.minX + r.maxX) * 0.5, (r.minZ + r.maxZ) * 0.5, r.maxX - r.minX, r.maxZ - r.minZ);
   });
 
-  // C. Trotoar & Plaza Non-Tumpang-Tindih (top y = 0.14)
+  // C. Trotoar & Plaza Non-Tumpang-Tindih (top y = SIDEWALK_HEIGHT = 0.14)
+  const SIDEWALK_HEIGHT = 0.14;
+  const KANSTIN_HEIGHT = SIDEWALK_HEIGHT;
+  const KANSTIN_DEPTH = 0.24;
   function createSidewalkBlock(cx, cz, w, d) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), MAT.sidewalk);
-    mesh.position.set(cx, 0.07, cz);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, SIDEWALK_HEIGHT, d), MAT.sidewalk);
+    mesh.position.set(cx, SIDEWALK_HEIGHT * 0.5, cz);
+    mesh.receiveShadow = true;
     worldGroup.add(mesh);
   }
   // Trotoar Dalam Alun-Alun
@@ -808,6 +838,7 @@ function buildEnvironment() {
   // D. Area Lapang Alun-Alun Priangan Baru (Rumput Sintetis + Pola Garis Geometris Khas)
   const lawnBase = new THREE.Mesh(new THREE.BoxGeometry(48, 0.16, 32), MAT.grassMain);
   lawnBase.position.set(0, 0.08, 0);
+  lawnBase.receiveShadow = true;
   worldGroup.add(lawnBase);
 
   const stripGeo = new THREE.BoxGeometry(3.2, 0.02, 29);
@@ -969,6 +1000,87 @@ function buildEnvironment() {
   zebraMesh.computeBoundingSphere();
   worldGroup.add(zebraMesh);
 
+  // Kanstin / Tepi Trotoar Belang Rapi (dasar rata aspal y=0, atas sejajar trotoar y=0.14, repeat proporsional)
+  const getKanstinMaterials = (() => {
+    const cache = new Map();
+    const tApi = window.Priangan?.Textures;
+    const capMat = MAT.sidewalkCurb || MAT.sidewalk;
+    return (variant, segLen) => {
+      const targetBlockW = 0.60; // lebar target 1 blok warna kanstin (~0.6m; 1 siklus 4 blok = 2.4m)
+      const blocks = Math.max(2, Math.round(segLen / targetBlockW));
+      const repeatX = blocks / 4;
+      const key = `${variant}:${blocks}`;
+      if (cache.has(key)) return { mats: cache.get(key), blocks, repeatX };
+
+      let stripeMat = variant === 'black' ? MAT.curbStripeBWY : MAT.curbStripeRWY;
+      if (tApi && typeof tApi.createStandardMaterial === 'function') {
+        stripeMat = tApi.createStandardMaterial(`curbStripeMat:${key}`, {
+          color: 0xffffff,
+          roughness: 0.84,
+          metalness: 0.02,
+          textureName: 'curbStripe',
+          textureOptions: { variant, repeatX, repeatY: 1 }
+        }) || stripeMat;
+      }
+      // Hanya sisi vertikal panjang (+z, -z) yang belang; atas/bawah/ujung memakai beton polos tanpa z-fighting
+      const mats = stripeMat ? [capMat, capMat, capMat, capMat, stripeMat, stripeMat] : capMat;
+      cache.set(key, mats);
+      return { mats, blocks, repeatX };
+    };
+  })();
+
+  function addKanstinSpan(x1, z1, x2, z2, variant = 'red') {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const segLen = Math.hypot(dx, dz);
+    if (segLen < 0.2) return null;
+    const cx = (x1 + x2) * 0.5;
+    const cz = (z1 + z2) * 0.5;
+    const rotY = Math.abs(dz) > Math.abs(dx) ? Math.PI / 2 : 0;
+    const { mats, blocks, repeatX } = getKanstinMaterials(variant, segLen);
+    // Tinggi sedikit minus 0.002 hanya pada sisi atas kanstin agar tidak z-fighting dengan bidang trotoar
+    const curbH = Math.max(0.08, KANSTIN_HEIGHT - 0.002);
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(segLen, curbH, KANSTIN_DEPTH),
+      mats
+    );
+    mesh.position.set(cx, curbH * 0.5, cz);
+    mesh.rotation.y = rotY;
+    mesh.receiveShadow = true;
+    mesh.userData = { isKanstin: true, variant, segLen, repeatX, blocks };
+    worldGroup.add(mesh);
+    return mesh;
+  }
+
+  const curbHalf = KANSTIN_DEPTH * 0.5;
+  // Tepi luar Alun-Alun (sudut dipangkas KANSTIN_DEPTH agar tidak saling menumpuk / clipping)
+  addKanstinSpan(-38 + KANSTIN_DEPTH, 30 - curbHalf, -5, 30 - curbHalf, 'red');
+  addKanstinSpan(5, 30 - curbHalf, 38 - KANSTIN_DEPTH, 30 - curbHalf, 'red');
+  addKanstinSpan(-38 + KANSTIN_DEPTH, -30 + curbHalf, -5, -30 + curbHalf, 'red');
+  addKanstinSpan(5, -30 + curbHalf, 38 - KANSTIN_DEPTH, -30 + curbHalf, 'red');
+  // Sisi timur & barat Alun-Alun (berhenti sebelum bukaan jalan utara z=-30..-20)
+  addKanstinSpan(38 - curbHalf, 5, 38 - curbHalf, 30 - KANSTIN_DEPTH, 'red');
+  addKanstinSpan(38 - curbHalf, -20, 38 - curbHalf, -5, 'red');
+  addKanstinSpan(-38 + curbHalf, 5, -38 + curbHalf, 30 - KANSTIN_DEPTH, 'red');
+  addKanstinSpan(-38 + curbHalf, -20, -38 + curbHalf, -5, 'red');
+
+  // Tepi dalam Alun-Alun (menempel presisi di tepi aspal mengelilingi plaza tengah)
+  addKanstinSpan(-28, 20 + curbHalf, -4.5, 20 + curbHalf, 'black');
+  addKanstinSpan(4.5, 20 + curbHalf, 28, 20 + curbHalf, 'black');
+  addKanstinSpan(-28, -20 - curbHalf, -4.5, -20 - curbHalf, 'black');
+  addKanstinSpan(4.5, -20 - curbHalf, 28, -20 - curbHalf, 'black');
+  addKanstinSpan(28 + curbHalf, 4.5, 28 + curbHalf, 20, 'black');
+  addKanstinSpan(28 + curbHalf, -20, 28 + curbHalf, -4.5, 'black');
+  addKanstinSpan(-28 - curbHalf, 4.5, -28 - curbHalf, 20, 'black');
+  addKanstinSpan(-28 - curbHalf, -20, -28 - curbHalf, -4.5, 'black');
+
+  // Jalan Raya Timur (sejajar trotoar x=54..112, z=±5)
+  addKanstinSpan(54, -5 + curbHalf, 112, -5 + curbHalf, 'red');
+  addKanstinSpan(54, 5 - curbHalf, 112, 5 - curbHalf, 'red');
+  // Jalan Raya Barat (sejajar tepi aspal x=-106..-62, z=±5)
+  addKanstinSpan(-106, -5 + curbHalf, -62, -5 + curbHalf, 'black');
+  addKanstinSpan(-106, 5 - curbHalf, -62, 5 - curbHalf, 'black');
+
   // F. Bola-Bola Batu Hias Trotoar Alun-Alun (InstancedMesh)
   const ballCoords = [];
   for (let x = -34; x <= 34; x += 5.5) {
@@ -1038,6 +1150,8 @@ function buildEnvironment() {
     // Dinding belakang (-Z lokal)
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallThick), wallMat);
     backWall.position.set(0, 0.08 + h * 0.5, -d * 0.5 + wallThick * 0.5);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
     g.add(backWall);
     addLocalCollider(x, z, rotY, 0, -d * 0.5 + wallThick * 0.5, w, wallThick, minY + h + 0.5, minY);
 
@@ -1045,8 +1159,12 @@ function buildEnvironment() {
     const sideLen = d - wallThick * 2;
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, h, sideLen), wallMat);
     leftWall.position.set(-w * 0.5 + wallThick * 0.5, 0.08 + h * 0.5, 0);
+    leftWall.castShadow = true;
+    leftWall.receiveShadow = true;
     const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallThick, h, sideLen), wallMat);
     rightWall.position.set(w * 0.5 - wallThick * 0.5, 0.08 + h * 0.5, 0);
+    rightWall.castShadow = true;
+    rightWall.receiveShadow = true;
     g.add(leftWall, rightWall);
     addLocalCollider(x, z, rotY, -w * 0.5 + wallThick * 0.5, 0, wallThick, sideLen, minY + h + 0.5, minY);
     addLocalCollider(x, z, rotY, w * 0.5 - wallThick * 0.5, 0, wallThick, sideLen, minY + h + 0.5, minY);
@@ -1060,8 +1178,12 @@ function buildEnvironment() {
 
     const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(leftFrontLen, h, wallThick), wallMat);
     frontLeft.position.set(-w * 0.5 + leftFrontLen * 0.5, 0.08 + h * 0.5, frontZ);
+    frontLeft.castShadow = true;
+    frontLeft.receiveShadow = true;
     const frontRight = new THREE.Mesh(new THREE.BoxGeometry(rightFrontLen, h, wallThick), wallMat);
     frontRight.position.set(w * 0.5 - rightFrontLen * 0.5, 0.08 + h * 0.5, frontZ);
+    frontRight.castShadow = true;
+    frontRight.receiveShadow = true;
     g.add(frontLeft, frontRight);
     addLocalCollider(x, z, rotY, -w * 0.5 + leftFrontLen * 0.5, frontZ, leftFrontLen, wallThick, minY + h + 0.5, minY);
     addLocalCollider(x, z, rotY, w * 0.5 - rightFrontLen * 0.5, frontZ, rightFrontLen, wallThick, minY + h + 0.5, minY);
@@ -1070,11 +1192,15 @@ function buildEnvironment() {
     const lintelH = Math.max(0.3, h - doorHeight);
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorWidth + 0.1, lintelH, wallThick), wallMat);
     lintel.position.set(doorOffsetX, 0.08 + doorHeight + lintelH * 0.5, frontZ);
+    lintel.castShadow = true;
+    lintel.receiveShadow = true;
     g.add(lintel);
 
     // Atap & plafon solid tebal 0.46m (menutup rapat seluruh sisi dinding tanpa celah)
     const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.46, d + 0.8), roofMat);
     roofSlab.position.y = 0.08 + h + 0.17;
+    roofSlab.castShadow = true;
+    roofSlab.receiveShadow = true;
     roofGroup.add(roofSlab);
     g.add(roofGroup);
 
@@ -1086,6 +1212,265 @@ function buildEnvironment() {
     registerInteriorZone(x, z, rotY, w - 0.5, d - 0.5, minY - 0.5, minY + h + 0.2, roofGroup, camDist, hideRoof, ceilingWorldY);
 
     return { group: g, roofGroup };
+  }
+
+  // =====================================================================
+  // HELPER ARSITEKTUR BERLAPIS KHAS JAWA BARAT (SHARED GEOMETRI HEMAT FPS)
+  // Plint pondasi, kusen jendela menjorok, pintu berbingkai, lisplang,
+  // pipa talang air, unit AC outdoor, kanopi bertopang & pot tanaman.
+  // =====================================================================
+  const ARCH_GEO = {
+    acBody: new THREE.BoxGeometry(0.76, 0.52, 0.30),
+    acFan: new THREE.CylinderGeometry(0.19, 0.19, 0.04, 10),
+    acBracket: new THREE.BoxGeometry(0.06, 0.18, 0.34),
+    pipeMain: new THREE.CylinderGeometry(0.065, 0.065, 1.0, 7),
+    pipeClamp: new THREE.BoxGeometry(0.16, 0.06, 0.16),
+    pipeElbow: new THREE.BoxGeometry(0.15, 0.14, 0.22),
+    potBase: new THREE.CylinderGeometry(0.28, 0.20, 0.42, 8),
+    potRim: new THREE.CylinderGeometry(0.32, 0.30, 0.08, 8),
+    potSoil: new THREE.CylinderGeometry(0.26, 0.26, 0.04, 8),
+    potLeafA: new THREE.DodecahedronGeometry(0.28, 0),
+    potLeafB: new THREE.DodecahedronGeometry(0.20, 0),
+    strut: new THREE.BoxGeometry(0.08, 0.08, 1.4),
+    handleBar: new THREE.BoxGeometry(0.06, 0.42, 0.08)
+  };
+
+  function createOutdoorAcUnit(lx, ly, lz, rotY = 0) {
+    const ac = new THREE.Group();
+    const body = new THREE.Mesh(ARCH_GEO.acBody, MAT.acUnitBody);
+    body.castShadow = true;
+    const fan = new THREE.Mesh(ARCH_GEO.acFan, MAT.acFanGrille);
+    fan.rotation.x = Math.PI / 2;
+    fan.position.set(-0.14, 0.0, 0.16);
+    const grilleBox = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.03), MAT.acFanGrille);
+    grilleBox.position.set(0.22, 0.0, 0.155);
+    const brL = new THREE.Mesh(ARCH_GEO.acBracket, MAT.poleIron);
+    brL.position.set(-0.26, -0.32, -0.02);
+    const brR = brL.clone();
+    brR.position.x = 0.26;
+    ac.add(body, fan, grilleBox, brL, brR);
+    ac.position.set(lx, ly, lz);
+    ac.rotation.y = rotY;
+    return ac;
+  }
+
+  function createDownspoutPipe(lx, lz, height, baseOffsetY = 0.08) {
+    const pg = new THREE.Group();
+    const h = Math.max(2.0, height);
+    const pipe = new THREE.Mesh(ARCH_GEO.pipeMain, MAT.pipePvc);
+    pipe.scale.set(1, h, 1);
+    pipe.position.y = baseOffsetY + h * 0.5;
+    pipe.castShadow = true;
+    const clampLow = new THREE.Mesh(ARCH_GEO.pipeClamp, MAT.poleIron);
+    clampLow.position.y = baseOffsetY + h * 0.28;
+    const clampHigh = new THREE.Mesh(ARCH_GEO.pipeClamp, MAT.poleIron);
+    clampHigh.position.y = baseOffsetY + h * 0.78;
+    const funnel = new THREE.Mesh(ARCH_GEO.pipeElbow, MAT.pipePvc);
+    funnel.position.set(0, baseOffsetY + h - 0.04, 0.05);
+    pg.add(pipe, clampLow, clampHigh, funnel);
+    pg.position.set(lx, 0, lz);
+    return pg;
+  }
+
+  function createStringBulbRow(width, ly, lz, count = 7) {
+    const sg = new THREE.Group();
+    const wire = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.025, 0.025),
+      MAT.poleIron
+    );
+    wire.position.set(0, ly, lz);
+    sg.add(wire);
+    const bulbGeo = new THREE.SphereGeometry(0.068, 6, 5);
+    const n = Math.max(3, count);
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      const bx = -width * 0.46 + t * width * 0.92;
+      const sag = Math.sin(t * Math.PI) * 0.14;
+      const bulb = new THREE.Mesh(bulbGeo, MAT.bulbWarmGlow || MAT.streetLampBulb);
+      bulb.position.set(bx, ly - 0.07 - sag, lz);
+      sg.add(bulb);
+    }
+    return sg;
+  }
+
+  function createShrubPlanterBox(lx, ly, lz, lenX = 1.9, rotY = 0) {
+    const pg = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(lenX, 0.44, 0.62), MAT.sidewalkCurb);
+    box.position.y = 0.22;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(lenX + 0.08, 0.07, 0.70), MAT.decoTrim);
+    cap.position.y = 0.45;
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(lenX - 0.16, 0.06, 0.48), MAT.quarryDirt);
+    soil.position.y = 0.44;
+    pg.add(box, cap, soil);
+    const shrubCount = Math.max(2, Math.round(lenX / 0.62));
+    for (let i = 0; i < shrubCount; i++) {
+      const sx = -lenX * 0.34 + (shrubCount === 1 ? 0 : (i / (shrubCount - 1)) * (lenX * 0.68));
+      const leaf = new THREE.Mesh(
+        ARCH_GEO.potLeafA,
+        i % 2 === 0 ? MAT.treeLeafA : MAT.treeLeafB
+      );
+      leaf.position.set(sx, 0.68 + (i % 2) * 0.08, (i % 2 === 0 ? 0.04 : -0.04));
+      leaf.scale.set(0.92, 0.78 + (i % 2) * 0.16, 0.82);
+      leaf.castShadow = true;
+      leaf.receiveShadow = true;
+      pg.add(leaf);
+    }
+    pg.position.set(lx, ly, lz);
+    pg.rotation.y = rotY;
+    return pg;
+  }
+
+  function createRecessedWindow(winW, winH, glassMat = MAT.decoWindow, frameMat = MAT.warmWoodTrim || MAT.decoTrim) {
+    const wg = new THREE.Group();
+    const frameThick = 0.12;
+    const frameDepth = 0.28;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.05), glassMat);
+    glass.position.z = -0.02;
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(winW + frameThick * 2 + 0.08, frameThick + 0.05, frameDepth + 0.08), frameMat);
+    topBar.position.set(0, winH * 0.5 + frameThick * 0.5, 0.07);
+    topBar.castShadow = true;
+    const botSill = new THREE.Mesh(new THREE.BoxGeometry(winW + frameThick * 2 + 0.16, frameThick + 0.04, frameDepth + 0.18), MAT.decoBase);
+    botSill.position.set(0, -winH * 0.5 - frameThick * 0.5, 0.11);
+    botSill.castShadow = true;
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, winH, frameDepth), frameMat);
+    leftBar.position.set(-winW * 0.5 - frameThick * 0.5, 0, 0.06);
+    const rightBar = leftBar.clone();
+    rightBar.position.x = winW * 0.5 + frameThick * 0.5;
+    const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.045, winH, 0.08), frameMat);
+    mullionV.position.set(0, 0, 0.03);
+    const mullionH = new THREE.Mesh(new THREE.BoxGeometry(winW, 0.045, 0.08), frameMat);
+    mullionH.position.set(0, 0.12, 0.03);
+    wg.add(glass, topBar, botSill, leftBar, rightBar, mullionV, mullionH);
+    return wg;
+  }
+
+  function createFramedDoor(doorW, doorH, frameMat = MAT.decoTrim) {
+    const fg = new THREE.Group();
+    const jambW = 0.16;
+    const jambD = 0.26;
+    const jL = new THREE.Mesh(new THREE.BoxGeometry(jambW, doorH, jambD), frameMat);
+    jL.position.set(-doorW * 0.5 - jambW * 0.4, doorH * 0.5 + 0.08, 0.06);
+    const jR = jL.clone();
+    jR.position.x = doorW * 0.5 + jambW * 0.4;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(doorW + jambW * 2 + 0.18, 0.20, jambD + 0.12), frameMat);
+    head.position.set(0, doorH + 0.14, 0.08);
+    head.castShadow = true;
+    const hL = new THREE.Mesh(ARCH_GEO.handleBar, MAT.scooterChrome);
+    hL.position.set(-0.22, doorH * 0.48, 0.16);
+    const hR = hL.clone();
+    hR.position.x = 0.22;
+    fg.add(jL, jR, head, hL, hR);
+    return fg;
+  }
+
+  function createPlanterPot(lx, ly, lz, scale = 1.0) {
+    const pg = new THREE.Group();
+    const pot = new THREE.Mesh(ARCH_GEO.potBase, MAT.planterPot);
+    pot.position.y = 0.21;
+    pot.castShadow = true;
+    const rim = new THREE.Mesh(ARCH_GEO.potRim, MAT.planterPot);
+    rim.position.y = 0.42;
+    const soil = new THREE.Mesh(ARCH_GEO.potSoil, MAT.quarryDirt);
+    soil.position.y = 0.42;
+    const leafA = new THREE.Mesh(ARCH_GEO.potLeafA, MAT.treeLeafA);
+    leafA.position.set(0, 0.68, 0);
+    leafA.castShadow = true;
+    const leafB = new THREE.Mesh(ARCH_GEO.potLeafB, MAT.treeLeafB);
+    leafB.position.set(0.14, 0.88, -0.06);
+    const leafC = new THREE.Mesh(ARCH_GEO.potLeafB, MAT.grassLight);
+    leafC.position.set(-0.14, 0.82, 0.08);
+    pg.add(pot, rim, soil, leafA, leafB, leafC);
+    pg.position.set(lx, ly, lz);
+    pg.scale.setScalar(scale);
+    return pg;
+  }
+
+  function createHipRoofCap(w, d, roofMat, peakH = 1.55) {
+    const rGrp = new THREE.Group();
+    const eaveW = w + 1.05;
+    const eaveD = d + 1.05;
+    const lisplang = new THREE.Mesh(new THREE.BoxGeometry(eaveW + 0.14, 0.22, eaveD + 0.14), MAT.roofLisplang);
+    lisplang.position.y = 0.11;
+    lisplang.castShadow = true;
+    // Gunakan Cone 4 sisi diputar 45 derajat lalu diskalakan sesuai rasio lebar/panjang gedung
+    const hip = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, peakH, 4), roofMat);
+    hip.rotation.y = Math.PI / 4;
+    hip.scale.set(eaveW, 1, eaveD);
+    hip.position.y = 0.22 + peakH * 0.5;
+    hip.castShadow = true;
+    hip.receiveShadow = true;
+    const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1.2, eaveW * 0.18), 0.18, 0.26), MAT.roofLisplang);
+    ridgeCap.position.y = 0.22 + peakH + 0.04;
+    rGrp.add(lisplang, hip, ridgeCap);
+    return rGrp;
+  }
+
+  function addLayeredBuildingDetails(parent, w, d, h, opts = {}) {
+    const plinthH = opts.plinthH || 0.42;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, plinthH, d + 0.24), opts.plinthMat || MAT.decoBase);
+    plinth.position.y = 0.08 + plinthH * 0.5;
+    plinth.castShadow = false;
+    plinth.receiveShadow = true;
+    parent.add(plinth);
+
+    // Pilaster sudut bangunan untuk kesan kedalaman arsitektur kolonial/modern Priangan
+    if (opts.pilasters !== false) {
+      const pMat = opts.pilasterMat || MAT.decoTrim;
+      const pilGeo = new THREE.BoxGeometry(0.32, h, 0.32);
+      [
+        [-w * 0.5 + 0.06, d * 0.5 - 0.06],
+        [w * 0.5 - 0.06, d * 0.5 - 0.06],
+        [-w * 0.5 + 0.06, -d * 0.5 + 0.06],
+        [w * 0.5 - 0.06, -d * 0.5 + 0.06]
+      ].forEach(([px, pz]) => {
+        const pil = new THREE.Mesh(pilGeo, pMat);
+        pil.position.set(px, 0.08 + h * 0.5, pz);
+        pil.castShadow = true;
+        pil.receiveShadow = true;
+        parent.add(pil);
+      });
+    }
+
+    // Lisplang atas mengelilingi atap
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(w + 0.92, 0.20, d + 0.92), opts.lisplangMat || MAT.roofLisplang);
+    fascia.position.y = 0.08 + h + 0.06;
+    fascia.castShadow = true;
+    parent.add(fascia);
+
+    // Pipa talang air hujan di sisi depan-kiri & belakang-kanan
+    if (opts.pipes !== false) {
+      parent.add(createDownspoutPipe(-w * 0.5 - 0.04, d * 0.5 - 0.28, h));
+      parent.add(createDownspoutPipe(w * 0.5 + 0.04, -d * 0.5 + 0.28, h));
+    }
+
+    // Unit AC outdoor di dinding samping
+    if (opts.acCount !== 0) {
+      const acSide = opts.acSide || 1;
+      parent.add(createOutdoorAcUnit(acSide * (w * 0.5 + 0.16), Math.min(h - 0.9, 2.75), -d * 0.12, acSide * Math.PI * 0.5));
+      if ((opts.acCount || 1) >= 2) {
+        parent.add(createOutdoorAcUnit(acSide * (w * 0.5 + 0.16), Math.min(h - 0.9, 2.75), d * 0.18, acSide * Math.PI * 0.5));
+      }
+    }
+
+    // Pot tanaman di kiri/kanan pintu masuk
+    if (opts.planters && opts.doorWidth) {
+      const px = opts.doorWidth * 0.5 + 0.72;
+      parent.add(createPlanterPot(-px, 0.08, d * 0.5 + 0.58, 0.95));
+      parent.add(createPlanterPot(px, 0.08, d * 0.5 + 0.58, 0.95));
+    }
+
+    // Penyangga besi miring untuk kanopi/awning toko
+    if (opts.awningStrutsY && opts.awningWidth) {
+      const sx = Math.min(opts.awningWidth * 0.42, w * 0.40);
+      [-sx, sx].forEach((xPos) => {
+        const s = new THREE.Mesh(ARCH_GEO.strut, MAT.poleIron);
+        s.position.set(xPos, opts.awningStrutsY, d * 0.5 + 0.58);
+        s.rotation.x = 0.48;
+        parent.add(s);
+      });
+    }
   }
 
   function addFurnitureBed(parent, lx, ly, lz, rotY = 0, blanketMat = MAT.bedBlanket) {
@@ -1199,66 +1584,197 @@ function buildEnvironment() {
       doorWidth = 2.8,
       interiorId = 'bank_keuangan',
       buildingTitle = 'Gedung Priangan',
-      markerColor = 0x38bdf8
+      markerColor = 0x38bdf8,
+      signboard = null
     } = cfg;
 
+    const groundFloorH = Math.min(h, 5.2);
+    const buildingDepth = d;
+    const doorHeight = 2.9;
+
     const shell = createHollowBoxShell({
-      x, z, w, d, h: Math.min(h, 5.2), rotY, baseY: 0.14,
+      x, z, w, d: buildingDepth, h: groundFloorH, rotY, baseY: 0.14,
       wallMat, floorMat: MAT.floorTile, roofMat: trimMat,
-      doorWidth, doorHeight: 2.9, camDist: 3.5, hideRoof: false
+      doorWidth, doorHeight, camDist: 3.5, hideRoof: false
     });
     const g = shell.group;
     const rg = shell.roofGroup;
 
-    if (h > 5.2) {
-      const upperH = h - 5.2;
-      const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w, upperH, d), wallMat);
-      upperBox.position.y = 5.28 + upperH * 0.5;
+    // Detail arsitektur berlapis khas Art Deco & Ruko Priangan
+    addLayeredBuildingDetails(g, w, buildingDepth, groundFloorH, {
+      plinthH: 0.48,
+      pilasters: true,
+      pilasterMat: trimMat,
+      lisplangMat: MAT.roofLisplang,
+      pipes: true,
+      acCount: 2,
+      doorWidth,
+      planters: true,
+      awningWidth: w * 0.9,
+      awningStrutsY: Math.max(2.4, groundFloorH - 2.15)
+    });
+
+    if (h > groundFloorH) {
+      const upperH = h - groundFloorH;
+      const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w, upperH, buildingDepth), cfg.upperWallMat || wallMat);
+      upperBox.position.y = groundFloorH + 0.08 + upperH * 0.5;
+      upperBox.castShadow = true;
+      upperBox.receiveShadow = true;
       rg.add(upperBox);
+      const upperFascia = new THREE.Mesh(new THREE.BoxGeometry(w + 0.72, 0.24, buildingDepth + 0.72), MAT.roofLisplang);
+      upperFascia.position.y = 0.08 + h + 0.04;
+      upperFascia.castShadow = true;
+      rg.add(upperFascia);
     }
-    const crown1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 1.0, d * 0.88), wallMat);
+    const crown1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 1.0, buildingDepth * 0.88), wallMat);
     crown1.position.y = 0.3 + h + 0.5;
-    const crown2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.8, d * 0.78), trimMat);
+    crown1.castShadow = true;
+    const crown2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.8, buildingDepth * 0.78), trimMat);
     crown2.position.y = 0.3 + h + 1.4;
+    crown2.castShadow = true;
     rg.add(crown1, crown2);
 
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.32, 0.24, d + 0.32), trimMat);
-    belt.position.y = 3.85;
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.38, 0.28, buildingDepth + 0.38), trimMat);
+    belt.position.y = groundFloorH - 1.35;
+    belt.castShadow = true;
     g.add(belt);
 
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.22, 1.6), awningMat);
-    awning.position.set(0, 3.45, d * 0.5 + 0.75);
-    awning.rotation.x = 0.14;
-    const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1.8, doorWidth - 0.05), 2.85, 0.22), MAT.doorLeafGlass);
-    doorLeaf.position.set(0, 1.5, d * 0.5 - 0.17);
-    g.add(awning, doorLeaf);
+    const awningDepth = 1.7;
+    const awningTiltX = 0.16;
+    const awningCenterY = groundFloorH - 1.75;
+    const awningCenterZ = buildingDepth * 0.5 + awningDepth * 0.5 - 0.07;
+    const awningTrimH = 0.12;
+    const awningTrimD = 0.12;
+    const awningTrimY = awningCenterY - (awningDepth * 0.5) * Math.sin(awningTiltX) - 0.015;
+    const awningTrimZ = awningCenterZ + (awningDepth * 0.5) * Math.cos(awningTiltX);
+    const awningFrontZ = awningTrimZ + awningTrimD * 0.5;
+
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.20, awningDepth), awningMat);
+    awning.position.set(0, awningCenterY, awningCenterZ);
+    awning.rotation.x = awningTiltX;
+    awning.castShadow = true;
+    awning.receiveShadow = true;
+    const awningTrim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.91, awningTrimH, awningTrimD), MAT.warmWoodTrim || MAT.roofLisplang);
+    awningTrim.position.set(0, awningTrimY, awningTrimZ);
+    const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1.8, doorWidth - 0.05), doorHeight - 0.05, 0.22), MAT.doorLeafGlass);
+    doorLeaf.position.set(0, doorHeight * 0.5 + 0.05, buildingDepth * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(doorWidth, doorHeight, MAT.warmWoodTrim || trimMat);
+    doorFrame.position.set(0, 0, buildingDepth * 0.5 - 0.06);
+    const awningBulbs = createStringBulbRow(w * 0.84, awningTrimY - 0.14, awningTrimZ - 0.14, Math.max(5, Math.floor(w / 1.8)));
+    g.add(awning, awningTrim, doorLeaf, doorFrame, awningBulbs);
+
+    const hasBalcony = h >= 7;
+    const balcSlabH = 0.16;
+    const balcDepth = 1.38;
+    const balcY = groundFloorH - 0.55;
+    const balcZ = buildingDepth * 0.5 + balcDepth * 0.5 + 0.03;
+    const balcBottomY = balcY - balcSlabH * 0.5;
+    const balcFrontZ = balcZ + balcDepth * 0.5;
+
+    if (hasBalcony) {
+      const balcW = w * 0.86;
+      const balcSlab = new THREE.Mesh(new THREE.BoxGeometry(balcW, balcSlabH, balcDepth), trimMat);
+      balcSlab.position.set(0, balcY, balcZ);
+      balcSlab.castShadow = true;
+      balcSlab.receiveShadow = true;
+      const railTop = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.06, 0.06), MAT.poleIron);
+      railTop.position.set(0, balcY + 0.92, balcFrontZ - 0.05);
+      const railMid = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.04, 0.04), MAT.poleIron);
+      railMid.position.set(0, balcY + 0.48, balcFrontZ - 0.05);
+      rg.add(balcSlab, railTop, railMid);
+      const postCount = Math.max(3, Math.floor(balcW / 1.8));
+      for (let pi = 0; pi < postCount; pi++) {
+        const px = -balcW * 0.48 + (pi / (postCount - 1)) * (balcW * 0.96);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.92, 0.05), MAT.poleIron);
+        post.position.set(px, balcY + 0.46, balcFrontZ - 0.05);
+        rg.add(post);
+      }
+      const sideRailL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 1.32), MAT.poleIron);
+      sideRailL.position.set(-balcW * 0.49, balcY + 0.92, balcZ);
+      const sideRailR = sideRailL.clone();
+      sideRailR.position.x = balcW * 0.49;
+      rg.add(sideRailL, sideRailR);
+    }
+
+    // Papan nama ruko presisi relatif terhadap groundFloorH, buildingDepth, kanopi & balkon (bebas tumpang-tindih)
+    if (signboard && signboard.title) {
+      const signDepth = Math.max(0.08, Number(signboard.depth) || 0.14);
+      const signFramePad = 0.04;
+      const signW = Math.min(Number(signboard.w) || (w * 0.72), w * 0.90);
+      const ceilingRefY = hasBalcony ? balcBottomY : groundFloorH;
+      const floorClearY = Math.max(doorHeight + 0.14, awningTrimY + 0.08);
+      const maxClearH = Math.max(0.72, ceilingRefY - floorClearY - signFramePad * 2 - 0.10);
+      const signH = Math.min(Number(signboard.h) || 1.08, maxClearH);
+      const signHalfTotalH = signH * 0.5 + signFramePad;
+      const forwardOffset = 0.09;
+      const signZ = Math.max(awningFrontZ, hasBalcony ? balcFrontZ : awningFrontZ) + signDepth * 0.5 + forwardOffset;
+      const maxSignY = ceilingRefY - signHalfTotalH - 0.07;
+      const minSignY = doorHeight + signHalfTotalH + 0.12;
+      const signY = Math.min(maxSignY, Math.max(minSignY, awningTrimY + signHalfTotalH + 0.08));
+
+      const signMesh = createMountedSignboard(
+        signW, signH, signDepth,
+        signboard.title,
+        signboard.subtitle || '',
+        signboard.bgColor || '#0f172a',
+        signboard.accentColor || '#facc15',
+        false,
+        false
+      );
+      signMesh.position.set(0, signY, signZ);
+      signMesh.userData = {
+        isRukoSignboard: true,
+        interiorId,
+        groundFloorH,
+        buildingDepth,
+        awningFrontZ,
+        balcBottomY: hasBalcony ? balcBottomY : null,
+        balcFrontZ: hasBalcony ? balcFrontZ : null,
+        doorHeight,
+        signBackZ: signZ - signDepth * 0.5,
+        signBottomY: signY - signHalfTotalH,
+        signTopY: signY + signHalfTotalH
+      };
+      g.add(signMesh);
+
+      // Braket penyangga flush dari dinding/kanopi ke belakang papan nama
+      const bracketLen = Math.max(0.06, (signZ - signDepth * 0.5) - awningTrimZ);
+      const bracketY = Math.min(signY, Math.max(awningTrimY, signY - signHalfTotalH + 0.12));
+      const bracketGeo = new THREE.BoxGeometry(0.07, 0.07, bracketLen);
+      const bx = signW * 0.34;
+      [-bx, bx].forEach((posX) => {
+        const bracket = new THREE.Mesh(bracketGeo, MAT.poleIron);
+        bracket.position.set(posX, bracketY, awningTrimZ + bracketLen * 0.5);
+        g.add(bracket);
+      });
+    }
 
     const cols = Math.max(2, Math.floor(w / 3.2));
     for (let c = 0; c < cols; c++) {
       const wx = -w * 0.36 + (cols === 1 ? 0 : (c / (cols - 1)) * (w * 0.72));
       if (Math.abs(wx) > doorWidth * 0.6) {
-        const shopWin = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.0, 0.12), MAT.decoWindow);
-        shopWin.position.set(wx, 1.85, d * 0.5 + 0.04);
+        const shopWin = createRecessedWindow(1.28, 1.95, MAT.decoWindow, MAT.warmWoodTrim || trimMat);
+        shopWin.position.set(wx, 1.88, buildingDepth * 0.5 + 0.02);
         g.add(shopWin);
       }
-      if (h >= 7) {
-        const upWin = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.4, 0.12), MAT.decoWindow);
-        upWin.position.set(wx, 5.7, d * 0.5 + 0.04);
+      if (hasBalcony) {
+        const upWin = createRecessedWindow(1.12, 1.38, MAT.decoWindow, MAT.warmWoodTrim || trimMat);
+        upWin.position.set(wx, groundFloorH + 0.55, buildingDepth * 0.5 + 0.02);
         rg.add(upWin);
       }
     }
 
     if (hasTower) {
       const tower = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.0, 3.2), wallMat);
-      tower.position.set(0, 0.3 + h + 2.0, d * 0.15);
+      tower.position.set(0, 0.3 + h + 2.0, buildingDepth * 0.15);
       const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.7, 2.0, 6), trimMat);
-      spire.position.set(0, 0.3 + h + 4.9, d * 0.15);
+      spire.position.set(0, 0.3 + h + 4.9, buildingDepth * 0.15);
       rg.add(tower, spire);
     }
 
-    addLocalCollider(x, z, rotY, 0, d * 0.5 - 0.17, doorWidth, 0.34, 3.5);
-    const entryPos = localToWorldXZ(x, z, rotY, 0, d * 0.5 + 1.05);
-    const exitPos = localToWorldXZ(x, z, rotY, 0, d * 0.5 + 2.0);
+    addLocalCollider(x, z, rotY, 0, buildingDepth * 0.5 - 0.17, doorWidth, 0.34, 3.5);
+    const entryPos = localToWorldXZ(x, z, rotY, 0, buildingDepth * 0.5 + 1.05);
+    const exitPos = localToWorldXZ(x, z, rotY, 0, buildingDepth * 0.5 + 2.0);
     addFloatingDoorMarker(
       entryPos.x,
       entryPos.z,
@@ -1280,42 +1796,39 @@ function buildEnvironment() {
   // =====================================================================
   createArtDecoBuilding({
     x: -18.5, z: 40.5, w: 15.0, h: 10.5, d: 10.5, rotY: Math.PI,
-    wallMat: MAT.decoWhite, awningMat: MAT.decoAwningRed, hasTower: true, doorWidth: 3.4,
-    interiorId: 'museum', buildingTitle: 'Museum Asia Afrika', markerColor: 0xfacc15
+    wallMat: MAT.decoTerracotta || MAT.decoWhite, upperWallMat: MAT.decoCream,
+    awningMat: MAT.awningRed || MAT.decoAwningRed, hasTower: true, doorWidth: 3.4,
+    interiorId: 'museum', buildingTitle: 'Museum Asia Afrika', markerColor: 0xfacc15,
+    signboard: {
+      w: 8.2, h: 1.35, depth: 0.14,
+      title: 'MUSEUM ASIA AFRIKA', subtitle: 'GEDUNG MERDEKA · ZONA PUSAT',
+      bgColor: '#7f1d1d', accentColor: '#fde047'
+    }
   });
-  const museumSign = createMountedSignboard(
-    8.2, 1.35, 0.14,
-    'MUSEUM ASIA AFRIKA', 'GEDUNG MERDEKA · ZONA PUSAT', '#7f1d1d', '#fde047', false, false
-  );
-  museumSign.position.set(-18.5, 4.9, 35.0);
-  museumSign.rotation.y = Math.PI;
-  worldGroup.add(museumSign);
 
   createArtDecoBuilding({
     x: 18.5, z: 40.5, w: 15.5, h: 9.8, d: 10.5, rotY: Math.PI,
-    wallMat: MAT.decoWhite, awningMat: MAT.pasarAccent, doorWidth: 3.6,
-    interiorId: 'pasar_baru', buildingTitle: 'Butik Pasar Baru Fashion', markerColor: 0xf472b6
+    wallMat: MAT.decoMint || MAT.rukoCeramic, upperWallMat: MAT.decoWhite,
+    awningMat: MAT.awningMint || MAT.pasarAccent, doorWidth: 3.6,
+    interiorId: 'pasar_baru', buildingTitle: 'Butik Pasar Baru Fashion', markerColor: 0xf472b6,
+    signboard: {
+      w: 9.4, h: 1.35, depth: 0.14,
+      title: 'BUTIK PASAR BARU FASHION', subtitle: 'TEKSTIL, HIJAB & DISTRO PRIANGAN',
+      bgColor: '#831843', accentColor: '#fbcfe8'
+    }
   });
-  const pasarSign = createMountedSignboard(
-    9.4, 1.35, 0.14,
-    'BUTIK PASAR BARU FASHION', 'TEKSTIL, HIJAB & DISTRO PRIANGAN', '#831843', '#fbcfe8', false, false
-  );
-  pasarSign.position.set(18.5, 4.9, 35.0);
-  pasarSign.rotation.y = Math.PI;
-  worldGroup.add(pasarSign);
 
   createArtDecoBuilding({
     x: 32.5, z: 40.5, w: 9.5, h: 8.5, d: 9.5, rotY: Math.PI,
-    wallMat: MAT.decoCream, awningMat: MAT.decoAwningBlue,
-    interiorId: 'bank_keuangan', buildingTitle: 'Bank Priangan & Keuangan', markerColor: 0x38bdf8
+    wallMat: MAT.decoSeaBlue || MAT.decoCream, upperWallMat: MAT.decoCream,
+    awningMat: MAT.awningBlue || MAT.decoAwningBlue,
+    interiorId: 'bank_keuangan', buildingTitle: 'Bank Priangan & Keuangan', markerColor: 0x38bdf8,
+    signboard: {
+      w: 6.2, h: 1.1, depth: 0.14,
+      title: 'BANK PRIANGAN & KEUANGAN', subtitle: 'TELLER, ATM & RUANG BRANKAS',
+      bgColor: '#1e3a8a', accentColor: '#93c5fd'
+    }
   });
-  const galeriSign = createMountedSignboard(
-    6.2, 1.1, 0.14,
-    'BANK PRIANGAN & KEUANGAN', 'TELLER, ATM & RUANG BRANKAS', '#1e3a8a', '#93c5fd', false, false
-  );
-  galeriSign.position.set(32.5, 4.5, 35.5);
-  galeriSign.rotation.y = Math.PI;
-  worldGroup.add(galeriSign);
 
   // Masjid Raya Priangan Baru (Eksterior Ringan + Pintu Teleport Interior Y = -500)
   (function createMasjidRaya(x, z) {
@@ -1330,28 +1843,56 @@ function buildEnvironment() {
     const g = shell.group;
     const rg = shell.roofGroup;
 
-    const mDome = new THREE.Mesh(new THREE.SphereGeometry(4.0, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), MAT.mosqueDome);
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.52,
+      pilasterMat: MAT.mosqueGold,
+      lisplangMat: MAT.decoTrim,
+      pipes: true,
+      acCount: 0,
+      doorWidth: 3.6,
+      planters: true
+    });
+
+    const mDome = new THREE.Mesh(new THREE.SphereGeometry(4.0, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), MAT.mosqueDome);
     mDome.position.set(0, h + 0.3, 0);
+    mDome.castShadow = true;
+    const mDrum = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.25, 0.72, 16), MAT.decoCream);
+    mDrum.position.set(0, h + 0.55, 0);
     const mFinial = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.25, 1.8, 6), MAT.mosqueGold);
     mFinial.position.set(0, h + 4.8, 0);
-    rg.add(mDome, mFinial);
+    rg.add(mDrum, mDome, mFinial);
+
+    [-5.2, 5.2].forEach((wx) => {
+      const mWin = createRecessedWindow(1.35, 2.35, MAT.decoWindow, MAT.mosqueDome);
+      mWin.position.set(wx, 2.5, d * 0.5 + 0.02);
+      g.add(mWin);
+    });
 
     [-9.2, 9.2].forEach((tx) => {
       const towerBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 15.5, 2.6), MAT.decoCream);
       towerBase.position.set(tx, 7.75, 2.2);
+      towerBase.castShadow = true;
+      towerBase.receiveShadow = true;
+      const towerPlinth = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.75, 3.0), MAT.decoBase);
+      towerPlinth.position.set(tx, 0.38, 2.2);
+      const towerCornice = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.32, 3.05), MAT.mosqueGold);
+      towerCornice.position.set(tx, 15.35, 2.2);
       const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(1.8, 3.2, 8), MAT.mosqueDome);
       towerRoof.position.set(tx, 17.0, 2.2);
-      g.add(towerBase, towerRoof);
+      towerRoof.castShadow = true;
+      g.add(towerBase, towerPlinth, towerCornice, towerRoof);
       addLocalCollider(x, z, Math.PI / 2, tx, 2.2, 2.7, 2.7, 16);
     });
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.55, 3.15, 0.22), MAT.doorLeafWood);
     doorLeaf.position.set(0, 1.66, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(3.6, 3.2, MAT.mosqueGold);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const masjidSign = createMountedSignboard(
       7.0, 1.15, 0.14,
       'MASJID RAYA PRIANGAN BARU', 'TEMPAT IBADAH & PUSAT UMAT', '#064e3b', '#fde047', false, false
     );
     masjidSign.position.set(0, 4.75, d * 0.5 + 0.26);
-    g.add(doorLeaf, masjidSign);
+    g.add(doorLeaf, doorFrame, masjidSign);
     addLocalCollider(x, z, Math.PI / 2, 0, d * 0.5 - 0.17, 3.6, 0.34, 3.6);
     const entryPos = localToWorldXZ(x, z, Math.PI / 2, 0, d * 0.5 + 1.05);
     const exitPos = localToWorldXZ(x, z, Math.PI / 2, 0, d * 0.5 + 2.0);
@@ -1386,18 +1927,33 @@ function buildEnvironment() {
       doorWidth: 3.2, doorHeight: 3.0, camDist: 3.5, hideRoof: false
     });
     const g = shell.group;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.45,
+      pilasterMat: MAT.polresBlue,
+      lisplangMat: MAT.polresBlue,
+      pipes: true,
+      acCount: 2,
+      doorWidth: 3.2,
+      planters: true,
+      awningWidth: 6.8,
+      awningStrutsY: 3.05
+    });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.28, 2.0), MAT.polresBlue);
     canopy.position.set(0, 3.45, d * 0.5 + 0.95);
+    canopy.castShadow = true;
     const steps = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 1.5), MAT.sidewalkCurb);
     steps.position.set(0, 0.07, d * 0.5 + 0.75);
+    steps.receiveShadow = true;
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.15, 2.95, 0.22), MAT.doorLeafGlass);
     doorLeaf.position.set(0, 1.56, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(3.2, 3.0, MAT.polresBlue);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const badgePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.12, 8), MAT.mosqueGold);
     badgePlate.rotation.x = Math.PI / 2;
     badgePlate.position.set(0, 4.95, d * 0.5 + 0.22);
     [-5.2, -3.2, 3.2, 5.2].forEach((wx) => {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.7, 0.14), MAT.decoWindow);
-      win.position.set(wx, 2.0, d * 0.5 + 0.04);
+      const win = createRecessedWindow(1.18, 1.68, MAT.decoWindow, MAT.decoTrim);
+      win.position.set(wx, 2.0, d * 0.5 + 0.02);
       g.add(win);
     });
     const sign = createMountedSignboard(
@@ -1405,7 +1961,7 @@ function buildEnvironment() {
       'POLRES PRIANGAN BARU', 'KEAMANAN, PATROLI & SEL TAHANAN', '#1e3a8a', '#facc15', false, false
     );
     sign.position.set(0, 4.3, d * 0.5 + 0.28);
-    g.add(canopy, steps, doorLeaf, badgePlate, sign);
+    g.add(canopy, steps, doorLeaf, doorFrame, badgePlate, sign);
     addLocalCollider(x, z, 0, 0, d * 0.5 - 0.17, 3.2, 0.34, 3.5);
     addFloatingDoorMarker(
       x, z + d * 0.5 + 1.05,
@@ -1486,41 +2042,67 @@ function buildEnvironment() {
     const g = shell.group;
     const rg = shell.roofGroup;
 
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.52,
+      pilasterMat: MAT.decoTrim,
+      lisplangMat: MAT.roofLisplang,
+      pipes: true,
+      acCount: 2,
+      doorWidth: 3.6,
+      planters: true
+    });
+
+    // Atap genteng limas bertingkat khas gedung pemerintahan Jawa Barat
+    const balaiRoof = createHipRoofCap(w, d, MAT.roofTerracotta, 2.05);
+    balaiRoof.position.y = h + 0.28;
+    rg.add(balaiRoof);
+
     const steps = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.18, 2.0), MAT.sidewalk);
     steps.position.set(0, 0.09, d * 0.5 + 0.9);
+    steps.receiveShadow = true;
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.55, 3.15, 0.22), MAT.doorLeafWood);
     doorLeaf.position.set(0, 1.66, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(3.6, 3.2, MAT.decoTrim);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.42, 2.4), MAT.decoCream);
     porticoRoof.position.set(0, 4.2, d * 0.5 + 1.0);
+    porticoRoof.castShadow = true;
+    const porticoTrim = new THREE.Mesh(new THREE.BoxGeometry(7.85, 0.18, 2.65), MAT.roofLisplang);
+    porticoTrim.position.set(0, 4.44, d * 0.5 + 1.0);
     const pillarGeo = new THREE.CylinderGeometry(0.22, 0.26, 4.0, 10);
     [-3.0, -2.1, 2.1, 3.0].forEach((px) => {
       const pil = new THREE.Mesh(pillarGeo, MAT.decoWhite);
       pil.position.set(px, 2.1, d * 0.5 + 1.75);
-      g.add(pil);
+      pil.castShadow = true;
+      const pilCap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.62), MAT.decoTrim);
+      pilCap.position.set(px, 3.98, d * 0.5 + 1.75);
+      g.add(pil, pilCap);
     });
     [-6.4, -4.4, 4.4, 6.4].forEach((wx) => {
-      const wLow = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 0.14), MAT.decoWindow);
-      wLow.position.set(wx, 2.1, d * 0.5 + 0.04);
+      const wLow = createRecessedWindow(1.18, 1.78, MAT.decoWindow, MAT.decoTrim);
+      wLow.position.set(wx, 2.1, d * 0.5 + 0.02);
       g.add(wLow);
     });
 
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, 3.4), MAT.decoWhite);
-    tower.position.set(0, h + 2.0, 0.4);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.6, 3.4), MAT.decoWhite);
+    tower.position.set(0, h + 3.0, 0.4);
+    tower.castShadow = true;
     const cupola = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.0, 4), MAT.mosqueDome);
     cupola.rotation.y = Math.PI / 4;
-    cupola.position.set(0, h + 4.7, 0.4);
+    cupola.position.set(0, h + 5.75, 0.4);
+    cupola.castShadow = true;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3.6, 6), MAT.scooterChrome);
-    pole.position.set(0, h + 6.6, 0.4);
+    pole.position.set(0, h + 7.6, 0.4);
     const flagRed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 0.05), MAT.taillightGlow);
-    flagRed.position.set(0.55, h + 8.05, 0.4);
+    flagRed.position.set(0.55, h + 9.05, 0.4);
     const flagWhite = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 0.05), MAT.cloud);
-    flagWhite.position.set(0.55, h + 7.7, 0.4);
+    flagWhite.position.set(0.55, h + 8.7, 0.4);
     const sign = createMountedSignboard(
       10.4, 1.45, 0.14,
       'BALAI KOTA PRIANGAN BARU', 'RUANG WALI KOTA & BURSA KERJA TERPADU', '#0f172a', '#fde047', false, false
     );
     sign.position.set(0, 5.2, d * 0.5 + 0.35);
-    g.add(steps, doorLeaf, porticoRoof, sign);
+    g.add(steps, doorLeaf, doorFrame, porticoRoof, porticoTrim, sign);
     rg.add(tower, cupola, pole, flagRed, flagWhite);
     addLocalCollider(x, z, 0, 0, d * 0.5 - 0.17, 3.6, 0.34, 3.6);
     addFloatingDoorMarker(
@@ -1566,20 +2148,36 @@ function buildEnvironment() {
       doorWidth: 3.4, doorHeight: 3.0, camDist: 3.5, hideRoof: false
     });
     const g = shell.group;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.45,
+      pilasterMat: MAT.emsEmerald,
+      lisplangMat: MAT.emsEmerald,
+      pipes: true,
+      acCount: 2,
+      acSide: -1,
+      doorWidth: 3.4,
+      planters: true,
+      awningWidth: 7.2,
+      awningStrutsY: 3.05
+    });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.26, 2.2), MAT.emsEmerald);
     canopy.position.set(0, 3.45, d * 0.5 + 1.0);
+    canopy.castShadow = true;
     const steps = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.14, 1.5), MAT.sidewalkCurb);
     steps.position.set(0, 0.07, d * 0.5 + 0.75);
+    steps.receiveShadow = true;
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.35, 2.95, 0.22), MAT.doorLeafGlass);
     doorLeaf.position.set(0, 1.56, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(3.4, 3.0, MAT.emsEmerald);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     // Lambang Palang Merah EMS di atas kanopi
     const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.25, 0.16), MAT.taillightGlow);
     crossV.position.set(-5.8, 3.85, d * 0.5 + 0.18);
     const crossH = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.38, 0.16), MAT.taillightGlow);
     crossH.position.set(-5.8, 3.85, d * 0.5 + 0.18);
     [-4.8, -3.0, 3.0, 4.8].forEach((wx) => {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.7, 0.14), MAT.decoWindow);
-      win.position.set(wx, 2.0, d * 0.5 + 0.04);
+      const win = createRecessedWindow(1.18, 1.68, MAT.decoWindow, MAT.decoTrim);
+      win.position.set(wx, 2.0, d * 0.5 + 0.02);
       g.add(win);
     });
     const sign = createMountedSignboard(
@@ -1587,7 +2185,7 @@ function buildEnvironment() {
       'PUSKESMAS & RS EMS PRIANGAN', 'LAYANAN MEDIS & DARURAT 24 JAM', '#064e3b', '#6ee7b7', false, false
     );
     sign.position.set(0, 4.45, d * 0.5 + 0.28);
-    g.add(canopy, steps, doorLeaf, crossV, crossH, sign);
+    g.add(canopy, steps, doorLeaf, doorFrame, crossV, crossH, sign);
     addLocalCollider(x, z, 0, 0, d * 0.5 - 0.17, 3.4, 0.34, 3.5);
     addFloatingDoorMarker(
       x, z + d * 0.5 + 1.05,
@@ -1611,9 +2209,19 @@ function buildEnvironment() {
       doorWidth: 7.4, doorHeight: 3.5, camDist: 3.8
     });
     const g = shell.group;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.38,
+      pilasterMat: MAT.bengkelOrange,
+      lisplangMat: MAT.roofLisplang,
+      pipes: true,
+      acCount: 1,
+      awningWidth: 11.6,
+      awningStrutsY: 3.22
+    });
     const awning = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.24, 2.1), MAT.bengkelOrange);
     awning.position.set(0, 3.65, d * 0.5 + 0.95);
     awning.rotation.x = 0.14;
+    awning.castShadow = true;
     const sign = createMountedSignboard(
       9.4, 1.35, 0.14,
       'BENGKEL RESMI & DEREK KOTA', 'AREA TERBUKA · KENDARAAN LANGSUNG MASUK', '#7c2d12', '#fde047', false, false
@@ -1654,32 +2262,81 @@ function buildEnvironment() {
       doorWidth: 3.2, doorHeight: 2.9, camDist: 3.3, hideRoof: false
     });
     const g = shell.group;
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.22, 2.0), MAT.decoAwningRed);
-    awning.position.set(0, 3.25, d * 0.5 + 0.9);
+    const rg = shell.roofGroup;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.42,
+      plinthMat: MAT.rukoBrick,
+      pilasterMat: MAT.decoTrim,
+      lisplangMat: MAT.roofLisplang,
+      pipes: true,
+      acCount: 1,
+      doorWidth: 3.2,
+      planters: true,
+      awningWidth: 10.8,
+      awningStrutsY: 2.86
+    });
+    // Atap genteng limas khas warkop/minimarket Jawa Barat
+    const warkopRoof = createHipRoofCap(w, d, MAT.roofTerracotta, 1.55);
+    warkopRoof.position.y = h + 0.28;
+    rg.add(warkopRoof);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.20, 2.25), MAT.awningTerracotta || MAT.decoAwningRed);
+    awning.position.set(0, 3.26, d * 0.5 + 1.02);
     awning.rotation.x = 0.16;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.14, 0.35), MAT.cartYellow);
-    stripe.position.set(0, 3.08, d * 0.5 + 1.85);
+    awning.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.13, 0.16), MAT.warmWoodTrim || MAT.cartYellow);
+    stripe.position.set(0, 3.06, d * 0.5 + 2.10);
+    // Tiang kayu penyangga kanopi depan warkop
+    const postGeo = new THREE.CylinderGeometry(0.065, 0.075, 2.96, 7);
+    [-5.1, 5.1].forEach((px) => {
+      const post = new THREE.Mesh(postGeo, MAT.warmWoodTrim || MAT.benchWood);
+      post.position.set(px, 1.56, d * 0.5 + 1.98);
+      post.castShadow = true;
+      g.add(post);
+    });
+    // Lampu gantung bohlam hangat di bawah kanopi warkop
+    const warkopBulbs = createStringBulbRow(10.2, 2.96, d * 0.5 + 1.88, 9);
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.15, 2.85, 0.22), MAT.doorLeafGlass);
     doorLeaf.position.set(0, 1.5, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(3.2, 2.9, MAT.warmWoodTrim || MAT.decoTrim);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const sign = createMountedSignboard(
       9.2, 1.3, 0.14,
       'WARUNG & KAFE PRIANGAN', 'MINIMARKET, KOPI & POS PENGUSAHA', '#7c2d12', '#fde047', false, false
     );
     sign.position.set(0, 4.15, d * 0.5 + 0.28);
-    // Meja saji teras luar agar shift Barista bisa pickup/dropoff tanpa terhalang pintu
-    const patioCrate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.7), MAT.benchWood);
-    patioCrate.position.set(-3.0, 0.4, d * 0.5 + 0.65);
-    const patioCounter = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 0.7), MAT.decoAwningRed);
-    patioCounter.position.set(3.0, 0.42, d * 0.5 + 0.65);
-    [-4.2, 4.2].forEach((wx) => {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.6, 0.14), MAT.decoWindow);
-      win.position.set(wx, 1.85, d * 0.5 + 0.04);
+    // Bar counter kayu panjang + bangku/stool nongkrong luar di depan jendela
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.92, 0.62), MAT.benchWood);
+    leftBar.position.set(-3.8, 0.54, d * 0.5 + 0.62);
+    leftBar.castShadow = true;
+    leftBar.receiveShadow = true;
+    const leftBarTop = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.08, 0.78), MAT.warmWoodTrim || MAT.roofLisplang);
+    leftBarTop.position.set(-3.8, 1.02, d * 0.5 + 0.65);
+    const rightBar = leftBar.clone();
+    rightBar.position.set(3.8, 0.54, d * 0.5 + 0.62);
+    const rightBarTop = leftBarTop.clone();
+    rightBarTop.position.set(3.8, 1.02, d * 0.5 + 0.65);
+    // Stool kayu bundar kecil di depan meja bar
+    const stoolTopGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.06, 8);
+    const stoolLegGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.58, 6);
+    [-4.55, -3.75, -2.95, 2.95, 3.75, 4.55].forEach((sx) => {
+      const seat = new THREE.Mesh(stoolTopGeo, MAT.benchWood);
+      seat.position.set(sx, 0.66, d * 0.5 + 1.32);
+      seat.castShadow = true;
+      const leg = new THREE.Mesh(stoolLegGeo, MAT.poleIron);
+      leg.position.set(sx, 0.36, d * 0.5 + 1.32);
+      g.add(seat, leg);
+    });
+    [-3.8, 3.8].forEach((wx) => {
+      const win = createRecessedWindow(1.85, 1.58, MAT.decoWindow, MAT.warmWoodTrim || MAT.decoTrim);
+      win.position.set(wx, 1.92, d * 0.5 + 0.02);
       g.add(win);
     });
-    g.add(awning, stripe, doorLeaf, sign, patioCrate, patioCounter);
+    g.add(createShrubPlanterBox(-5.3, 0.08, d * 0.5 + 0.55, 1.35, 0));
+    g.add(createShrubPlanterBox(5.3, 0.08, d * 0.5 + 0.55, 1.35, 0));
+    g.add(awning, stripe, warkopBulbs, doorLeaf, doorFrame, sign, leftBar, leftBarTop, rightBar, rightBarTop);
     addLocalCollider(x, z, 0, 0, d * 0.5 - 0.17, 3.2, 0.34, 3.4);
-    addLocalCollider(x, z, 0, -3.0, d * 0.5 + 0.65, 1.4, 0.8, 1.2);
-    addLocalCollider(x, z, 0, 3.0, d * 0.5 + 0.65, 1.6, 0.8, 1.2);
+    addLocalCollider(x, z, 0, -3.8, d * 0.5 + 0.72, 2.9, 1.1, 1.3);
+    addLocalCollider(x, z, 0, 3.8, d * 0.5 + 0.72, 2.9, 1.1, 1.3);
 
     addFloatingDoorMarker(
       x, z + d * 0.5 + 1.05,
@@ -1708,46 +2365,47 @@ function buildEnvironment() {
       doorWidth: 4.4, doorHeight: 3.1, camDist: 3.6, hideRoof: false
     });
     const g = shell.group;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.45,
+      pilasterMat: MAT.dealerAccent,
+      lisplangMat: MAT.dealerAccent,
+      pipes: true,
+      acCount: 2,
+      doorWidth: 4.4,
+      planters: true,
+      awningWidth: 16.6,
+      awningStrutsY: 3.18
+    });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.28, 2.4), MAT.dealerAccent);
     canopy.position.set(0, 3.6, d * 0.5 + 1.1);
+    canopy.castShadow = true;
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(4.35, 3.05, 0.22), MAT.doorLeafGlass);
     doorLeaf.position.set(0, 1.58, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(4.4, 3.1, MAT.dealerAccent);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const sign = createMountedSignboard(
-      11.2, 1.4, 0.14,
-      'SHOWROOM DEALER OTOMOTIF', 'MOTOR SPORT, SEDAN & PICKUP RESMI', '#0c4a6e', '#7dd3fc', false, false
+      11.6, 1.45, 0.16,
+      'DEALER & SHOWROOM PRIANGAN', 'MOTOR, MOBIL, ANGKOT, VAN & SPORT', '#0c4a6e', '#7dd3fc', false, false
     );
-    sign.position.set(0, 4.65, d * 0.5 + 0.3);
+    sign.position.set(0, 4.95, d * 0.5 + 0.34);
     [-6.6, -4.2, 4.2, 6.6].forEach((wx) => {
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.4, 0.14), MAT.cartGlass);
-      glass.position.set(wx, 1.75, d * 0.5 + 0.04);
+      const glass = createRecessedWindow(1.75, 2.35, MAT.decoWindow, MAT.dealerAccent);
+      glass.position.set(wx, 1.78, d * 0.5 + 0.02);
       g.add(glass);
     });
-    g.add(canopy, doorLeaf, sign);
+    g.add(canopy, doorLeaf, doorFrame, sign);
     addLocalCollider(x, z, 0, 0, d * 0.5 - 0.17, 4.4, 0.34, 3.5);
 
-    const buildDisplayCar = (cx, cz, bodyColor) => {
-      const dg = new THREE.Group();
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.10, 4.8), MAT.decoBase);
-      pad.position.y = 0.05;
-      const bodyMat = new THREE.MeshLambertMaterial({ color: bodyColor });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.62, 3.8), bodyMat);
-      body.position.y = 0.65;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.58, 1.9), MAT.carGlass);
-      top.position.set(0, 1.22, -0.15);
-      const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.2, 10);
-      [[-0.88, 1.15], [0.88, 1.15], [-0.88, -1.15], [0.88, -1.15]].forEach(([wx, wz]) => {
-        const wh = new THREE.Mesh(wheelGeo, MAT.wheelDark);
-        wh.rotation.z = Math.PI / 2;
-        wh.position.set(wx, 0.42, wz);
-        dg.add(wh);
-      });
-      dg.add(pad, body, top);
-      dg.position.set(cx, 0.14, cz);
-      worldGroup.add(dg);
-      addBoxCollider(cx, cz, 2.2, 4.0, 1.8);
+    // Display pad Smooth Blocky di kiri & kanan halaman depan showroom (jalur pintu tetap lapang)
+    const addDisplayPad = (px, pz) => {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.10, 4.7), MAT.decoBase);
+      pad.position.set(px, 0.19, pz);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.05, 4.82), MAT.dealerAccent);
+      trim.position.set(px, 0.165, pz);
+      worldGroup.add(pad, trim);
     };
-    buildDisplayCar(85.0, -12.0, 0xdc2626);
-    buildDisplayCar(93.0, -12.0, 0x0284c7);
+    addDisplayPad(82.4, -7.2);
+    addDisplayPad(95.6, -7.2);
 
     addFloatingDoorMarker(
       x, z + d * 0.5 + 1.05,
@@ -1760,10 +2418,179 @@ function buildEnvironment() {
     );
     addInteractionMarker(
       x, z + 8.3, 'vehicle',
-      'Tekan [E] untuk Membuka Showroom & Garasi Kendaraan [G]',
+      'Tekan [F] / [E] Membuka Dealer & Garasi Kendaraan [G]',
       0x38bdf8, null, 0.165
     );
   })(89.0, -15.5);
+
+  // 3B2. Garasi Kota Priangan (Titik Spawn & Simpan Kendaraan Pribadi di Samping Timur Showroom)
+  (function createGarasiKota(gx, gz) {
+    const g = new THREE.Group();
+    g.position.set(gx, 0.14, gz);
+    worldGroup.add(g);
+
+    // Lahan parkir beton rata Smooth Blocky dengan garis slot 1 & slot 2
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(10.2, 0.04, 9.6),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9, metalness: 0.04 })
+    );
+    pad.position.set(0, 0.02, 0);
+    pad.receiveShadow = true;
+    g.add(pad);
+
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.72, metalness: 0.05 });
+    const bayBorderMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.6, metalness: 0.08 });
+    [-4.85, 0.05, 4.85].forEach((lx) => {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 6.2), lineMat);
+      stripe.position.set(lx, 0.05, 0.6);
+      g.add(stripe);
+    });
+    const frontEdge = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.025, 0.22), bayBorderMat);
+    frontEdge.position.set(0, 0.048, 4.68);
+    g.add(frontEdge);
+
+    // Stopper roda di ujung utara kedua slot parkir
+    [-2.0, 2.1].forEach((sx) => {
+      const stopBlock = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.14, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.85, metalness: 0.05 })
+      );
+      stopBlock.position.set(sx, 0.09, -2.85);
+      stopBlock.castShadow = true;
+      g.add(stopBlock);
+    });
+
+    // Dua tiang rangka + papan nama Garasi Kota Priangan di sisi utara (jalur keluar tetap terbuka lebar)
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 });
+    [-3.95, 3.95].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.85, 0.32), steelMat);
+      pillar.position.set(px, 1.925, -4.5);
+      pillar.castShadow = true;
+      g.add(pillar);
+      addBoxCollider(gx + px, gz - 4.5, 0.38, 0.38, 3.9);
+    });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.24, 0.28), steelMat);
+    beam.position.set(0, 3.72, -4.5);
+    g.add(beam);
+
+    const sign = createMountedSignboard(
+      7.4, 1.15, 0.16,
+      'GARASI KOTA PRIANGAN', 'AMBIL & SIMPAN KENDARAAN [F]', '#0369a1', '#e0f2fe', false, false
+    );
+    sign.position.set(0, 3.2, -4.34);
+    g.add(sign);
+
+    // Kios Terminal Garasi di sisi barat daya lahan (x=100.8, z=-8.5)
+    const kx = 100.8;
+    const kz = -8.5;
+    const kioskBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.05, 1.75, 0.65),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.25 })
+    );
+    kioskBase.position.set(kx, 0.14 + 0.875, kz);
+    kioskBase.castShadow = true;
+    const kioskScreen = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.58, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65, roughness: 0.35 })
+    );
+    kioskScreen.position.set(kx, 0.14 + 1.26, kz + 0.34);
+    const kioskCap = new THREE.Mesh(
+      new THREE.BoxGeometry(1.25, 0.12, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 })
+    );
+    kioskCap.position.set(kx, 0.14 + 1.81, kz);
+    worldGroup.add(kioskBase, kioskScreen, kioskCap);
+    addBoxCollider(kx, kz, 1.1, 0.72, 1.9);
+
+    addInteractionMarker(
+      kx, kz + 1.05, 'garage',
+      'Tekan [F] / [E] untuk Membuka Garasi Kota Priangan',
+      0x0ea5e9, null, 0.165
+    );
+  })(105.5, -12.0);
+
+  // 3B3. Papan Pengumuman Kota (Smooth Blocky — Alun-Alun & Dekat Showroom/Garasi)
+  function createPapanPengumumanKota(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(x, 0.14, z);
+    g.rotation.y = rotY;
+    worldGroup.add(g);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.88, metalness: 0.04 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.25 });
+    const corkMat = new THREE.MeshStandardMaterial({ color: 0xd6b98c, roughness: 0.92, metalness: 0.02 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x0c4a6e, roughness: 0.78, metalness: 0.08 });
+
+    // Dua tiang penyangga kayu matte & dudukan kotak kecil
+    [-1.18, 1.18].forEach((px) => {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.34), trimMat);
+      foot.position.set(px, 0.08, 0);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.35, 0.18), woodMat);
+      post.position.set(px, 1.24, 0);
+      post.castShadow = true;
+      g.add(foot, post);
+    });
+
+    // Bingkai papan & kanopi atap pelindung Smooth Blocky
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.48, 0.16), woodMat);
+    backing.position.set(0, 1.56, 0);
+    backing.castShadow = true;
+    const corkFront = new THREE.Mesh(new THREE.BoxGeometry(2.30, 1.22, 0.04), corkMat);
+    corkFront.position.set(0, 1.56, 0.09);
+    const corkBack = new THREE.Mesh(new THREE.BoxGeometry(2.30, 1.22, 0.04), corkMat);
+    corkBack.position.set(0, 1.56, -0.09);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.14, 0.72), roofMat);
+    roof.position.set(0, 2.46, 0);
+    roof.castShadow = true;
+    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.05, 0.78), trimMat);
+    roofTrim.position.set(0, 2.38, 0);
+
+    // Papan judul atas
+    const header = createMountedSignboard(
+      2.36, 0.36, 0.08,
+      'PAPAN PENGUMUMAN', 'INFO RESMI KOTA PRIANGAN', '#0c4a6e', '#fde047', false, false
+    );
+    header.position.set(0, 2.22, 0.11);
+
+    g.add(backing, corkFront, corkBack, roof, roofTrim, header);
+
+    // Poster tempel kertas warna-warni rapi di sisi depan & belakang
+    const posters = [
+      { px: -0.72, py: 1.72, pw: 0.56, ph: 0.44, col: 0xfef9c3, rot: -0.04 },
+      { px: -0.02, py: 1.66, pw: 0.62, ph: 0.52, col: 0xe0f2fe, rot: 0.03 },
+      { px: 0.72, py: 1.70, pw: 0.54, ph: 0.46, col: 0xfee2e2, rot: -0.02 },
+      { px: -0.58, py: 1.20, pw: 0.68, ph: 0.38, col: 0xdcfce7, rot: 0.02 },
+      { px: 0.34, py: 1.18, pw: 0.78, ph: 0.38, col: 0xffffff, rot: -0.03 }
+    ];
+    const pinMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    const pinGeo = new THREE.BoxGeometry(0.05, 0.05, 0.04);
+    posters.forEach((p) => {
+      const sheetMat = new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.92 });
+      const sheet = new THREE.Mesh(new THREE.BoxGeometry(p.pw, p.ph, 0.025), sheetMat);
+      sheet.position.set(p.px, p.py, 0.118);
+      sheet.rotation.z = p.rot;
+      const pin = new THREE.Mesh(pinGeo, pinMat);
+      pin.position.set(p.px, p.py + p.ph * 0.36, 0.135);
+      const backSheet = new THREE.Mesh(new THREE.BoxGeometry(p.pw, p.ph, 0.025), sheetMat);
+      backSheet.position.set(-p.px, p.py, -0.118);
+      backSheet.rotation.z = -p.rot;
+      g.add(sheet, pin, backSheet);
+    });
+
+    const rotated = Math.abs(Math.sin(rotY)) > 0.7;
+    addBoxCollider(x, z, rotated ? 0.55 : 2.65, rotated ? 2.65 : 0.55, 2.6);
+
+    const mx = x + Math.sin(rotY) * 1.45;
+    const mz = z + Math.cos(rotY) * 1.45;
+    addInteractionMarker(
+      mx, mz, 'noticeboard',
+      'Tekan [F] untuk Baca Papan Pengumuman Kota',
+      0xf59e0b, null, 0.165
+    );
+  }
+  createPapanPengumumanKota(5.2, 16.5, 0);
+  createPapanPengumumanKota(98.9, -10.8, 0);
 
   // 3C. Gudang Logistik & Kantor Ekspedisi Kota (Eksterior Ringan + Pintu Teleport Interior Y=-500)
   (function createGudangLogistik(x, z) {
@@ -1776,10 +2603,22 @@ function buildEnvironment() {
       doorWidth: 4.4, doorHeight: 3.3, camDist: 3.6, hideRoof: false
     });
     const g = shell.group;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.42,
+      pilasterMat: MAT.warehouseWall,
+      lisplangMat: MAT.roofLisplang,
+      pipes: true,
+      acCount: 1,
+      awningWidth: 14.0,
+      awningStrutsY: 3.18
+    });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.28, 2.2), MAT.bengkelOrange);
     canopy.position.set(0, 3.6, d * 0.5 + 1.0);
+    canopy.castShadow = true;
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(4.35, 3.25, 0.22), MAT.doorLeafWood);
     doorLeaf.position.set(0, 1.68, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(4.4, 3.3, MAT.bengkelOrange);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const sign = createMountedSignboard(
       10.2, 1.35, 0.14,
       'GUDANG LOGISTIK & EKSPEDISI', 'KANTOR TUGAS & KARGO SOPIR', '#1e293b', '#f97316', false, false
@@ -1791,7 +2630,7 @@ function buildEnvironment() {
     c2.position.set(-5.0, 1.28, d * 0.5 + 0.9);
     const c3 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 1.0), MAT.boxCardboard);
     c3.position.set(5.2, 0.42, d * 0.5 + 0.9);
-    g.add(canopy, doorLeaf, sign, c1, c2, c3);
+    g.add(canopy, doorLeaf, doorFrame, sign, c1, c2, c3);
     addLocalCollider(x, z, Math.PI, 0, d * 0.5 - 0.17, 4.4, 0.34, 3.6);
 
     const entryPos = localToWorldXZ(x, z, Math.PI, 0, d * 0.5 + 1.05);
@@ -1819,10 +2658,29 @@ function buildEnvironment() {
       doorWidth: 3.6, doorHeight: 3.0, camDist: 3.4, hideRoof: false
     });
     const g = shell.group;
+    const rg = shell.roofGroup;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.42,
+      plinthMat: MAT.rukoBrick,
+      pilasterMat: MAT.decoTrim,
+      lisplangMat: MAT.roofLisplang,
+      pipes: true,
+      acCount: 1,
+      doorWidth: 3.6,
+      planters: true,
+      awningWidth: 12.2,
+      awningStrutsY: 2.90
+    });
+    const pengepulRoof = createHipRoofCap(w, d, MAT.roofOchre, 1.55);
+    pengepulRoof.position.y = h + 0.28;
+    rg.add(pengepulRoof);
     const awning = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.24, 2.0), MAT.roofOchre);
     awning.position.set(0, 3.3, d * 0.5 + 0.9);
+    awning.castShadow = true;
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.55, 2.95, 0.22), MAT.doorLeafWood);
     doorLeaf.position.set(0, 1.54, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(3.6, 3.0, MAT.decoTrim);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const sign = createMountedSignboard(
       9.6, 1.3, 0.14,
       'POS PENGEPUL HASIL ALAM', 'JUAL IKAN DANAU & BIJIH TAMBANG', '#713f12', '#fde047', false, false
@@ -1834,7 +2692,7 @@ function buildEnvironment() {
     oreBin.position.set(4.2, 0.38, d * 0.5 + 0.85);
     const oreNugget = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), MAT.oreGoldGlow);
     oreNugget.position.set(4.2, 0.88, d * 0.5 + 0.85);
-    g.add(awning, doorLeaf, sign, fishCrate, oreBin, oreNugget);
+    g.add(awning, doorLeaf, doorFrame, sign, fishCrate, oreBin, oreNugget);
     addLocalCollider(x, z, Math.PI, 0, d * 0.5 - 0.17, 3.6, 0.34, 3.5);
 
     const entryPos = localToWorldXZ(x, z, Math.PI, 0, d * 0.5 + 1.05);
@@ -1983,11 +2841,23 @@ function buildEnvironment() {
       doorWidth: 3.8, doorHeight: 2.9, camDist: 3.3, hideRoof: false
     });
     const g = shell.group;
+    addLayeredBuildingDetails(g, w, d, h, {
+      plinthH: 0.40,
+      pilasterMat: MAT.warehouseWall,
+      lisplangMat: MAT.roofLisplang,
+      pipes: true,
+      acCount: 1,
+      awningWidth: 12.0,
+      awningStrutsY: 2.82
+    });
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(12.0, 0.2, 1.8), MAT.warehouseWall);
     canopy.position.set(0, 3.2, d * 0.5 + 0.8);
     canopy.rotation.x = 0.15;
+    canopy.castShadow = true;
     const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.75, 2.85, 0.22), MAT.warehouseWall);
     doorLeaf.position.set(0, 1.48, d * 0.5 - 0.17);
+    const doorFrame = createFramedDoor(3.8, 2.9, MAT.warehouseWall);
+    doorFrame.position.set(0, 0, d * 0.5 - 0.06);
     const sign = createMountedSignboard(
       8.6, 1.2, 0.14,
       'GANG PENADAH · CHOP SHOP', 'MARKAS KRIMINAL & TADAH KENDARAAN', '#450a0a', '#fca5a5', false, false
@@ -2000,7 +2870,7 @@ function buildEnvironment() {
     d2.position.set(-4.3, 0.48, d * 0.5 + 0.8);
     const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.26, 10), MAT.wheelDark);
     tire.position.set(5.1, 0.14, d * 0.5 + 0.85);
-    g.add(canopy, doorLeaf, sign, d1, d2, tire);
+    g.add(canopy, doorLeaf, doorFrame, sign, d1, d2, tire);
     addLocalCollider(x, z, 0, -4.75, d * 0.5 + 0.8, 1.7, 0.9, 1.2);
     addLocalCollider(x, z, 0, 0, d * 0.5 - 0.17, 3.8, 0.34, 3.4);
 
@@ -2281,24 +3151,60 @@ function buildEnvironment() {
     'Tekan [E] untuk Loket Layanan Mandiri Bengkel Resmi', 0xf97316
   );
 
-  // I. Lampu Jalan di 4 Zona Utama & Perumahan
+  // I. Lampu Jalan Melengkung Klasik Jawa Barat (Shared Geometry hemat draw call)
+  const LAMP_GEO = {
+    baseFoot: new THREE.CylinderGeometry(0.24, 0.30, 0.22, 8),
+    baseShaft: new THREE.CylinderGeometry(0.16, 0.22, 0.62, 8),
+    ring: new THREE.CylinderGeometry(0.18, 0.18, 0.08, 8),
+    pole: new THREE.CylinderGeometry(0.065, 0.11, 4.15, 8),
+    curveArm: (() => {
+      if (typeof THREE.CatmullRomCurve3 === 'function' && typeof THREE.TubeGeometry === 'function') {
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 4.82, 0),
+          new THREE.Vector3(0, 5.42, 0.25),
+          new THREE.Vector3(0, 5.55, 0.78),
+          new THREE.Vector3(0, 5.20, 1.18)
+        ]);
+        return new THREE.TubeGeometry(curve, 12, 0.055, 7, false);
+      }
+      return new THREE.BoxGeometry(0.1, 0.1, 1.18);
+    })(),
+    cap: new THREE.ConeGeometry(0.28, 0.22, 8),
+    bulb: new THREE.SphereGeometry(0.17, 8, 6)
+  };
+
   function createStreetLamp(x, z, rotY) {
     const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.7, 8), MAT.poleIron);
-    base.position.y = 0.35;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 4.6, 8), MAT.poleIron);
-    pole.position.y = 2.65;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.1), MAT.poleIron);
-    arm.position.set(0, 4.85, 0.5);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 6), MAT.poleIron);
-    cap.position.set(0, 4.78, 0.98);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), MAT.streetLampBulb);
-    bulb.position.set(0, 4.58, 0.98);
-    g.add(base, pole, arm, cap, bulb);
+    const baseFoot = new THREE.Mesh(LAMP_GEO.baseFoot, MAT.poleIron);
+    baseFoot.position.y = 0.11;
+    baseFoot.castShadow = true;
+    const baseShaft = new THREE.Mesh(LAMP_GEO.baseShaft, MAT.poleIron);
+    baseShaft.position.y = 0.52;
+    baseShaft.castShadow = true;
+    const ring = new THREE.Mesh(LAMP_GEO.ring, MAT.brassGold);
+    ring.position.y = 0.84;
+    const pole = new THREE.Mesh(LAMP_GEO.pole, MAT.poleIron);
+    pole.position.y = 2.86;
+    pole.castShadow = true;
+    const arm = new THREE.Mesh(LAMP_GEO.curveArm, MAT.poleIron);
+    arm.castShadow = true;
+    const isTubeArm = Boolean(typeof THREE.TubeGeometry === 'function' && LAMP_GEO.curveArm instanceof THREE.TubeGeometry);
+    if (!isTubeArm) {
+      arm.position.set(0, 5.1, 0.58);
+    }
+    const cap = new THREE.Mesh(LAMP_GEO.cap, MAT.poleIron);
+    cap.position.set(0, isTubeArm ? 5.10 : 4.98, isTubeArm ? 1.18 : 1.08);
+    const bulbLocalY = isTubeArm ? 4.94 : 4.82;
+    const bulbLocalZ = isTubeArm ? 1.18 : 1.08;
+    const bulb = new THREE.Mesh(LAMP_GEO.bulb, MAT.streetLampBulb);
+    bulb.position.set(0, bulbLocalY, bulbLocalZ);
+    g.add(baseFoot, baseShaft, ring, pole, arm, cap, bulb);
     g.position.set(x, 0.14, z);
     g.rotation.y = rotY;
     worldGroup.add(g);
-    addBoxCollider(x, z, 0.45, 0.45, 5.0);
+    const bulbWorld = localToWorldXZ(x, z, rotY, 0, bulbLocalZ);
+    streetLampPositions.push({ x: bulbWorld.x, y: 0.14 + bulbLocalY - 0.12, z: bulbWorld.z });
+    addBoxCollider(x, z, 0.45, 0.45, 5.2);
   }
 
   [-28, -14, 14, 28].forEach((lx) => {
@@ -2319,60 +3225,217 @@ function buildEnvironment() {
   });
   [-70, -90].forEach((lx) => createStreetLamp(lx, -5.8, 0));
 
-  // J. Pohon Peneduh Jalan & Bangku Taman (InstancedMesh untuk FPS tinggi)
-  const treeCoords = [
+  // J. Pohon Palem Tropis, Pohon Peneduh & Bak Semak Trotoar (InstancedMesh untuk FPS tinggi)
+  const palmCoords = [
     [-26.2, -14], [-26.2, 14], [26.2, -14], [26.2, 14],
-    [-35.5, 33.8], [-8.0, 34.2], [8.0, 34.2], [35.5, 34.2],
-    [-19.0, -33.5], [19.0, -33.5], [37.0, -33.5], [-52.0, -33.5],
+    [-8.0, 34.2], [8.0, 34.2], [56.5, -20.5], [75.0, -20.5],
+    [102.5, -20.5], [-19.0, -33.5], [19.0, -33.5]
+  ];
+  const shadeTreeCoords = [
+    [-35.5, 33.8], [35.5, 34.2], [37.0, -33.5], [-52.0, -33.5],
     [-74.0, -14.0], [-92.0, -14.0], [-65.0, 40.0], [-52.0, 44.0],
-    [56.5, -20.5], [75.0, -20.5], [102.5, -20.5],
     [56.0, 35.0], [73.0, 25.0], [91.0, 35.0], [56.0, 50.0], [73.0, 50.0], [91.0, 50.0]
   ];
-  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.34, 2.6, 7);
-  const crownGeoA = new THREE.DodecahedronGeometry(1.75, 0);
-  const crownGeoB = new THREE.DodecahedronGeometry(1.3, 0);
 
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, MAT.treeTrunk, treeCoords.length);
-  const crownAInst = new THREE.InstancedMesh(crownGeoA, MAT.treeLeafA, treeCoords.length);
-  const crownBInst = new THREE.InstancedMesh(crownGeoB, MAT.treeLeafB, treeCoords.length);
+  const planterRingGeo = new THREE.CylinderGeometry(1.12, 1.22, 0.26, 8);
+  const soilDiskGeo = new THREE.CylinderGeometry(0.98, 0.98, 0.28, 8);
 
-  treeCoords.forEach(([tx, tz], idx) => {
-    const s = 0.9 + (idx % 3) * 0.12;
-    dummy.rotation.set(0, idx * 0.8, 0);
+  // Palem Tropis (batang bercincin melengkung + mahkota daun melengkung + kelapa)
+  const palmTrunkGeo = (typeof THREE.TubeGeometry === 'function' && typeof THREE.CatmullRomCurve3 === 'function')
+    ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.22, 2.0, 0.06),
+        new THREE.Vector3(0.45, 4.1, 0.12),
+        new THREE.Vector3(0.55, 5.7, 0.08)
+      ]), 10, 0.22, 7, false)
+    : new THREE.CylinderGeometry(0.18, 0.29, 5.6, 8);
+  const palmFrondGeo = new THREE.BoxGeometry(0.58, 0.06, 2.85);
+  palmFrondGeo.translate(0, 0, 1.38);
+  const coconutGeo = new THREE.SphereGeometry(0.18, 6, 5);
+  const palmMatTrunk = MAT.palmBark || MAT.treeTrunk;
+  const palmMatFrond = MAT.palmFrond || MAT.treeLeafB;
+
+  const palmFrondPerTree = 7;
+  const palmPlanterInst = new THREE.InstancedMesh(planterRingGeo, MAT.stonePedestal, palmCoords.length);
+  const palmSoilInst = new THREE.InstancedMesh(soilDiskGeo, MAT.quarryDirt, palmCoords.length);
+  const palmTrunkInst = new THREE.InstancedMesh(palmTrunkGeo, palmMatTrunk, palmCoords.length);
+  const palmFrondInst = new THREE.InstancedMesh(palmFrondGeo, palmMatFrond, palmCoords.length * palmFrondPerTree);
+  const coconutInst = new THREE.InstancedMesh(coconutGeo, MAT.roofLisplang, palmCoords.length * 3);
+  palmTrunkInst.castShadow = true;
+  palmFrondInst.castShadow = true;
+  palmFrondInst.receiveShadow = true;
+  palmPlanterInst.receiveShadow = true;
+
+  let frondIdx = 0;
+  let cocoIdx = 0;
+  const isTubePalm = Boolean(typeof THREE.TubeGeometry === 'function' && palmTrunkGeo instanceof THREE.TubeGeometry);
+  palmCoords.forEach(([tx, tz], idx) => {
+    const s = 0.92 + (idx % 3) * 0.12;
+    const rot = idx * 1.45;
+    dummy.rotation.set(0, rot, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.position.set(tx, 0.14 + 0.13, tz);
+    dummy.updateMatrix();
+    palmPlanterInst.setMatrixAt(idx, dummy.matrix);
+    dummy.position.set(tx, 0.14 + 0.14, tz);
+    dummy.updateMatrix();
+    palmSoilInst.setMatrixAt(idx, dummy.matrix);
+
     dummy.scale.set(s, s, s);
-    dummy.position.set(tx, 0.14 + 1.3 * s, tz);
+    dummy.position.set(tx, isTubePalm ? 0.14 : 0.14 + 2.8 * s, tz);
+    dummy.updateMatrix();
+    palmTrunkInst.setMatrixAt(idx, dummy.matrix);
+
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    const topOffX = isTubePalm ? 0.55 * s : 0;
+    const topOffZ = isTubePalm ? 0.08 * s : 0;
+    const topX = tx + topOffX * cosR + topOffZ * sinR;
+    const topZ = tz - topOffX * sinR + topOffZ * cosR;
+    const topY = 0.14 + (isTubePalm ? 5.65 : 5.55) * s;
+
+    for (let f = 0; f < palmFrondPerTree; f++) {
+      const fAngle = rot + (f / palmFrondPerTree) * Math.PI * 2;
+      const pitch = f % 2 === 0 ? 0.22 : 0.56;
+      dummy.position.set(topX, topY, topZ);
+      dummy.rotation.set(pitch, fAngle, 0);
+      dummy.scale.set(s * (f % 2 === 0 ? 1.05 : 0.92), s, s * (f % 2 === 0 ? 1.05 : 0.88));
+      dummy.updateMatrix();
+      palmFrondInst.setMatrixAt(frondIdx++, dummy.matrix);
+    }
+    for (let c = 0; c < 3; c++) {
+      const ca = rot + (c / 3) * Math.PI * 2;
+      dummy.position.set(topX + Math.cos(ca) * 0.24 * s, topY - 0.18 * s, topZ + Math.sin(ca) * 0.24 * s);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      coconutInst.setMatrixAt(cocoIdx++, dummy.matrix);
+    }
+    addBoxCollider(tx, tz, 0.72, 0.72, 5.4);
+  });
+  palmPlanterInst.computeBoundingSphere();
+  palmSoilInst.computeBoundingSphere();
+  palmTrunkInst.computeBoundingSphere();
+  palmFrondInst.computeBoundingSphere();
+  coconutInst.computeBoundingSphere();
+  worldGroup.add(palmPlanterInst, palmSoilInst, palmTrunkInst, palmFrondInst, coconutInst);
+
+  // Pohon Kota Smooth Blocky Berlapis (batang kotak + tajuk daun 3 tingkat BoxGeometry, hijau hangat)
+  const trunkGeo = new THREE.BoxGeometry(0.46, 2.8, 0.46);
+  const crownGeoA = new THREE.BoxGeometry(2.65, 1.05, 2.55);
+  const crownGeoB = new THREE.BoxGeometry(2.05, 0.95, 1.98);
+  const crownGeoC = new THREE.BoxGeometry(1.28, 0.72, 1.24);
+
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, MAT.treeTrunk, shadeTreeCoords.length);
+  const planterInst = new THREE.InstancedMesh(planterRingGeo, MAT.stonePedestal, shadeTreeCoords.length);
+  const soilInst = new THREE.InstancedMesh(soilDiskGeo, MAT.quarryDirt, shadeTreeCoords.length);
+  const crownAInst = new THREE.InstancedMesh(crownGeoA, MAT.treeLeafA, shadeTreeCoords.length);
+  const crownBInst = new THREE.InstancedMesh(crownGeoB, MAT.treeLeafB, shadeTreeCoords.length);
+  const crownCInst = new THREE.InstancedMesh(crownGeoC, MAT.treeLeafC || MAT.treeLeafB, shadeTreeCoords.length);
+  trunkInst.castShadow = true;
+  crownAInst.castShadow = true;
+  crownAInst.receiveShadow = true;
+  crownBInst.castShadow = true;
+  crownBInst.receiveShadow = true;
+  crownCInst.castShadow = true;
+  planterInst.receiveShadow = true;
+
+  shadeTreeCoords.forEach(([tx, tz], idx) => {
+    const s = 0.92 + (idx % 3) * 0.12;
+    const rot = (idx % 4) * (Math.PI / 2) * 0.25;
+    dummy.rotation.set(0, rot, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.position.set(tx, 0.14 + 0.13, tz);
+    dummy.updateMatrix();
+    planterInst.setMatrixAt(idx, dummy.matrix);
+    dummy.position.set(tx, 0.14 + 0.14, tz);
+    dummy.updateMatrix();
+    soilInst.setMatrixAt(idx, dummy.matrix);
+
+    // Batang kotak berdiri di atas permukaan trotoar/planter
+    dummy.scale.set(s, s, s);
+    dummy.rotation.set(0, rot, 0);
+    dummy.position.set(tx, 0.14 + 1.40 * s, tz);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(idx, dummy.matrix);
-    dummy.position.set(tx, 0.14 + 3.4 * s, tz);
+
+    // Tajuk tingkat 1 (paling lebar, hijau hangat tua)
+    dummy.position.set(tx, 0.14 + 3.05 * s, tz);
     dummy.updateMatrix();
     crownAInst.setMatrixAt(idx, dummy.matrix);
-    dummy.position.set(tx + 0.55 * s, 0.14 + 4.1 * s, tz - 0.35 * s);
+
+    // Tajuk tingkat 2 (sedang, rotasi halus 45° variasi siluet)
+    dummy.rotation.set(0, rot + 0.25, 0);
+    dummy.position.set(tx, 0.14 + 3.92 * s, tz);
     dummy.updateMatrix();
     crownBInst.setMatrixAt(idx, dummy.matrix);
-    addBoxCollider(tx, tz, 0.75, 0.75, 4.5);
+
+    // Tajuk tingkat 3 (puncak kotak kecil, hijau cerah hangat)
+    dummy.rotation.set(0, rot + 0.5, 0);
+    dummy.position.set(tx, 0.14 + 4.62 * s, tz);
+    dummy.updateMatrix();
+    crownCInst.setMatrixAt(idx, dummy.matrix);
+
+    addBoxCollider(tx, tz, 0.85, 0.85, 4.8);
   });
+  planterInst.computeBoundingSphere();
+  soilInst.computeBoundingSphere();
   trunkInst.computeBoundingSphere();
   crownAInst.computeBoundingSphere();
   crownBInst.computeBoundingSphere();
-  worldGroup.add(trunkInst, crownAInst, crownBInst);
+  crownCInst.computeBoundingSphere();
+  worldGroup.add(planterInst, soilInst, trunkInst, crownAInst, crownBInst, crownCInst);
 
+  // Bak semak hijau trotoar sepanjang Alun-Alun & koridor utama
+  [
+    [-19, 31.2, 0], [-9, 31.2, 0], [9, 31.2, 0], [19, 31.2, 0],
+    [-19, -31.2, 0], [19, -31.2, 0],
+    [39.4, -10, Math.PI / 2], [39.4, 10, Math.PI / 2],
+    [-39.4, -10, Math.PI / 2], [-39.4, 10, Math.PI / 2]
+  ].forEach(([bx, bz, brot]) => {
+    worldGroup.add(createShrubPlanterBox(bx, 0.14, bz, 2.2, brot));
+  });
+
+  // Bangku Taman Alun-Alun Klasik (Bilah Kayu Jati + Kaki Besi Cor + Sandaran Tangan)
+  const BENCH_GEO = {
+    slat: new THREE.BoxGeometry(2.05, 0.06, 0.14),
+    backSlat: new THREE.BoxGeometry(2.05, 0.15, 0.06),
+    leg: new THREE.BoxGeometry(0.10, 0.44, 0.56),
+    upright: new THREE.BoxGeometry(0.08, 0.56, 0.08),
+    armrest: new THREE.BoxGeometry(0.08, 0.06, 0.52)
+  };
   function createParkBench(x, z, rotY) {
     const g = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 0.55), MAT.benchWood);
-    seat.position.y = 0.42;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.48, 0.09), MAT.benchWood);
-    back.position.set(0, 0.72, -0.24);
-    back.rotation.x = -0.15;
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.5), MAT.poleIron);
-    legL.position.set(-0.82, 0.21, 0);
-    const legR = legL.clone();
-    legR.position.x = 0.82;
-    g.add(seat, back, legL, legR);
+    [-0.18, 0, 0.18].forEach((sz) => {
+      const slat = new THREE.Mesh(BENCH_GEO.slat, MAT.benchWood);
+      slat.position.set(0, 0.44, sz);
+      slat.castShadow = true;
+      slat.receiveShadow = true;
+      g.add(slat);
+    });
+    [0.64, 0.84].forEach((by, idx) => {
+      const bSlat = new THREE.Mesh(BENCH_GEO.backSlat, MAT.benchWood);
+      bSlat.position.set(0, by, -0.25 - idx * 0.03);
+      bSlat.rotation.x = -0.16;
+      bSlat.castShadow = true;
+      g.add(bSlat);
+    });
+    [-0.86, 0.86].forEach((lx) => {
+      const leg = new THREE.Mesh(BENCH_GEO.leg, MAT.poleIron);
+      leg.position.set(lx, 0.22, 0);
+      leg.castShadow = true;
+      const upright = new THREE.Mesh(BENCH_GEO.upright, MAT.poleIron);
+      upright.position.set(lx, 0.68, -0.26);
+      upright.rotation.x = -0.16;
+      const arm = new THREE.Mesh(BENCH_GEO.armrest, MAT.poleIron);
+      arm.position.set(lx, 0.64, -0.02);
+      g.add(leg, upright, arm);
+    });
     g.position.set(x, 0.14, z);
     g.rotation.y = rotY;
     worldGroup.add(g);
     const rotated = Math.abs(Math.sin(rotY)) > 0.7;
-    addBoxCollider(x, z, rotated ? 0.7 : 2.1, rotated ? 2.1 : 0.7, 1.0);
+    addBoxCollider(x, z, rotated ? 0.7 : 2.15, rotated ? 2.15 : 0.7, 1.0);
   }
 
   createParkBench(5.5, 16.8, Math.PI);
@@ -2501,38 +3564,44 @@ function buildEnvironment() {
     parkSign.position.set(16.0, 2.45, -2.7);
     pg.add(parkSign);
 
-    // Pohon Hutan Low-Poly (InstancedMesh: 18 pohon -> 3 draw calls!)
+    // Pohon Hutan Smooth Blocky Berlapis (batang kotak + tajuk 3 tingkat BoxGeometry)
     const forestTrees = [
       [-14, -15], [-7, -15], [0, -15], [7, -15], [14, -14],
       [-14, -8], [-14, 0], [-14, 8], [-14, 15],
       [-7, 15], [0, 15], [7, 15], [14, 14],
       [-9, -10], [-9, 10], [11, -10], [11, 10], [2.0, 0.0]
     ];
-    const fTrunkGeo = new THREE.CylinderGeometry(0.24, 0.36, 3.0, 6);
-    const fConeAGeo = new THREE.ConeGeometry(1.9, 3.2, 7);
-    const fConeBGeo = new THREE.ConeGeometry(1.4, 2.5, 7);
+    const fTrunkGeo = new THREE.BoxGeometry(0.48, 2.9, 0.48);
+    const fTierAGeo = new THREE.BoxGeometry(2.85, 1.15, 2.85);
+    const fTierBGeo = new THREE.BoxGeometry(2.05, 1.05, 2.05);
+    const fTierCGeo = new THREE.BoxGeometry(1.18, 0.85, 1.18);
     const fTrunkInst = new THREE.InstancedMesh(fTrunkGeo, MAT.treeTrunk, forestTrees.length);
-    const fCrownAInst = new THREE.InstancedMesh(fConeAGeo, MAT.treeLeafA, forestTrees.length);
-    const fCrownBInst = new THREE.InstancedMesh(fConeBGeo, MAT.treeLeafB, forestTrees.length);
+    const fCrownAInst = new THREE.InstancedMesh(fTierAGeo, MAT.treeLeafA, forestTrees.length);
+    const fCrownBInst = new THREE.InstancedMesh(fTierBGeo, MAT.treeLeafB, forestTrees.length);
+    const fCrownCInst = new THREE.InstancedMesh(fTierCGeo, MAT.treeLeafC || MAT.treeLeafB, forestTrees.length);
     forestTrees.forEach(([tx, tz], idx) => {
-      const s = 0.95 + (idx % 3) * 0.15;
-      dummy.rotation.set(0, idx * 0.6, 0);
+      const s = 0.95 + (idx % 3) * 0.14;
+      dummy.rotation.set(0, (idx % 4) * 0.22, 0);
       dummy.scale.set(s, s, s);
-      dummy.position.set(tx, 1.5 * s, tz);
+      dummy.position.set(tx, 1.45 * s, tz);
       dummy.updateMatrix();
       fTrunkInst.setMatrixAt(idx, dummy.matrix);
-      dummy.position.set(tx, 3.6 * s, tz);
+      dummy.position.set(tx, 3.10 * s, tz);
       dummy.updateMatrix();
       fCrownAInst.setMatrixAt(idx, dummy.matrix);
-      dummy.position.set(tx, 4.9 * s, tz);
+      dummy.position.set(tx, 4.05 * s, tz);
       dummy.updateMatrix();
       fCrownBInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(tx, 4.85 * s, tz);
+      dummy.updateMatrix();
+      fCrownCInst.setMatrixAt(idx, dummy.matrix);
       addBoxCollider(cx + tx, cz + tz, 0.78, 0.78, 5.0);
     });
     fTrunkInst.computeBoundingSphere();
     fCrownAInst.computeBoundingSphere();
     fCrownBInst.computeBoundingSphere();
-    pg.add(fTrunkInst, fCrownAInst, fCrownBInst);
+    fCrownCInst.computeBoundingSphere();
+    pg.add(fTrunkInst, fCrownAInst, fCrownBInst, fCrownCInst);
 
     pg.position.set(cx, 0.0, cz);
     worldGroup.add(pg);
@@ -2660,27 +3729,122 @@ function buildEnvironment() {
     if (m.role === 'south') southHorizonMt = mt;
   });
 
-  // L. Awan Tipis Low-Poly di Langit Cerah
+  // L. Sky Dome Gradasi + Bulan Sabit + Bintang + Awan Lembut Bulat
+  if (skyDome) { scene.remove(skyDome); skyDome = null; }
+  if (moonSprite) { scene.remove(moonSprite); moonSprite = null; }
+  if (starPoints) { scene.remove(starPoints); starPoints = null; }
+
+  const skyGeo = new THREE.SphereGeometry(205, 24, 16);
+  if (typeof THREE.ShaderMaterial === 'function') {
+    skyUniforms = {
+      uTopColor: { value: new THREE.Color(0x3fa3f2) },
+      uHorizonColor: { value: new THREE.Color(0xbfe7ff) },
+      uBottomColor: { value: new THREE.Color(0xcab89d) }
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      vertexShader: [
+        'varying vec3 vWorldPos;',
+        'void main() {',
+        '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+        '  vWorldPos = wp.xyz;',
+        '  gl_Position = projectionMatrix * viewMatrix * wp;',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform vec3 uTopColor;',
+        'uniform vec3 uHorizonColor;',
+        'uniform vec3 uBottomColor;',
+        'varying vec3 vWorldPos;',
+        'void main() {',
+        '  float h = normalize(vWorldPos).y;',
+        '  vec3 col = h >= 0.0',
+        '    ? mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.58))',
+        '    : mix(uHorizonColor, uBottomColor, clamp(-h * 3.0, 0.0, 1.0));',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '}'
+      ].join('\n'),
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false
+    });
+    skyDome = new THREE.Mesh(skyGeo, skyMat);
+  } else {
+    skyUniforms = null;
+    skyDome = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ color: SKY_COLOR, side: THREE.BackSide, depthWrite: false, fog: false }));
+  }
+  scene.add(skyDome);
+
+  // Bulan Sabit Bercahaya (tampil halus saat malam)
+  const moonTex = window.Priangan?.Textures?.getCachedTexture?.('crescentMoon') || null;
+  const moonMat = new THREE.SpriteMaterial({
+    map: moonTex,
+    color: 0xe6f0ff,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    fog: false
+  });
+  moonSprite = new THREE.Sprite(moonMat);
+  moonSprite.position.set(-72, 92, -135);
+  moonSprite.scale.set(28, 28, 1);
+  scene.add(moonSprite);
+
+  // Bintang Malam (THREE.Points ringan di belahan langit atas)
+  if (typeof THREE.Points === 'function' && typeof THREE.PointsMaterial === 'function' && typeof THREE.Float32BufferAttribute === 'function') {
+    const starCount = 420;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const u = ((i * 73.137) % 1000) / 1000;
+      const v = ((i * 29.713 + 0.19) % 1000) / 1000;
+      const theta = u * Math.PI * 2;
+      const phi = Math.acos(0.14 + v * 0.86);
+      const r = 192;
+      starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = r * Math.cos(phi);
+      starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0xe2ecff,
+      size: 1.45,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false
+    });
+    starPoints = new THREE.Points(starGeo, starMat);
+    scene.add(starPoints);
+  }
+
+  // Awan Lembut Bulat Semi-Realistic Stylized
   const cloudsGroup = new THREE.Group();
   const cloudSeeds = [
-    [-65, 38, -55, 1.2],
-    [20, 42, -70, 1.4],
-    [82, 36, -20, 1.0],
-    [-75, 40, 35, 1.3],
-    [48, 44, 62, 1.15],
-    [-10, 46, 5, 1.1]
+    [-75, 42, -62, 1.3],
+    [22, 46, -78, 1.55],
+    [88, 39, -24, 1.15],
+    [-82, 44, 38, 1.35],
+    [52, 48, 66, 1.25],
+    [-12, 50, 8, 1.18],
+    [12, 41, 78, 1.1]
   ];
-  const puffGeo = new THREE.BoxGeometry(5.5, 1.5, 3.6);
+  const puffGeo = new THREE.SphereGeometry(2.6, 10, 7);
   cloudSeeds.forEach(([cx, cy, cz, scale]) => {
     const cg = new THREE.Group();
     const p1 = new THREE.Mesh(puffGeo, MAT.cloud);
+    p1.scale.set(1.55, 0.56, 0.95);
     const p2 = new THREE.Mesh(puffGeo, MAT.cloud);
-    p2.position.set(2.4, 0.5, 0.5);
-    p2.scale.set(0.75, 0.9, 0.85);
+    p2.position.set(2.4, 0.55, 0.3);
+    p2.scale.set(1.05, 0.62, 0.85);
     const p3 = new THREE.Mesh(puffGeo, MAT.cloud);
-    p3.position.set(-2.2, 0.3, -0.4);
-    p3.scale.set(0.7, 0.85, 0.8);
-    cg.add(p1, p2, p3);
+    p3.position.set(-2.5, 0.25, -0.3);
+    p3.scale.set(1.0, 0.52, 0.8);
+    const p4 = new THREE.Mesh(puffGeo, MAT.cloud);
+    p4.position.set(0.3, 0.95, -0.15);
+    p4.scale.set(0.95, 0.58, 0.78);
+    cg.add(p1, p2, p3, p4);
     cg.position.set(cx, cy, cz);
     cg.scale.setScalar(scale);
     cloudsGroup.add(cg);
@@ -3623,7 +4787,11 @@ function setInteriorVisualEnvironment(isUnderground, currentPx = 0) {
   surfaceWorldGroup.visible = !isUnderground;
   dynamicWorldGroup.visible = !isUnderground;
   if (cloudsGroup) cloudsGroup.visible = !isUnderground;
+  if (skyDome) skyDome.visible = !isUnderground;
+  if (moonSprite) moonSprite.visible = !isUnderground;
+  if (starPoints) starPoints.visible = !isUnderground;
   if (isUnderground) {
+    streetLampLightPool.forEach((l) => { l.intensity = 0; });
     scene.background.setHex(0x0f172a);
     sunLight.intensity = 0.28;
     hemiLight.intensity = 0.42;
@@ -3719,7 +4887,8 @@ function getPrianganServerTime(nowEpochMs = Date.now()) {
   const hour = Math.floor(totalGameMinutes / 60);
   const minute = totalGameMinutes % 60;
   const timeFloat = (nowEpochMs % (GAME_MINUTES_PER_DAY * REAL_MS_PER_GAME_MINUTE)) / (60 * REAL_MS_PER_GAME_MINUTE);
-  const isNight = hour >= 18 || hour < 6;
+  const isNight = timeFloat >= 18.0 || timeFloat < 6.0;
+  const isLightsOn = timeFloat >= 17.5 || timeFloat < 6.0;
   const hh = String(hour).padStart(2, '0');
   const mm = String(minute).padStart(2, '0');
   let phaseLabel = 'Malam';
@@ -3727,26 +4896,72 @@ function getPrianganServerTime(nowEpochMs = Date.now()) {
   else if (hour >= 10 && hour < 15) phaseLabel = 'Siang';
   else if (hour >= 15 && hour < 18) phaseLabel = 'Sore';
   else if (hour >= 18 && hour < 20) phaseLabel = 'Petang';
-  return { hour, minute, timeFloat, isNight, hhmm: `${hh}:${mm}`, phaseLabel };
+  return { hour, minute, timeFloat, isNight, isLightsOn, hhmm: `${hh}:${mm}`, phaseLabel };
 }
 
-function applyNightBuildingAndLampState(isNight) {
-  if (lastNightLampState === isNight) return;
-  lastNightLampState = isNight;
-  if (isNight) {
-    MAT.streetLampBulb.color.setHex(0xffe066);
-    MAT.decoWindow.color.setHex(0xfef08a);
-    MAT.decoWindow.emissive.setHex(0xf59e0b);
-    MAT.decoWindow.emissiveIntensity = 0.85;
+function applyNightBuildingAndLampState(isLightsOn) {
+  window.Priangan._isNightLightsOn = isLightsOn;
+  if (lastNightLampState === isLightsOn) return;
+  lastNightLampState = isLightsOn;
+  if (isLightsOn) {
+    MAT.streetLampBulb.color.setHex(0xffe07d);
+    if (MAT.bulbWarmGlow) MAT.bulbWarmGlow.color.setHex(0xffc857);
+    MAT.decoWindow.color.setHex(0xfff3c4);
+    MAT.decoWindow.emissive.setHex(0xffc15e);
+    MAT.decoWindow.emissiveIntensity = 1.22;
     MAT.headlightGlow.color.setHex(0xfef08a);
     MAT.taillightGlow.color.setHex(0xff3b3b);
+    if (MAT.vehicleHeadlight) MAT.vehicleHeadlight.color.setHex(0xfff5d6);
+    if (MAT.vehicleTaillight) MAT.vehicleTaillight.color.setHex(0xff3636);
+    if (MAT.vehicleBeam) MAT.vehicleBeam.opacity = 0.22;
   } else {
     MAT.streetLampBulb.color.setHex(0xdbe2ea);
-    MAT.decoWindow.color.setHex(0x3b4d5e);
+    if (MAT.bulbWarmGlow) MAT.bulbWarmGlow.color.setHex(0xd6cfc2);
+    MAT.decoWindow.color.setHex(0xffffff);
     MAT.decoWindow.emissive.setHex(0x000000);
     MAT.decoWindow.emissiveIntensity = 0;
     MAT.headlightGlow.color.setHex(0xdbeafe);
     MAT.taillightGlow.color.setHex(0xb91c1c);
+    if (MAT.vehicleHeadlight) MAT.vehicleHeadlight.color.setHex(0xdbeafe);
+    if (MAT.vehicleTaillight) MAT.vehicleTaillight.color.setHex(0x991b1b);
+    if (MAT.vehicleBeam) MAT.vehicleBeam.opacity = 0;
+    streetLampLightPool.forEach((l) => { l.intensity = 0; });
+  }
+  lastLampPoolUpdateMs = 0;
+  if (typeof window.Priangan?.updateVehicleNightLights === 'function') {
+    window.Priangan.updateVehicleNightLights(isLightsOn);
+  }
+}
+
+function updateStreetLampLightPool(isLightsOn, isUndergroundNow, nowEpoch, forceApply = false) {
+  if (!streetLampLightPool.length) return;
+  const playerPos = player?.root?.position || player?.position;
+  // Mode grafis Low mematikan dynamic PointLight lampu jalan demi FPS maksimal (bohlam emissive tetap menyala hangat!)
+  if (!isLightsOn || isUndergroundNow || !streetLampPositions.length || !playerPos || gameSettings.quality === 'low') {
+    for (let i = 0; i < streetLampLightPool.length; i++) {
+      streetLampLightPool[i].intensity = 0;
+    }
+    return;
+  }
+  if (!forceApply && (nowEpoch - lastLampPoolUpdateMs) < 350) return;
+  lastLampPoolUpdateMs = nowEpoch;
+  const px = playerPos.x;
+  const pz = playerPos.z;
+  const ranked = streetLampPositions
+    .map((lp) => ({
+      lp,
+      d2: (lp.x - px) * (lp.x - px) + (lp.z - pz) * (lp.z - pz)
+    }))
+    .sort((a, b) => a.d2 - b.d2);
+  for (let i = 0; i < streetLampLightPool.length; i++) {
+    const light = streetLampLightPool[i];
+    const item = ranked[i];
+    if (item && item.d2 < 64 * 64) {
+      light.position.set(item.lp.x, item.lp.y, item.lp.z);
+      light.intensity = 1.65;
+    } else {
+      light.intensity = 0;
+    }
   }
 }
 
@@ -3756,7 +4971,8 @@ function updateDayNightCycle(forceApply = false, isUndergroundNow = false) {
   lastDayNightSampleMs = nowEpoch;
 
   const tInfo = getPrianganServerTime(nowEpoch);
-  applyNightBuildingAndLampState(tInfo.isNight);
+  applyNightBuildingAndLampState(tInfo.isLightsOn);
+  updateStreetLampLightPool(tInfo.isLightsOn, isUndergroundNow, nowEpoch, forceApply);
 
   const clockStr = `${tInfo.hhmm} · ${tInfo.phaseLabel}`;
   if (clockStr !== lastRenderedCityClockStr) {
@@ -3789,6 +5005,17 @@ function updateDayNightCycle(forceApply = false, isUndergroundNow = false) {
   _dnSunColor.copy(kfA.sun).lerp(kfB.sun, alpha);
   _dnCloudColor.copy(kfA.cloud).lerp(kfB.cloud, alpha);
 
+  if (_dnSkyTopColor && kfA.skyTop && kfB.skyTop) {
+    _dnSkyTopColor.copy(kfA.skyTop).lerp(kfB.skyTop, alpha);
+    _dnSkyHorizonColor.copy(kfA.skyHorizon).lerp(kfB.skyHorizon, alpha);
+    _dnSkyBottomColor.copy(kfA.skyBottom).lerp(kfB.skyBottom, alpha);
+    if (skyUniforms) {
+      skyUniforms.uTopColor.value.copy(_dnSkyTopColor);
+      skyUniforms.uHorizonColor.value.copy(_dnSkyHorizonColor);
+      skyUniforms.uBottomColor.value.copy(_dnSkyBottomColor);
+    }
+  }
+
   scene.background.copy(_dnSkyColor);
   if (scene.fog) scene.fog.color.copy(_dnFogColor);
   hemiLight.color.copy(_dnHemiSky);
@@ -3798,19 +5025,40 @@ function updateDayNightCycle(forceApply = false, isUndergroundNow = false) {
   sunLight.intensity = THREE.MathUtils.lerp(kfA.sunInt, kfB.sunInt, alpha);
   MAT.cloud.color.copy(_dnCloudColor);
 
-  const sunArcAngle = tInfo.isNight
-    ? ((h >= 18 ? h - 18 : h + 6) / 12) * Math.PI
-    : ((h - 6) / 12) * Math.PI;
-  const elev = Math.max(18, Math.sin(sunArcAngle) * 78);
-  const horiz = Math.cos(sunArcAngle) * 64;
-  sunLight.position.set(horiz, elev, 38);
+  // Transisi lembut bulan sabit & bintang (muncul 17:15–19:00, pudar 04:45–06:15)
+  let nightFade = 0;
+  if (h >= 19.0 || h <= 4.75) {
+    nightFade = 1;
+  } else if (h > 17.25 && h < 19.0) {
+    nightFade = (h - 17.25) / 1.75;
+  } else if (h > 4.75 && h < 6.25) {
+    nightFade = 1 - (h - 4.75) / 1.5;
+  }
+  if (moonSprite && moonSprite.material) {
+    moonSprite.material.opacity = nightFade * 0.92;
+  }
+  if (starPoints && starPoints.material) {
+    starPoints.material.opacity = nightFade * 0.88;
+  }
+
+  // Sudut matahari miring di siang hari untuk bayangan diagonal panjang, bulan lembut di malam hari
+  if (!tInfo.isNight) {
+    const sunArcAngle = ((h - 6) / 12) * Math.PI;
+    const elev = Math.max(22, Math.sin(sunArcAngle) * 62);
+    const horizX = Math.cos(sunArcAngle) * 76 + 18;
+    sunLight.position.set(horizX, elev, 44);
+  } else {
+    const moonArc = ((h >= 18 ? h - 18 : h + 6) / 12) * Math.PI;
+    const mElev = Math.max(26, Math.sin(moonArc) * 58);
+    sunLight.position.set(-Math.cos(moonArc) * 56, mElev, -48);
+  }
 
   if (hasEnteredGame && tInfo.isNight && gameSettings.ambientAudio && typeof playNightAmbiencePulse === 'function') {
     playNightAmbiencePulse();
   }
 }
 
-const interiorExitHudBtn = document.getElementById('interior-exit-hud-btn');
+let interiorExitHudBtn = null;
 function updateInteriorExitHudButton() {
   if (!interiorExitHudBtn) return;
   if (currentInterior && hasEnteredGame) {
@@ -3977,17 +5225,31 @@ function rebuildDynamicWorld() {
 
     const back = new THREE.Mesh(HOUSE_GEO.wallBack, MAT.decoWhite);
     back.position.set(0, 0.08 + h * 0.5, -d * 0.5 + wt * 0.5);
+    back.castShadow = true;
+    back.receiveShadow = true;
     const left = new THREE.Mesh(HOUSE_GEO.wallSide, MAT.decoWhite);
     left.position.set(-w * 0.5 + wt * 0.5, 0.08 + h * 0.5, 0);
+    left.castShadow = true;
+    left.receiveShadow = true;
     const right = new THREE.Mesh(HOUSE_GEO.wallSide, MAT.decoWhite);
     right.position.set(w * 0.5 - wt * 0.5, 0.08 + h * 0.5, 0);
+    right.castShadow = true;
+    right.receiveShadow = true;
     const fL = new THREE.Mesh(HOUSE_GEO.wallFrontSeg, MAT.decoWhite);
     fL.position.set(-w * 0.5 + 1.75, 0.08 + h * 0.5, d * 0.5 - wt * 0.5);
+    fL.castShadow = true;
+    fL.receiveShadow = true;
     const fR = new THREE.Mesh(HOUSE_GEO.wallFrontSeg, MAT.decoWhite);
     fR.position.set(w * 0.5 - 1.75, 0.08 + h * 0.5, d * 0.5 - wt * 0.5);
+    fR.castShadow = true;
+    fR.receiveShadow = true;
     const lintel = new THREE.Mesh(HOUSE_GEO.wallLintel, MAT.decoWhite);
     lintel.position.set(0, 0.08 + 2.55 + 0.625, d * 0.5 - wt * 0.5);
-    g.add(back, left, right, fL, fR, lintel);
+    lintel.castShadow = true;
+    const plinth = new THREE.Mesh(HOUSE_GEO.plinth, MAT.decoBase);
+    plinth.position.y = 0.28;
+    plinth.receiveShadow = true;
+    g.add(back, left, right, fL, fR, lintel, plinth);
 
     addDynLocalCollider(x, z, rotY, 0, -d * 0.5 + wt * 0.5, w, wt, 4.2);
     addDynLocalCollider(x, z, rotY, -w * 0.5 + wt * 0.5, 0, wt, d - wt * 2, 4.2);
@@ -3997,17 +5259,38 @@ function rebuildDynamicWorld() {
 
     const roofSlab = new THREE.Mesh(HOUSE_GEO.roofSlab, roofMat);
     roofSlab.position.y = 0.08 + h + 0.14;
+    roofSlab.castShadow = true;
+    const lisplang = new THREE.Mesh(HOUSE_GEO.lisplang, MAT.roofLisplang);
+    lisplang.position.y = 0.08 + h + 0.04;
     const gable = new THREE.Mesh(HOUSE_GEO.roofGable, roofMat);
     gable.rotation.y = Math.PI / 4;
     gable.position.set(0, h + 1.15, 0);
-    roofGroup.add(roofSlab, gable);
+    gable.castShadow = true;
+    gable.receiveShadow = true;
+    roofGroup.add(lisplang, roofSlab, gable);
     g.add(roofGroup);
 
     const winL = new THREE.Mesh(HOUSE_GEO.win, MAT.decoWindow);
     winL.position.set(-2.8, 1.85, d * 0.5 + 0.04);
     const winR = new THREE.Mesh(HOUSE_GEO.win, MAT.decoWindow);
     winR.position.set(2.8, 1.85, d * 0.5 + 0.04);
-    g.add(winL, winR);
+    const winFrameL = new THREE.Mesh(HOUSE_GEO.winFrame, MAT.decoTrim);
+    winFrameL.position.set(-2.8, 1.85, d * 0.5 + 0.02);
+    const winFrameR = new THREE.Mesh(HOUSE_GEO.winFrame, MAT.decoTrim);
+    winFrameR.position.set(2.8, 1.85, d * 0.5 + 0.02);
+    const winSillL = new THREE.Mesh(HOUSE_GEO.winSill, MAT.decoBase);
+    winSillL.position.set(-2.8, 1.18, d * 0.5 + 0.10);
+    const winSillR = new THREE.Mesh(HOUSE_GEO.winSill, MAT.decoBase);
+    winSillR.position.set(2.8, 1.18, d * 0.5 + 0.10);
+    const awning = new THREE.Mesh(HOUSE_GEO.porchAwning, roofMat);
+    awning.position.set(0, 2.95, d * 0.5 + 0.72);
+    awning.rotation.x = 0.16;
+    awning.castShadow = true;
+    const pipe = new THREE.Mesh(HOUSE_GEO.downspout, MAT.pipePvc);
+    pipe.position.set(w * 0.5 + 0.04, 1.98, d * 0.5 - 0.28);
+    const acBox = new THREE.Mesh(HOUSE_GEO.acBox, MAT.acUnitBody);
+    acBox.position.set(w * 0.5 + 0.15, 2.35, -0.5);
+    g.add(winFrameL, winFrameR, winL, winR, winSillL, winSillR, awning, pipe, acBox);
 
     const porch = new THREE.Mesh(HOUSE_GEO.porch, MAT.sidewalkCurb);
     porch.position.set(0, 0.05, d * 0.5 + 0.8);
@@ -4118,12 +5401,29 @@ function rebuildDynamicWorld() {
     const roofMat = isLarge ? MAT.roofOchre : MAT.roofSage;
     const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, 0.42, d + 0.7), roofMat);
     roofSlab.position.y = 0.08 + h + 0.16;
-    roofGroup.add(roofSlab);
+    roofSlab.castShadow = true;
+    const lisplang = new THREE.Mesh(new THREE.BoxGeometry(w + 0.88, 0.18, d + 0.88), MAT.roofLisplang);
+    lisplang.position.y = 0.08 + h + 0.02;
+    const hipPeak = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1.55, 4), roofMat);
+    hipPeak.rotation.y = Math.PI / 4;
+    hipPeak.scale.set(w + 0.8, 1, d + 0.8);
+    hipPeak.position.y = 0.08 + h + 1.12;
+    hipPeak.castShadow = true;
+    roofGroup.add(lisplang, roofSlab, hipPeak);
     g.add(roofGroup);
 
     const doorLeaf = new THREE.Mesh(HOUSE_GEO.doorPanel, MAT.doorLeafWood);
     doorLeaf.position.set(0, 1.35, d * 0.5 - wt * 0.5);
-    g.add(doorLeaf);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.36, d + 0.2), MAT.decoBase);
+    plinth.position.y = 0.26;
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 1.25), roofMat);
+    awning.position.set(0, 2.85, d * 0.5 + 0.58);
+    awning.rotation.x = 0.16;
+    const winL = new THREE.Mesh(HOUSE_GEO.win, MAT.decoWindow);
+    winL.position.set(-w * 0.30, 1.85, d * 0.5 + 0.04);
+    const winR = new THREE.Mesh(HOUSE_GEO.win, MAT.decoWindow);
+    winR.position.set(w * 0.30, 1.85, d * 0.5 + 0.04);
+    g.add(plinth, doorLeaf, awning, winL, winR);
     addDynLocalCollider(cx, cz, rotY, 0, d * 0.5 - wt * 0.5, 2.1, wt, 4.2);
 
     g.position.set(cx, 0.14, cz);
@@ -4335,94 +5635,223 @@ function createPlayerCharacter(jacketMaterial = localJacketMat) {
   const root = new THREE.Group();
   const pantsMat = MAT.pants.clone();
   const skinMat = MAT.skin.clone();
-  const accentMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-  const hijabMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-  const hatMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-  const visorMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
-  const glassFrameMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
-  const glassLensMat = new THREE.MeshLambertMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.48 });
-  const slingBagMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+  const hairMat = MAT.hair.clone();
+  const shoeMat = MAT.shoes.clone();
 
-  // Bayangan kontak sederhana di bawah kaki (pengganti shadowMap agar tetap membumi)
+  // Material Smooth Matte: 0.80 untuk baju/celana/sepatu, 0.65 untuk kulit, 0.82 untuk rambut
+  if (jacketMaterial && jacketMaterial.isMeshStandardMaterial) {
+    jacketMaterial.roughness = 0.80;
+    jacketMaterial.metalness = 0.02;
+  }
+  pantsMat.roughness = 0.80;
+  pantsMat.metalness = 0.02;
+  shoeMat.roughness = 0.80;
+  shoeMat.metalness = 0.02;
+  skinMat.roughness = 0.65;
+  skinMat.metalness = 0.02;
+  hairMat.roughness = 0.82;
+  hairMat.metalness = 0.02;
+
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.80, metalness: 0.02 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.80, metalness: 0.02 });
+  const hijabMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.80, metalness: 0.02 });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.80, metalness: 0.02 });
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.16, metalness: 0.32, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+  const glassFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.32, metalness: 0.62 });
+  const glassLensMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.10, metalness: 0.22, transparent: true, opacity: 0.36 });
+  const slingBagMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.78, metalness: 0.04 });
+  const zipperMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.34, metalness: 0.72 });
+  const jeansSeamMat = new THREE.MeshStandardMaterial({ color: 0xd69e2e, roughness: 0.80, metalness: 0.02 });
+
+  // Sisi depan (+Z, index 4) kepala menggunakan CanvasTexture 256x256 di atas warna kulit solid
+  const faceMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.65,
+    metalness: 0.02
+  });
+  const headMaterials = [skinMat, skinMat, skinMat, skinMat, faceMat, skinMat];
+
+  const darkLensMat = new THREE.MeshStandardMaterial({
+    color: 0x090b10,
+    roughness: 0.10,
+    metalness: 0.30,
+    transparent: true,
+    opacity: 0.94
+  });
+  const vintageFrameMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.30, metalness: 0.72 });
+  const thinFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.32, metalness: 0.65 });
+  const darkFrameMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.25, metalness: 0.55 });
+  const hairTieMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.80, metalness: 0.04 });
+  const shirtInnerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.80, metalness: 0.02 });
+  const goldBtnMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.34, metalness: 0.78 });
+
+  // Bayangan kontak di bawah kaki agar karakter membumi
   const shadowDisc = new THREE.Mesh(CHAR_GEO.shadowDisc, MAT.shadowBlob);
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.02;
   root.add(shadowDisc);
 
-  // Grup tubuh (diangkat sedikit saat berlari/melangkah)
+  // Grup tubuh utama (untuk lompat, duduk, berkendara, & pingsan)
   const bodyRig = new THREE.Group();
   root.add(bodyRig);
 
-  // Torso & detail pakaian atas
-  const torsoGroup = new THREE.Group();
-  bodyRig.add(torsoGroup);
+  // =========================================================================
+  // PELVIS / PINGGUL SMOOTH BLOCKY (Pivot pinggang & pangkal paha y = 0.90)
+  // =========================================================================
+  const basePelvisY = 0.90;
+  const pelvisGroup = new THREE.Group();
+  pelvisGroup.position.set(0, basePelvisY, 0);
+  bodyRig.add(pelvisGroup);
 
-  const torso = new THREE.Mesh(CHAR_GEO.torso, jacketMaterial);
-  torso.position.y = 1.04;
-  const shirtCollar = new THREE.Mesh(CHAR_GEO.collar, MAT.shirt);
-  shirtCollar.position.set(0, 1.32, 0);
+  const pelvisMesh = new THREE.Mesh(CHAR_GEO.pelvis, pantsMat);
+  pelvisMesh.position.set(0, -0.02, 0);
+  pelvisGroup.add(pelvisMesh);
+
+  // Detail jahitan jeans
+  const jeansPelvisDetail = new THREE.Group();
+  const jeansFly = new THREE.Mesh(CHAR_GEO.jeansFly, jeansSeamMat);
+  jeansFly.position.set(0, -0.025, 0.132);
+  const jeansPocketL = new THREE.Mesh(CHAR_GEO.jeansPocket, jeansSeamMat);
+  jeansPocketL.position.set(-0.13, 0.01, 0.131);
+  const jeansPocketR = new THREE.Mesh(CHAR_GEO.jeansPocket, jeansSeamMat);
+  jeansPocketR.position.set(0.13, 0.01, 0.131);
+  jeansPelvisDetail.add(jeansFly, jeansPocketL, jeansPocketR);
+  jeansPelvisDetail.visible = false;
+  pelvisGroup.add(jeansPelvisDetail);
+
+  // Sabuk formal (celana bahan)
+  const beltGroup = new THREE.Group();
+  const beltBand = new THREE.Mesh(CHAR_GEO.waistBelt, shoeMat);
+  beltBand.position.set(0, 0.048, 0);
+  const beltBuckle = new THREE.Mesh(CHAR_GEO.beltBuckle, zipperMat);
+  beltBuckle.position.set(0, 0.048, 0.138);
+  beltGroup.add(beltBand, beltBuckle);
+  beltGroup.visible = false;
+  pelvisGroup.add(beltGroup);
+
+  // Rok boxy rapi
+  const rokMesh = new THREE.Mesh(CHAR_GEO.rokMesh, pantsMat);
+  rokMesh.position.set(0, -0.34, 0);
+  rokMesh.visible = false;
+  pelvisGroup.add(rokMesh);
+
+  // =========================================================================
+  // TORSO SMOOTH BLOCKY 2-SEGMEN (Pinggang ramping female / lurus bidang male)
+  // =========================================================================
+  const baseTorsoY = 0.04;
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.set(0, baseTorsoY, 0);
+  pelvisGroup.add(torsoGroup);
+
+  const torsoLower = new THREE.Mesh(CHAR_GEO.torsoLower, jacketMaterial);
+  torsoLower.position.set(0, 0.125, 0);
+
+  const torsoUpper = new THREE.Mesh(CHAR_GEO.torsoUpper, jacketMaterial);
+  torsoUpper.position.set(0, 0.365, 0);
+
+  // Lis bawah jaket/kaus (hem)
+  const jacketHem = new THREE.Mesh(CHAR_GEO.jacketHem, jacketMaterial);
+  jacketHem.position.set(0, 0.02, 0);
+
+  // Kerah & kaus dalam
+  const innerShirtFront = new THREE.Mesh(CHAR_GEO.innerShirtFront, shirtInnerMat);
+  innerShirtFront.position.set(0, 0.36, 0.128);
+  const shirtCollar = new THREE.Mesh(CHAR_GEO.collar, shirtInnerMat);
+  shirtCollar.position.set(0, 0.52, 0);
+
+  // Kerah jaket berdiri rapi
+  const jacketCollarGroup = new THREE.Group();
+  const collarBack = new THREE.Mesh(CHAR_GEO.jacketCollar, jacketMaterial);
+  collarBack.position.set(0, 0.525, -0.055);
+  const collarFlapL = new THREE.Mesh(CHAR_GEO.collarFlap, jacketMaterial);
+  collarFlapL.position.set(-0.088, 0.515, 0.095);
+  const collarFlapR = new THREE.Mesh(CHAR_GEO.collarFlap, jacketMaterial);
+  collarFlapR.position.set(0.088, 0.515, 0.095);
+  jacketCollarGroup.add(collarBack, collarFlapL, collarFlapR);
+
+  // Resleting & kancing
+  const zipperGroup = new THREE.Group();
+  const zipperTrack = new THREE.Mesh(CHAR_GEO.zipperTrack, zipperMat);
+  zipperTrack.position.set(0, 0.255, 0.132);
+  const zipperPull = new THREE.Mesh(CHAR_GEO.zipperPull, zipperMat);
+  zipperPull.position.set(0, 0.44, 0.138);
+  zipperGroup.add(zipperTrack, zipperPull);
+
+  // Saku depan boxy
+  const pocketWeltL = new THREE.Mesh(CHAR_GEO.pocketWelt, jacketMaterial);
+  pocketWeltL.position.set(-0.135, 0.145, 0.130);
+  const pocketWeltR = new THREE.Mesh(CHAR_GEO.pocketWelt, jacketMaterial);
+  pocketWeltR.position.set(0.135, 0.145, 0.130);
+
+  // Ransel blocky (default tersembunyi; hanya muncul saat dipilih manual atau misi kurir/ojol aktif)
   const backpack = new THREE.Mesh(CHAR_GEO.backpack, MAT.bag);
-  backpack.position.set(0, 1.06, -0.22);
-  torsoGroup.add(torso, shirtCollar, backpack);
+  backpack.position.set(0, 0.27, -0.19);
+  backpack.visible = false;
+
+  torsoGroup.add(
+    torsoLower, torsoUpper, jacketHem,
+    innerShirtFront, shirtCollar, jacketCollarGroup, zipperGroup,
+    pocketWeltL, pocketWeltR, backpack
+  );
 
   // Variasi Atasan: Flanel
   const flanelGroup = new THREE.Group();
   const flBandH1 = new THREE.Mesh(CHAR_GEO.flanelBandH, accentMat);
-  flBandH1.position.set(0, 1.16, 0);
+  flBandH1.position.set(0, 0.37, 0);
   const flBandH2 = new THREE.Mesh(CHAR_GEO.flanelBandH, accentMat);
-  flBandH2.position.set(0, 0.90, 0);
+  flBandH2.position.set(0, 0.15, 0);
   const flBandVL = new THREE.Mesh(CHAR_GEO.flanelBandV, accentMat);
-  flBandVL.position.set(-0.14, 1.04, 0);
+  flBandVL.position.set(-0.12, 0.26, 0);
   const flBandVR = new THREE.Mesh(CHAR_GEO.flanelBandV, accentMat);
-  flBandVR.position.set(0.14, 1.04, 0);
-  const flPlacket = new THREE.Mesh(CHAR_GEO.flanelPlacket, MAT.shirt);
-  flPlacket.position.set(0, 1.04, 0.16);
+  flBandVR.position.set(0.12, 0.26, 0);
+  const flPlacket = new THREE.Mesh(CHAR_GEO.flanelPlacket, shirtInnerMat);
+  flPlacket.position.set(0, 0.26, 0.132);
   flanelGroup.add(flBandH1, flBandH2, flBandVL, flBandVR, flPlacket);
   flanelGroup.visible = false;
   torsoGroup.add(flanelGroup);
 
-  // Variasi Atasan: Hoodie / Bomber
+  // Variasi Atasan: Hoodie
   const hoodieGroup = new THREE.Group();
   const hoodBack = new THREE.Mesh(CHAR_GEO.hoodBack, jacketMaterial);
-  hoodBack.position.set(0, 1.33, -0.18);
+  hoodBack.position.set(0, 0.51, -0.14);
   const hoodPocket = new THREE.Mesh(CHAR_GEO.hoodPocket, accentMat);
-  hoodPocket.position.set(0, 0.84, 0.16);
-  const hoodStrL = new THREE.Mesh(CHAR_GEO.hoodString, MAT.shirt);
-  hoodStrL.position.set(-0.07, 1.18, 0.17);
-  const hoodStrR = new THREE.Mesh(CHAR_GEO.hoodString, MAT.shirt);
-  hoodStrR.position.set(0.07, 1.18, 0.17);
+  hoodPocket.position.set(0, 0.115, 0.132);
+  const hoodStrL = new THREE.Mesh(CHAR_GEO.hoodString, shirtInnerMat);
+  hoodStrL.position.set(-0.055, 0.38, 0.138);
+  const hoodStrR = new THREE.Mesh(CHAR_GEO.hoodString, shirtInnerMat);
+  hoodStrR.position.set(0.055, 0.38, 0.138);
   hoodieGroup.add(hoodBack, hoodPocket, hoodStrL, hoodStrR);
   hoodieGroup.visible = false;
   torsoGroup.add(hoodieGroup);
 
   // Variasi Atasan: Jas Formal Pemkot
   const jasGroup = new THREE.Group();
-  const jasVShirt = new THREE.Mesh(CHAR_GEO.jasVShirt, MAT.shirt);
-  jasVShirt.position.set(0, 1.14, 0.155);
+  const jasVShirt = new THREE.Mesh(CHAR_GEO.jasVShirt, shirtInnerMat);
+  jasVShirt.position.set(0, 0.34, 0.129);
   const jasTie = new THREE.Mesh(CHAR_GEO.jasTie, accentMat);
-  jasTie.position.set(0, 1.12, 0.172);
+  jasTie.position.set(0, 0.31, 0.138);
   const jasLapelL = new THREE.Mesh(CHAR_GEO.jasLapel, accentMat);
-  jasLapelL.position.set(-0.12, 1.15, 0.165);
-  jasLapelL.rotation.z = -0.18;
+  jasLapelL.position.set(-0.095, 0.35, 0.135);
+  jasLapelL.rotation.z = -0.14;
   const jasLapelR = new THREE.Mesh(CHAR_GEO.jasLapel, accentMat);
-  jasLapelR.position.set(0.12, 1.15, 0.165);
-  jasLapelR.rotation.z = 0.18;
-  const jasBtn1 = new THREE.Mesh(CHAR_GEO.jasBtn, MAT.mosqueGold);
-  jasBtn1.position.set(0, 0.90, 0.17);
-  const jasBtn2 = new THREE.Mesh(CHAR_GEO.jasBtn, MAT.mosqueGold);
-  jasBtn2.position.set(0, 0.80, 0.17);
+  jasLapelR.position.set(0.095, 0.35, 0.135);
+  jasLapelR.rotation.z = 0.14;
+  const jasBtn1 = new THREE.Mesh(CHAR_GEO.jasBtn, goldBtnMat);
+  jasBtn1.position.set(0, 0.14, 0.138);
+  const jasBtn2 = new THREE.Mesh(CHAR_GEO.jasBtn, goldBtnMat);
+  jasBtn2.position.set(0, 0.05, 0.138);
   jasGroup.add(jasVShirt, jasTie, jasLapelL, jasLapelR, jasBtn1, jasBtn2);
   jasGroup.visible = false;
   torsoGroup.add(jasGroup);
 
-  // Variasi Atasan: Jaket Ojol / Rompi Lapangan
+  // Variasi Atasan: Jaket Ojol / Rider
   const ojolGroup = new THREE.Group();
   const ojolStripeH = new THREE.Mesh(CHAR_GEO.ojolStripeH, accentMat);
-  ojolStripeH.position.set(0, 0.92, 0);
+  ojolStripeH.position.set(0, 0.17, 0);
   const ojolStripeVL = new THREE.Mesh(CHAR_GEO.ojolStripeV, accentMat);
-  ojolStripeVL.position.set(-0.16, 1.04, 0);
+  ojolStripeVL.position.set(-0.14, 0.27, 0);
   const ojolStripeVR = new THREE.Mesh(CHAR_GEO.ojolStripeV, accentMat);
-  ojolStripeVR.position.set(0.16, 1.04, 0);
+  ojolStripeVR.position.set(0.14, 0.27, 0);
   ojolGroup.add(ojolStripeH, ojolStripeVL, ojolStripeVR);
   ojolGroup.visible = false;
   torsoGroup.add(ojolGroup);
@@ -4430,182 +5859,464 @@ function createPlayerCharacter(jacketMaterial = localJacketMat) {
   // Variasi Atasan: Gamis / Tunik
   const gamisGroup = new THREE.Group();
   const gamisSkirt = new THREE.Mesh(CHAR_GEO.gamisSkirt, jacketMaterial);
-  gamisSkirt.position.set(0, 0.54, 0);
+  gamisSkirt.position.set(0, -0.34, 0);
   const gamisDrape = new THREE.Mesh(CHAR_GEO.gamisDrape, hijabMat);
-  gamisDrape.position.set(0, 1.15, 0.16);
+  gamisDrape.position.set(0, 0.34, 0.132);
+  gamisDrape.visible = false;
   gamisGroup.add(gamisSkirt, gamisDrape);
   gamisGroup.visible = false;
   torsoGroup.add(gamisGroup);
 
-  // Shawl Bahu Hijab (ikut torso agar leher/bahu tertutupi saat kepala menoleh)
+  // Shawl Bahu Hijab (disimpan non-aktif, headwear: 'none')
   const hijabShawlMesh = new THREE.Mesh(CHAR_GEO.hijabShawl, hijabMat);
-  hijabShawlMesh.position.set(0, 1.32, -0.01);
+  hijabShawlMesh.position.set(0, 0.46, 0);
   hijabShawlMesh.visible = false;
   torsoGroup.add(hijabShawlMesh);
 
-  // Sabuk Formal (khusus celana bahan)
-  const beltGroup = new THREE.Group();
-  const beltBand = new THREE.Mesh(CHAR_GEO.waistBelt, MAT.shoes);
-  beltBand.position.set(0, 0.72, 0);
-  const beltBuckle = new THREE.Mesh(CHAR_GEO.beltBuckle, MAT.mosqueGold);
-  beltBuckle.position.set(0, 0.72, 0.165);
-  beltGroup.add(beltBand, beltBuckle);
-  beltGroup.visible = false;
-  torsoGroup.add(beltGroup);
-
-  // Tas Selempang (Aksesori Opsional)
+  // Tas Selempang boxy
   const slingBagGroup = new THREE.Group();
   const slingStrapMesh = new THREE.Mesh(CHAR_GEO.slingStrap, slingBagMat);
-  slingStrapMesh.position.set(0.02, 1.03, 0);
+  slingStrapMesh.position.set(0.01, 0.26, 0);
   slingStrapMesh.rotation.z = 0.52;
   const slingPouchMesh = new THREE.Mesh(CHAR_GEO.slingPouch, slingBagMat);
-  slingPouchMesh.position.set(-0.32, 0.80, 0.05);
+  slingPouchMesh.position.set(-0.24, 0.03, 0.04);
   slingBagGroup.add(slingStrapMesh, slingPouchMesh);
   slingBagGroup.visible = false;
   torsoGroup.add(slingBagGroup);
 
-  // Rok Panjang
-  const rokMesh = new THREE.Mesh(CHAR_GEO.rokMesh, pantsMat);
-  rokMesh.position.set(0, 0.44, 0);
-  rokMesh.visible = false;
-  bodyRig.add(rokMesh);
+  // =========================================================================
+  // LEHER & KEPALA SMOOTH BLOCKY (BoxGeometry 6-Material Array)
+  // =========================================================================
+  const neckGroup = new THREE.Group();
+  neckGroup.position.set(0, 0.505, 0);
+  const neckMesh = new THREE.Mesh(CHAR_GEO.neck, skinMat);
+  neckMesh.position.set(0, 0.042, 0);
+  neckGroup.add(neckMesh);
+  torsoGroup.add(neckGroup);
 
-  // Kepala, rambut & hijab & topi
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.42, 0);
-  const head = new THREE.Mesh(CHAR_GEO.head, skinMat);
-  head.position.y = 0.22;
-  const eyeL = new THREE.Mesh(CHAR_GEO.eye, MAT.hair);
-  eyeL.position.set(-0.09, 0.23, 0.2);
-  const eyeR = new THREE.Mesh(CHAR_GEO.eye, MAT.hair);
-  eyeR.position.set(0.09, 0.23, 0.2);
+  headGroup.position.set(0, 0.585, 0);
+
+  // Kepala utama Smooth Blocky dengan wajah 256x256 di sisi depan (+Z = index 4)
+  const head = new THREE.Mesh(CHAR_GEO.head, headMaterials);
+  head.position.set(0, 0.165, 0);
+
+  // Rahang bawah halus (opsional sesuai headShape)
+  const jaw = new THREE.Mesh(CHAR_GEO.jaw, skinMat);
+  jaw.position.set(0, 0.045, 0.008);
+  jaw.visible = false;
+
+  // Tulang pipi halus (khusus diamond)
+  const cheekL = new THREE.Mesh(CHAR_GEO.cheek, skinMat);
+  cheekL.position.set(-0.158, 0.145, 0.06);
+  cheekL.visible = false;
+  const cheekR = new THREE.Mesh(CHAR_GEO.cheek, skinMat);
+  cheekR.position.set(0.158, 0.145, 0.06);
+  cheekR.visible = false;
+
+  // Telinga boxy kecil kiri & kanan
+  const earL = new THREE.Mesh(CHAR_GEO.ear, skinMat);
+  earL.position.set(-0.172, 0.162, -0.01);
+  const earR = new THREE.Mesh(CHAR_GEO.ear, skinMat);
+  earR.position.set(0.172, 0.162, -0.01);
+
+  // 5 Kacamata Blocky (none, square_thin, round_vintage, sunglasses, half_frame)
   const glassesGroup = new THREE.Group();
-  glassesGroup.position.set(0, 0.23, 0.214);
-  const glFrameL = new THREE.Mesh(CHAR_GEO.glassesFrame, glassFrameMat);
-  glFrameL.position.set(-0.09, 0, 0);
-  const glFrameR = new THREE.Mesh(CHAR_GEO.glassesFrame, glassFrameMat);
-  glFrameR.position.set(0.09, 0, 0);
-  const glBridge = new THREE.Mesh(CHAR_GEO.glassesBridge, glassFrameMat);
-  glBridge.position.set(0, 0.015, 0);
-  const glLensL = new THREE.Mesh(CHAR_GEO.glassesLens, glassLensMat);
-  glLensL.position.set(-0.09, 0, 0.012);
-  const glLensR = new THREE.Mesh(CHAR_GEO.glassesLens, glassLensMat);
-  glLensR.position.set(0.09, 0, 0.012);
-  glassesGroup.add(glFrameL, glFrameR, glBridge, glLensL, glLensR);
+  glassesGroup.position.set(0, 0.184, 0.166);
+
+  const addBlockyTemples = (target, mat, halfW = 0.160) => {
+    const tL = new THREE.Mesh(CHAR_GEO.glassesTemple, mat);
+    tL.position.set(-halfW, 0.012, -0.09);
+    const tR = new THREE.Mesh(CHAR_GEO.glassesTemple, mat);
+    tR.position.set(halfW, 0.012, -0.09);
+    const br = new THREE.Mesh(CHAR_GEO.glassesBridge, mat);
+    br.position.set(0, 0.014, 0.002);
+    target.add(tL, tR, br);
+  };
+
+  // 1) square_thin (Kotak Tipis)
+  const glassesSquareThinGroup = new THREE.Group();
+  [-0.068, 0.068].forEach((gx) => {
+    const top = new THREE.Mesh(CHAR_GEO.glassesThinBar, thinFrameMat);
+    top.position.set(gx, 0.030, 0.002);
+    const bot = new THREE.Mesh(CHAR_GEO.glassesThinBar, thinFrameMat);
+    bot.position.set(gx, -0.026, 0.002);
+    const sideL = new THREE.Mesh(CHAR_GEO.glassesThinSide, thinFrameMat);
+    sideL.position.set(gx - 0.046, 0.002, 0.002);
+    const sideR = new THREE.Mesh(CHAR_GEO.glassesThinSide, thinFrameMat);
+    sideR.position.set(gx + 0.046, 0.002, 0.002);
+    const lens = new THREE.Mesh(CHAR_GEO.glassesLens, glassLensMat);
+    lens.position.set(gx, 0.002, 0);
+    glassesSquareThinGroup.add(top, bot, sideL, sideR, lens);
+  });
+  addBlockyTemples(glassesSquareThinGroup, thinFrameMat, 0.160);
+  glassesSquareThinGroup.visible = false;
+
+  // 2) round_vintage (Bingkai Vintage Octagon/Boxy Rapi)
+  const glassesRoundVintageGroup = new THREE.Group();
+  [-0.068, 0.068].forEach((gx) => {
+    const top = new THREE.Mesh(CHAR_GEO.glassesRoundBar, vintageFrameMat);
+    top.position.set(gx, 0.032, 0.003);
+    const bot = new THREE.Mesh(CHAR_GEO.glassesRoundBar, vintageFrameMat);
+    bot.position.set(gx, -0.028, 0.003);
+    const sideL = new THREE.Mesh(CHAR_GEO.glassesRoundSide, vintageFrameMat);
+    sideL.position.set(gx - 0.040, 0.002, 0.003);
+    const sideR = new THREE.Mesh(CHAR_GEO.glassesRoundSide, vintageFrameMat);
+    sideR.position.set(gx + 0.040, 0.002, 0.003);
+    const lens = new THREE.Mesh(CHAR_GEO.glassesRoundLens, glassLensMat);
+    lens.position.set(gx, 0.002, 0);
+    glassesRoundVintageGroup.add(top, bot, sideL, sideR, lens);
+  });
+  addBlockyTemples(glassesRoundVintageGroup, vintageFrameMat, 0.160);
+  glassesRoundVintageGroup.visible = false;
+
+  // 3) sunglasses (Kacamata Hitam Blocky)
+  const glassesSunglassesGroup = new THREE.Group();
+  [-0.070, 0.070].forEach((gx) => {
+    const fr = new THREE.Mesh(CHAR_GEO.glassesFrame, darkFrameMat);
+    fr.position.set(gx, 0.002, 0);
+    const lens = new THREE.Mesh(CHAR_GEO.glassesSunLens, darkLensMat);
+    lens.position.set(gx, 0.002, 0.006);
+    glassesSunglassesGroup.add(fr, lens);
+  });
+  addBlockyTemples(glassesSunglassesGroup, darkFrameMat, 0.162);
+  glassesSunglassesGroup.visible = false;
+
+  // 4) half_frame (Bingkai Atas Tebal)
+  const glassesHalfFrameGroup = new THREE.Group();
+  [-0.068, 0.068].forEach((gx) => {
+    const brow = new THREE.Mesh(CHAR_GEO.glassesHalfBar, darkFrameMat);
+    brow.position.set(gx, 0.030, 0.004);
+    const lens = new THREE.Mesh(CHAR_GEO.glassesLens, glassLensMat);
+    lens.position.set(gx, 0.002, 0);
+    glassesHalfFrameGroup.add(brow, lens);
+  });
+  addBlockyTemples(glassesHalfFrameGroup, darkFrameMat, 0.160);
+  glassesHalfFrameGroup.visible = false;
+
+  glassesGroup.add(
+    glassesSquareThinGroup,
+    glassesRoundVintageGroup,
+    glassesSunglassesGroup,
+    glassesHalfFrameGroup
+  );
   glassesGroup.visible = false;
-  headGroup.add(head, eyeL, eyeR, glassesGroup);
 
-  // Rambut Pendek (Laki-laki)
-  const hairShortGroup = new THREE.Group();
-  const hShortTop = new THREE.Mesh(CHAR_GEO.hairTop, MAT.hair);
-  hShortTop.position.set(0, 0.40, -0.01);
-  const hShortBack = new THREE.Mesh(CHAR_GEO.hairBackShort, MAT.hair);
-  hShortBack.position.set(0, 0.24, -0.17);
-  hairShortGroup.add(hShortTop, hShortBack);
-  headGroup.add(hairShortGroup);
+  headGroup.add(head, jaw, cheekL, cheekR, earL, earR, glassesGroup);
 
-  // Rambut Panjang (Perempuan)
-  const hairLongGroup = new THREE.Group();
-  const hLongTop = new THREE.Mesh(CHAR_GEO.hairTop, MAT.hair);
-  hLongTop.position.set(0, 0.40, -0.01);
-  const hLongBack = new THREE.Mesh(CHAR_GEO.hairBackLong, MAT.hair);
-  hLongBack.position.set(0, 0.12, -0.18);
-  const hLongSideL = new THREE.Mesh(CHAR_GEO.hairSideLong, MAT.hair);
-  hLongSideL.position.set(-0.18, 0.16, 0.08);
-  const hLongSideR = new THREE.Mesh(CHAR_GEO.hairSideLong, MAT.hair);
-  hLongSideR.position.set(0.18, 0.16, 0.08);
-  hairLongGroup.add(hLongTop, hLongBack, hLongSideL, hLongSideR);
-  hairLongGroup.visible = false;
-  headGroup.add(hairLongGroup);
+  // =========================================================================
+  // 14 MODEL RAMBUT UNISEX SMOOTH BLOCKY (100% BoxGeometry berlapis rapi)
+  // =========================================================================
+  const hairGroups = {};
+  const registerHair = (id) => {
+    const g = new THREE.Group();
+    g.visible = false;
+    headGroup.add(g);
+    hairGroups[id] = g;
+    return g;
+  };
+  const hBox = (target, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0, mat = hairMat) => {
+    const m = new THREE.Mesh(CHAR_GEO.hairBlock, mat);
+    m.scale.set(sx, sy, sz);
+    m.position.set(x, y, z);
+    if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+    target.add(m);
+    return m;
+  };
 
-  // Hijab Kepala (Perempuan Berhijab)
+  // 1) bald (Botak Licin)
+  registerHair('bald');
+
+  // 2) buzz (Cepak Pendek Tipis)
+  {
+    const g = registerHair('buzz');
+    hBox(g, 0.34, 0.075, 0.33, 0, 0.312, -0.008);
+    hBox(g, 0.33, 0.17, 0.06, 0, 0.225, -0.145);
+    hBox(g, 0.04, 0.13, 0.25, -0.16, 0.245, -0.02);
+    hBox(g, 0.04, 0.13, 0.25, 0.16, 0.245, -0.02);
+  }
+
+  // 3) short_crop (Pendek Rapi)
+  {
+    const g = registerHair('short_crop');
+    hBox(g, 0.36, 0.11, 0.35, 0, 0.325, -0.01);
+    hBox(g, 0.35, 0.22, 0.08, 0, 0.205, -0.145);
+    hBox(g, 0.055, 0.18, 0.27, -0.168, 0.235, -0.015);
+    hBox(g, 0.055, 0.18, 0.27, 0.168, 0.235, -0.015);
+    hBox(g, 0.34, 0.07, 0.085, 0, 0.295, 0.132);
+    hBox(g, 0.16, 0.05, 0.055, -0.06, 0.27, 0.155, 0, 0, -0.08);
+  }
+
+  // 4) side_part (Belah Samping Klasik)
+  {
+    const g = registerHair('side_part');
+    hBox(g, 0.36, 0.10, 0.35, 0, 0.322, -0.01);
+    hBox(g, 0.35, 0.22, 0.08, 0, 0.205, -0.145);
+    hBox(g, 0.055, 0.18, 0.27, -0.168, 0.232, -0.015);
+    hBox(g, 0.055, 0.18, 0.27, 0.168, 0.232, -0.015);
+    // Jambul miring kanan + belahan tipis kiri
+    hBox(g, 0.23, 0.085, 0.16, 0.065, 0.335, 0.105, -0.08, 0, -0.08);
+    hBox(g, 0.12, 0.065, 0.14, -0.115, 0.305, 0.095, 0, 0, 0.14);
+    hBox(g, 0.018, 0.016, 0.16, -0.052, 0.368, 0.055, 0, 0, 0, skinMat);
+  }
+
+  // 5) undercut (Undercut Bervolume)
+  {
+    const g = registerHair('undercut');
+    // Samping & belakang tipis
+    hBox(g, 0.33, 0.17, 0.055, 0, 0.215, -0.145);
+    hBox(g, 0.036, 0.14, 0.24, -0.16, 0.24, -0.02);
+    hBox(g, 0.036, 0.14, 0.24, 0.16, 0.24, -0.02);
+    // Atas tebal bervolume
+    hBox(g, 0.28, 0.135, 0.34, 0, 0.345, 0.015);
+    hBox(g, 0.24, 0.095, 0.12, 0, 0.355, 0.135, -0.22, 0, 0);
+  }
+
+  // 6) slick_back (Sisir Belakang)
+  {
+    const g = registerHair('slick_back');
+    hBox(g, 0.355, 0.105, 0.36, 0, 0.326, -0.02);
+    hBox(g, 0.28, 0.06, 0.28, 0, 0.365, -0.03, 0.08, 0, 0);
+    hBox(g, 0.35, 0.23, 0.09, 0, 0.195, -0.15);
+    hBox(g, 0.05, 0.17, 0.28, -0.166, 0.235, -0.02);
+    hBox(g, 0.05, 0.17, 0.28, 0.166, 0.235, -0.02);
+  }
+
+  // 7) curtain (Belah Tengah / Curtain)
+  {
+    const g = registerHair('curtain');
+    hBox(g, 0.37, 0.11, 0.35, 0, 0.325, -0.01);
+    hBox(g, 0.36, 0.24, 0.09, 0, 0.195, -0.145);
+    hBox(g, 0.06, 0.22, 0.28, -0.172, 0.205, -0.01);
+    hBox(g, 0.06, 0.22, 0.28, 0.172, 0.205, -0.01);
+    // Poni belah tengah
+    hBox(g, 0.135, 0.135, 0.065, -0.10, 0.255, 0.152, 0, 0, 0.16);
+    hBox(g, 0.135, 0.135, 0.065, 0.10, 0.255, 0.152, 0, 0, -0.16);
+  }
+
+  // 8) curly_short (Ikal Pendek Boxy Cluster)
+  {
+    const g = registerHair('curly_short');
+    hBox(g, 0.36, 0.105, 0.35, 0, 0.322, -0.01);
+    hBox(g, 0.35, 0.22, 0.085, 0, 0.205, -0.145);
+    const cubes = [
+      [-0.12, 0.36, 0.07], [0, 0.37, 0.08], [0.12, 0.36, 0.07],
+      [-0.14, 0.35, -0.06], [0, 0.38, -0.04], [0.14, 0.35, -0.06],
+      [-0.175, 0.26, 0.02], [0.175, 0.26, 0.02],
+      [-0.08, 0.31, 0.135], [0.08, 0.31, 0.135],
+      [0, 0.28, -0.16]
+    ];
+    cubes.forEach(([cx, cy, cz]) => hBox(g, 0.115, 0.105, 0.115, cx, cy, cz));
+  }
+
+  // 9) afro_medium (Afro Medium Boxy Rounded)
+  {
+    const g = registerHair('afro_medium');
+    hBox(g, 0.44, 0.28, 0.42, 0, 0.335, -0.025);
+    hBox(g, 0.38, 0.12, 0.34, 0, 0.45, -0.025);
+    hBox(g, 0.46, 0.16, 0.28, 0, 0.28, -0.04);
+    hBox(g, 0.40, 0.20, 0.14, 0, 0.23, -0.185);
+  }
+
+  // 10) bob (Sebahu Rata / Bob)
+  {
+    const g = registerHair('bob');
+    hBox(g, 0.38, 0.11, 0.36, 0, 0.326, -0.01);
+    hBox(g, 0.38, 0.33, 0.10, 0, 0.145, -0.145);
+    hBox(g, 0.068, 0.33, 0.29, -0.178, 0.148, -0.01);
+    hBox(g, 0.068, 0.33, 0.29, 0.178, 0.148, -0.01);
+    // Poni rapi
+    hBox(g, 0.32, 0.075, 0.065, 0, 0.285, 0.148);
+  }
+
+  // 11) shaggy_medium (Gondrong Tanggung / Mullet)
+  {
+    const g = registerHair('shaggy_medium');
+    hBox(g, 0.37, 0.115, 0.36, 0, 0.326, -0.01);
+    hBox(g, 0.36, 0.28, 0.11, 0, 0.155, -0.148);
+    hBox(g, 0.38, 0.18, 0.11, 0, -0.02, -0.168, 0.10, 0, 0);
+    hBox(g, 0.065, 0.28, 0.27, -0.174, 0.175, -0.015);
+    hBox(g, 0.065, 0.28, 0.27, 0.174, 0.175, -0.015);
+    hBox(g, 0.17, 0.07, 0.075, -0.06, 0.292, 0.145, 0, 0, 0.10);
+    hBox(g, 0.15, 0.068, 0.075, 0.075, 0.282, 0.145, 0, 0, -0.12);
+  }
+
+  // 12) man_bun (Cepol / Ikat Atas)
+  {
+    const g = registerHair('man_bun');
+    hBox(g, 0.355, 0.10, 0.35, 0, 0.322, -0.012);
+    hBox(g, 0.345, 0.22, 0.085, 0, 0.205, -0.145);
+    hBox(g, 0.052, 0.17, 0.26, -0.166, 0.232, -0.02);
+    hBox(g, 0.052, 0.17, 0.26, 0.166, 0.232, -0.02);
+    hBox(g, 0.125, 0.115, 0.125, 0, 0.355, -0.145);
+    hBox(g, 0.095, 0.036, 0.095, 0, 0.33, -0.122, 0, 0, 0, hairTieMat);
+  }
+
+  // 13) long_straight (Panjang Lurus Terurai)
+  {
+    const g = registerHair('long_straight');
+    hBox(g, 0.38, 0.11, 0.36, 0, 0.326, -0.01);
+    hBox(g, 0.37, 0.56, 0.10, 0, 0.035, -0.148);
+    hBox(g, 0.07, 0.44, 0.12, -0.176, 0.085, 0.035);
+    hBox(g, 0.07, 0.44, 0.12, 0.176, 0.085, 0.035);
+    hBox(g, 0.068, 0.26, 0.22, -0.176, 0.185, -0.04);
+    hBox(g, 0.068, 0.26, 0.22, 0.176, 0.185, -0.04);
+    hBox(g, 0.15, 0.07, 0.065, -0.07, 0.285, 0.148, 0, 0, 0.08);
+    hBox(g, 0.15, 0.07, 0.065, 0.07, 0.285, 0.148, 0, 0, -0.08);
+  }
+
+  // 14) long_wavy (Panjang Bergelombang / Ponytail)
+  {
+    const g = registerHair('long_wavy');
+    hBox(g, 0.38, 0.115, 0.36, 0, 0.326, -0.01);
+    hBox(g, 0.38, 0.42, 0.105, 0, 0.09, -0.148);
+    hBox(g, 0.085, 0.045, 0.085, 0, 0.215, -0.19, 0, 0, 0, hairTieMat);
+    // Ekor kuda bergelombang bertingkat
+    hBox(g, 0.125, 0.20, 0.11, 0, 0.115, -0.225, 0.16, 0, 0);
+    hBox(g, 0.15, 0.20, 0.12, 0, -0.065, -0.25, 0.10, 0, 0);
+    hBox(g, 0.072, 0.42, 0.13, -0.180, 0.095, 0.032, 0, 0, 0.04);
+    hBox(g, 0.072, 0.42, 0.13, 0.180, 0.095, 0.032, 0, 0, -0.04);
+    hBox(g, 0.155, 0.072, 0.068, -0.072, 0.286, 0.148, 0, 0, 0.10);
+    hBox(g, 0.155, 0.072, 0.068, 0.072, 0.286, 0.148, 0, 0, -0.10);
+  }
+
+  const hairShortGroup = hairGroups.short_crop;
+  const hairLongGroup = hairGroups.long_straight;
+
+  // Hijab Kepala (disimpan non-aktif, headwear: 'none')
   const hijabHeadGroup = new THREE.Group();
-  const hjTop = new THREE.Mesh(CHAR_GEO.hijabTop, hijabMat);
-  hjTop.position.set(0, 0.40, -0.01);
-  const hjBack = new THREE.Mesh(CHAR_GEO.hijabBack, hijabMat);
-  hjBack.position.set(0, 0.22, -0.17);
-  const hjSideL = new THREE.Mesh(CHAR_GEO.hijabSide, hijabMat);
-  hjSideL.position.set(-0.20, 0.22, 0.01);
-  const hjSideR = new THREE.Mesh(CHAR_GEO.hijabSide, hijabMat);
-  hjSideR.position.set(0.20, 0.22, 0.01);
-  const hjChin = new THREE.Mesh(CHAR_GEO.hijabChin, hijabMat);
-  hjChin.position.set(0, 0.03, 0.02);
-  hijabHeadGroup.add(hjTop, hjBack, hjSideL, hjSideR, hjChin);
+  const hjCrown = new THREE.Mesh(CHAR_GEO.hijabCrown, hijabMat);
+  hjCrown.position.set(0, 0.20, -0.008);
+  hijabHeadGroup.add(hjCrown);
   hijabHeadGroup.visible = false;
   headGroup.add(hijabHeadGroup);
 
-  // Topi Baseball / Snapback
+  // Topi Baseball Blocky
   const hatCapGroup = new THREE.Group();
   const capCrown = new THREE.Mesh(CHAR_GEO.capCrown, hatMat);
-  capCrown.position.set(0, 0.42, -0.01);
+  capCrown.position.set(0, 0.305, -0.008);
   const capBrim = new THREE.Mesh(CHAR_GEO.capBrim, hatMat);
-  capBrim.position.set(0, 0.36, 0.24);
+  capBrim.position.set(0, 0.268, 0.19);
   hatCapGroup.add(capCrown, capBrim);
   hatCapGroup.visible = false;
   headGroup.add(hatCapGroup);
 
-  // Kupluk / Beanie
+  // Kupluk / Beanie Blocky
   const hatBeanieGroup = new THREE.Group();
   const beanieRim = new THREE.Mesh(CHAR_GEO.beanieRim, hatMat);
-  beanieRim.position.set(0, 0.39, 0);
+  beanieRim.position.set(0, 0.285, -0.006);
   const beanieCrown = new THREE.Mesh(CHAR_GEO.beanieCrown, hatMat);
-  beanieCrown.position.set(0, 0.49, -0.01);
+  beanieCrown.position.set(0, 0.345, -0.008);
   const beaniePom = new THREE.Mesh(CHAR_GEO.beaniePom, accentMat);
-  beaniePom.position.set(0, 0.60, -0.01);
+  beaniePom.position.set(0, 0.415, -0.008);
   hatBeanieGroup.add(beanieRim, beanieCrown, beaniePom);
   hatBeanieGroup.visible = false;
   headGroup.add(hatBeanieGroup);
 
-  // Helm Motor Matic
+  // Helm Motor Matic Blocky
   const hatHelmetGroup = new THREE.Group();
   const helmetShell = new THREE.Mesh(CHAR_GEO.helmetShell, hatMat);
-  helmetShell.position.set(0, 0.26, -0.02);
+  helmetShell.position.set(0, 0.185, -0.01);
   const helmetVisor = new THREE.Mesh(CHAR_GEO.helmetVisor, visorMat);
-  helmetVisor.position.set(0, 0.25, 0.22);
+  helmetVisor.position.set(0, 0.19, 0.198);
   const helmetChin = new THREE.Mesh(CHAR_GEO.helmetChin, hatMat);
-  helmetChin.position.set(0, 0.07, 0.18);
+  helmetChin.position.set(0, 0.06, 0.145);
   hatHelmetGroup.add(helmetShell, helmetVisor, helmetChin);
   hatHelmetGroup.visible = false;
   headGroup.add(hatHelmetGroup);
 
-  bodyRig.add(headGroup);
+  torsoGroup.add(headGroup);
 
-  // Lengan Kiri & Kanan (pivot di bahu y = 1.32)
+  // =========================================================================
+  // LENGAN SMOOTH BLOCKY BERSENDI (Pivot Bahu -> Lengan Atas -> Siku -> Tangan)
+  // =========================================================================
+  const baseArmX = 0.285;
   function makeArm(side) {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.38, 1.32, 0);
-    const sleeve = new THREE.Mesh(CHAR_GEO.sleeve, jacketMaterial);
-    sleeve.position.y = -0.23;
-    const hand = new THREE.Mesh(CHAR_GEO.hand, skinMat);
-    hand.position.y = -0.52;
-    pivot.add(sleeve, hand);
-    bodyRig.add(pivot);
-    return pivot;
-  }
-  const leftArm = makeArm(-1);
-  const rightArm = makeArm(1);
+    pivot.position.set(side * baseArmX, 0.468, 0);
 
-  // Kaki Kiri & Kanan (pivot di pinggul y = 0.70)
+    const upperArm = new THREE.Mesh(CHAR_GEO.upperArm, jacketMaterial);
+    upperArm.position.set(0, -0.125, 0);
+
+    const forearmGroup = new THREE.Group();
+    forearmGroup.position.set(0, -0.25, 0);
+
+    const forearm = new THREE.Mesh(CHAR_GEO.forearm, jacketMaterial);
+    forearm.position.set(0, -0.118, 0);
+
+    const sleeveCuff = new THREE.Mesh(CHAR_GEO.sleeveCuff, jacketMaterial);
+    sleeveCuff.position.set(0, -0.222, 0);
+
+    const handGroup = new THREE.Group();
+    handGroup.position.set(0, -0.265, 0);
+    const palm = new THREE.Mesh(CHAR_GEO.handPalm, skinMat);
+    palm.position.set(0, -0.02, 0);
+    handGroup.add(palm);
+
+    forearmGroup.add(forearm, sleeveCuff, handGroup);
+    pivot.add(upperArm, forearmGroup);
+    pivot.userData.forearmGroup = forearmGroup;
+    pivot.userData.upperArmMesh = upperArm;
+    torsoGroup.add(pivot);
+    return { pivot, forearmGroup };
+  }
+  const leftArmObj = makeArm(-1);
+  const rightArmObj = makeArm(1);
+  const leftArm = leftArmObj.pivot;
+  const rightArm = rightArmObj.pivot;
+  const leftForearm = leftArmObj.forearmGroup;
+  const rightForearm = rightArmObj.forearmGroup;
+
+  // =========================================================================
+  // KAKI SMOOTH BLOCKY BERSENDI (Pivot Pinggul -> Paha -> Lutut -> Sepatu)
+  // =========================================================================
   function makeLeg(side) {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.15, 0.70, 0);
-    const leg = new THREE.Mesh(CHAR_GEO.leg, pantsMat);
-    leg.position.y = -0.28;
-    const cuff = new THREE.Mesh(CHAR_GEO.legCuff, accentMat);
-    cuff.position.y = -0.53;
-    cuff.visible = false;
-    const shoe = new THREE.Mesh(CHAR_GEO.shoe, MAT.shoes);
-    shoe.position.set(0, -0.63, 0.03);
-    pivot.add(leg, cuff, shoe);
-    pivot.userData.legMesh = leg;
-    pivot.userData.cuffMesh = cuff;
-    bodyRig.add(pivot);
-    return pivot;
-  }
-  const leftLeg = makeLeg(-1);
-  const rightLeg = makeLeg(1);
+    pivot.position.set(side * 0.112, -0.04, 0);
 
-  // Properti Barang Bawaan 3D (Kardus Paket/Kain & Nampan Kuliner) - Pre-built nol alokasi saat kerja
+    const thigh = new THREE.Mesh(CHAR_GEO.thigh, pantsMat);
+    thigh.position.set(0, -0.195, 0);
+
+    const calfGroup = new THREE.Group();
+    calfGroup.position.set(0, -0.39, 0);
+
+    const calf = new THREE.Mesh(CHAR_GEO.calf, pantsMat);
+    calf.position.set(0, -0.185, 0);
+
+    const cuff = new THREE.Mesh(CHAR_GEO.legCuff, accentMat);
+    cuff.position.set(0, -0.34, 0);
+    cuff.visible = false;
+
+    // Sepatu sneakers boxy rapi (upper + sol putih + lidah sepatu)
+    const shoeGroup = new THREE.Group();
+    shoeGroup.position.set(0, -0.405, 0.015);
+    const shoeSole = new THREE.Mesh(CHAR_GEO.shoeSole, soleMat);
+    shoeSole.position.set(0, -0.046, 0.028);
+    const shoeUpper = new THREE.Mesh(CHAR_GEO.shoeUpper, shoeMat);
+    shoeUpper.position.set(0, 0.002, 0.022);
+    const shoeAnkle = new THREE.Mesh(CHAR_GEO.shoeAnkle, shoeMat);
+    shoeAnkle.position.set(0, 0.032, -0.022);
+    const shoeLace = new THREE.Mesh(CHAR_GEO.shoeLace, soleMat);
+    shoeLace.position.set(0, 0.048, 0.044);
+    shoeGroup.add(shoeSole, shoeUpper, shoeAnkle, shoeLace);
+
+    calfGroup.add(calf, cuff, shoeGroup);
+    pivot.add(thigh, calfGroup);
+    pivot.userData.legMesh = thigh;
+    pivot.userData.calfMesh = calf;
+    pivot.userData.calfGroup = calfGroup;
+    pivot.userData.cuffMesh = cuff;
+    pelvisGroup.add(pivot);
+    return { pivot, calfGroup };
+  }
+  const leftLegObj = makeLeg(-1);
+  const rightLegObj = makeLeg(1);
+  const leftLeg = leftLegObj.pivot;
+  const rightLeg = rightLegObj.pivot;
+  const leftCalf = leftLegObj.calfGroup;
+  const rightCalf = rightLegObj.calfGroup;
+
+  // Properti Barang Bawaan 3D (Kardus & Nampan)
   const carryBoxGroup = new THREE.Group();
   const carryBoxMesh = new THREE.Mesh(CHAR_GEO.carryBox, MAT.boxCardboard);
   const carryTapeMesh = new THREE.Mesh(CHAR_GEO.carryTape, MAT.cartYellow);
@@ -4629,12 +6340,22 @@ function createPlayerCharacter(jacketMaterial = localJacketMat) {
   return {
     root,
     bodyRig,
+    pelvisGroup,
     torsoGroup,
+    neckGroup,
     headGroup,
     leftArm,
     rightArm,
+    leftForearm,
+    rightForearm,
     leftLeg,
     rightLeg,
+    leftCalf,
+    rightCalf,
+    basePelvisY,
+    baseTorsoY,
+    baseArmX,
+    idlePhase: Math.random() * Math.PI * 2,
     shadowDisc,
     carryBoxGroup,
     carryTrayGroup,
@@ -4643,16 +6364,35 @@ function createPlayerCharacter(jacketMaterial = localJacketMat) {
       jacketMat: jacketMaterial,
       pantsMat,
       skinMat,
+      hairMat,
+      shoeMat,
+      soleMat,
       accentMat,
       hijabMat,
       hatMat,
       visorMat,
       glassFrameMat,
       glassLensMat,
-      slingBagMat
+      darkLensMat,
+      vintageFrameMat,
+      thinFrameMat,
+      darkFrameMat,
+      hairTieMat,
+      faceMat,
+      slingBagMat,
+      zipperMat,
+      jeansSeamMat
     },
+    renderedFaceKey: '',
     parts: {
+      pelvisMesh,
+      torsoLower,
+      torsoUpper,
+      jacketHem,
       shirtCollar,
+      innerShirtFront,
+      jacketCollarGroup,
+      zipperGroup,
       backpack,
       flanelGroup,
       hoodieGroup,
@@ -4662,9 +6402,24 @@ function createPlayerCharacter(jacketMaterial = localJacketMat) {
       gamisDrape,
       hijabShawlMesh,
       beltGroup,
+      jeansPelvisDetail,
       rokMesh,
+      head,
+      jaw,
+      cheekL,
+      cheekR,
+      facePatch: null,
+      earL,
+      earR,
       glassesGroup,
+      glassesVariants: {
+        square_thin: glassesSquareThinGroup,
+        round_vintage: glassesRoundVintageGroup,
+        sunglasses: glassesSunglassesGroup,
+        half_frame: glassesHalfFrameGroup
+      },
       slingBagGroup,
+      hairGroups,
       hairShortGroup,
       hairLongGroup,
       hijabHeadGroup,
@@ -4695,11 +6450,20 @@ function updateCharacterCarryProp(characterMesh, carryProp, driving = false) {
 function updateCharacterAppearance(characterMesh, appearanceData) {
   if (!characterMesh || !characterMesh.parts || !characterMesh.mats) return;
   const data = appearanceData || {};
-  const gender = data.gender === 'female' ? 'female' : 'male';
-  const rawHair = data.hairStyle;
-  const hairStyle = gender === 'male'
-    ? (rawHair === 'hijab' ? 'short' : (rawHair === 'long' ? 'long' : 'short'))
-    : (rawHair === 'hijab' ? 'hijab' : (rawHair === 'short' ? 'short' : 'long'));
+  const app = typeof extractAppearanceFromEntity === 'function'
+    ? extractAppearanceFromEntity(data)
+    : (typeof normalizeAppearance === 'function' ? normalizeAppearance(data.appearance || data, data) : {});
+
+  const gender = app.gender === 'female' ? 'female' : 'male';
+  const isFemale = gender === 'female';
+  const hairStyle = app.hairStyle || 'short_crop';
+  const glasses = app.glasses || 'none';
+  const headShape = app.headShape || 'oval';
+  const skinEntry = (typeof SKIN_TONE_MAP !== 'undefined' && SKIN_TONE_MAP[app.skinTone]) || null;
+  const hairEntry = (typeof HAIR_COLOR_MAP !== 'undefined' && HAIR_COLOR_MAP[app.hairColor]) || null;
+  const skinColor = skinEntry ? skinEntry.hex : sanitizeHexColor(data.skinColor, '#ecc19e');
+  const hairColor = hairEntry ? hairEntry.hex : '#1a1716';
+
   const outfitId = ['kaos', 'flanel', 'hoodie', 'jas', 'ojol', 'gamis'].includes(data.outfitId)
     ? data.outfitId
     : 'kaos';
@@ -4712,34 +6476,115 @@ function updateCharacterAppearance(characterMesh, appearanceData) {
 
   const topColor = sanitizeHexColor(data.topColor || data.shirtColor, '#1e3a8a');
   const bottomColor = sanitizeHexColor(data.bottomColor, '#18181b');
+  const shoeColor = sanitizeHexColor(data.shoeColor, (typeof DEFAULT_SHOE_COLOR !== 'undefined' ? DEFAULT_SHOE_COLOR : '#1e293b'));
   const hijabColor = sanitizeHexColor(data.hijabColor, '#f8fafc');
-  const skinColor = sanitizeHexColor(data.skinColor, '#f3cfb2');
-  const glassesType = ['none', 'casual', 'sunglasses'].includes(data.glassesType) ? data.glassesType : 'none';
-  const bagType = data.bagType === 'sling' ? 'sling' : 'none';
+  const bagType = (data.bagType === 'sling' || data.bagType === 'backpack') ? data.bagType : 'none';
 
-  const { mats, parts, torsoGroup, leftArm, rightArm, leftLeg, rightLeg } = characterMesh;
+  const { mats, parts, torsoGroup, headGroup, leftArm, rightArm, leftLeg, rightLeg } = characterMesh;
 
-  // 1. Proporsi Gender (bahu laki-laki lebih lebar, perempuan lebih ramping)
-  const torsoWidthScale = gender === 'female' ? 0.90 : 1.05;
+  // 1. Proporsi Tubuh Smooth Blocky Gender
+  // Laki-laki: torso bidang lurus, bahu lebih lebar, lengan/kaki tegap
+  // Perempuan: pinggang lebih ramping (2 segmen atas-bawah), bahu lebih sempit
+  const torsoWidthScale = isFemale ? 0.92 : 1.04;
   torsoGroup.scale.set(torsoWidthScale, 1, 1);
-  const armOffset = gender === 'female' ? 0.34 : 0.40;
+  if (parts.torsoUpper) parts.torsoUpper.scale.set(isFemale ? 0.94 : 1.04, 1.0, isFemale ? 0.92 : 1.0);
+  if (parts.torsoLower) parts.torsoLower.scale.set(isFemale ? 0.78 : 0.98, 1.0, isFemale ? 0.88 : 0.98);
+  if (parts.jacketHem) parts.jacketHem.scale.set(isFemale ? 0.84 : 1.02, 1.0, isFemale ? 0.90 : 1.0);
+  if (parts.pelvisMesh) parts.pelvisMesh.scale.set(isFemale ? 1.02 : 0.98, 1.0, isFemale ? 0.98 : 0.96);
+
+  // Counter-scale lengan & kepala agar proporsi tetap bersih
+  const counterX = 1 / torsoWidthScale;
+  if (headGroup) headGroup.scale.set(counterX, 1, 1);
+  const armThick = isFemale ? 0.88 : 1.02;
+  leftArm.scale.set(counterX * armThick, 1, armThick);
+  rightArm.scale.set(counterX * armThick, 1, armThick);
+  const armOffset = isFemale ? 0.258 : 0.292;
   leftArm.position.x = -armOffset;
   rightArm.position.x = armOffset;
+  characterMesh.baseArmX = armOffset;
 
-  // 2. Warna Bahan Baju, Celana/Rok, Hijab, Kulit & Aksen
+  // 2. Warna Material Smooth Matte
   mats.jacketMat.color.set(topColor);
   mats.pantsMat.color.set(bottomColor);
+  if (mats.shoeMat) mats.shoeMat.color.set(shoeColor);
   mats.hijabMat.color.set(hijabColor);
   if (mats.skinMat) mats.skinMat.color.set(skinColor);
+  if (mats.hairMat) mats.hairMat.color.set(hairColor);
+  if (mats.hairTieMat) mats.hairTieMat.color.set(topColor).lerp(new THREE.Color('#0f172a'), 0.45);
+
+  // 3. Bentuk Kepala Smooth Blocky (5 headShape: round, oval, square, heart, diamond)
+  let hsx = 1.0, hsy = 1.0, hsz = 1.0;
+  let showJaw = false;
+  let jsx = 0.86, jsy = 1.0, jsz = 0.96;
+  let showCheeks = false;
+  switch (headShape) {
+    case 'round':
+      hsx = 1.06; hsy = 0.96; hsz = 1.02;
+      break;
+    case 'oval':
+      hsx = 0.96; hsy = 1.06; hsz = 1.0;
+      break;
+    case 'square':
+      hsx = 1.05; hsy = 1.00; hsz = 1.02;
+      showJaw = !isFemale;
+      jsx = 1.06; jsy = 1.1; jsz = 1.0;
+      break;
+    case 'heart':
+      hsx = 1.02; hsy = 1.02; hsz = 1.0;
+      showJaw = true;
+      jsx = isFemale ? 0.72 : 0.78; jsy = 0.95; jsz = 0.92;
+      break;
+    case 'diamond':
+      hsx = 0.96; hsy = 1.04; hsz = 1.0;
+      showJaw = true;
+      jsx = 0.76; jsy = 0.95; jsz = 0.94;
+      showCheeks = true;
+      break;
+  }
+  if (parts.head) parts.head.scale.set(hsx, hsy, hsz);
+  if (parts.jaw) {
+    parts.jaw.visible = showJaw;
+    parts.jaw.scale.set(jsx, jsy, jsz);
+  }
+  if (parts.cheekL) {
+    parts.cheekL.visible = showCheeks;
+    parts.cheekL.position.x = -0.158 * hsx;
+  }
+  if (parts.cheekR) {
+    parts.cheekR.visible = showCheeks;
+    parts.cheekR.position.x = 0.158 * hsx;
+  }
+  if (parts.earL) parts.earL.position.x = -0.172 * hsx;
+  if (parts.earR) parts.earR.position.x = 0.172 * hsx;
+  if (parts.glassesGroup) parts.glassesGroup.position.z = 0.162 * hsz + 0.006;
+
+  // 4. Tekstur Wajah 256x256 (sisi depan +Z index 4, termasuk skinTone di key cache)
+  const faceKey = [
+    gender, app.skinTone, app.eyeStyle, app.eyeColor, app.browStyle,
+    app.mouthStyle, app.facialHair, app.hairColor
+  ].join('|');
+  if (mats.faceMat && characterMesh.renderedFaceKey !== faceKey) {
+    characterMesh.renderedFaceKey = faceKey;
+    const faceTexFn = (window.Priangan && typeof window.Priangan.createFaceTexture === 'function')
+      ? window.Priangan.createFaceTexture
+      : (typeof createFaceTexture === 'function' ? createFaceTexture : null);
+    if (faceTexFn) {
+      const tex = faceTexFn(app);
+      if (mats.faceMat.map !== tex) {
+        mats.faceMat.map = tex;
+        mats.faceMat.needsUpdate = true;
+      }
+    }
+  }
 
   if (outfitId === 'flanel') {
     mats.accentMat.color.set('#111827');
   } else if (outfitId === 'hoodie') {
     mats.accentMat.color.set(topColor).multiplyScalar(0.78);
   } else if (outfitId === 'jas') {
-    mats.accentMat.color.set('#b91c1c'); // Dasi maroon formal
+    mats.accentMat.color.set('#b91c1c');
   } else if (outfitId === 'ojol') {
-    mats.accentMat.color.set('#a3e635'); // Garis reflektor hijau stabilo ojol/lapangan
+    mats.accentMat.color.set('#a3e635');
   } else {
     mats.accentMat.color.set('#e2e8f0');
   }
@@ -4752,46 +6597,58 @@ function updateCharacterAppearance(characterMesh, appearanceData) {
     mats.hatMat.color.set(topColor === '#f8fafc' ? '#dc2626' : topColor);
   }
 
-  // 3. Visibilitas Atasan & Tas Selempang
+  // 5. Visibilitas Atasan & Tas Selempang
   parts.flanelGroup.visible = outfitId === 'flanel';
   parts.hoodieGroup.visible = outfitId === 'hoodie';
   parts.jasGroup.visible = outfitId === 'jas';
   parts.ojolGroup.visible = outfitId === 'ojol';
   parts.gamisGroup.visible = outfitId === 'gamis';
-  parts.gamisDrape.visible = outfitId === 'gamis' && hairStyle === 'hijab';
+  parts.gamisDrape.visible = false;
   parts.shirtCollar.visible = outfitId === 'kaos' || outfitId === 'flanel';
+  if (parts.innerShirtFront) parts.innerShirtFront.visible = outfitId === 'kaos' || outfitId === 'ojol';
+  if (parts.jacketCollarGroup) parts.jacketCollarGroup.visible = outfitId !== 'gamis';
+  if (parts.zipperGroup) parts.zipperGroup.visible = outfitId === 'kaos' || outfitId === 'ojol' || outfitId === 'hoodie';
   if (parts.slingBagGroup) parts.slingBagGroup.visible = bagType === 'sling';
-  parts.backpack.visible = bagType !== 'sling' && (outfitId === 'kaos' || outfitId === 'hoodie');
+  const isCourierMissionActive = Boolean(data.onDuty) && (
+    data.activeMissionFlow === 'courier' ||
+    data.activeMissionFlow === 'ojol' ||
+    data.carryProp === 'box' ||
+    (typeof rpState !== 'undefined' && data === rpState && typeof activeMission !== 'undefined' && activeMission && (activeMission.flow === 'courier' || activeMission.flow === 'ojol'))
+  );
+  if (parts.backpack) parts.backpack.visible = (bagType === 'backpack') || (bagType === 'none' && isCourierMissionActive);
 
-  // 4. Visibilitas Bawahan & Rok
+  // 6. Visibilitas Bawahan & Ketegasan Kaki
   const isSkirt = bottomId === 'rok';
   parts.rokMesh.visible = isSkirt;
   parts.beltGroup.visible = bottomId === 'bahan' && outfitId !== 'gamis';
+  if (parts.jeansPelvisDetail) parts.jeansPelvisDetail.visible = bottomId === 'jeans' && !isSkirt && outfitId !== 'gamis';
   leftLeg.userData.cuffMesh.visible = bottomId === 'jeans' && !isSkirt;
   rightLeg.userData.cuffMesh.visible = bottomId === 'jeans' && !isSkirt;
-  leftLeg.userData.legMesh.scale.set(isSkirt ? 0.74 : 1, 1, isSkirt ? 0.74 : 1);
-  rightLeg.userData.legMesh.scale.set(isSkirt ? 0.74 : 1, 1, isSkirt ? 0.74 : 1);
+  const legBase = isFemale ? 0.88 : 1.0;
+  const legScale = isSkirt ? 0.72 : legBase;
+  leftLeg.userData.legMesh.scale.set(legScale, 1, legScale);
+  rightLeg.userData.legMesh.scale.set(legScale, 1, legScale);
+  const calfScale = isSkirt ? 0.78 : legBase;
+  if (leftLeg.userData.calfMesh) leftLeg.userData.calfMesh.scale.set(calfScale, 1, calfScale);
+  if (rightLeg.userData.calfMesh) rightLeg.userData.calfMesh.scale.set(calfScale, 1, calfScale);
 
-  // 5. Rambut, Hijab, Kacamata & Topi / Helm
+  // 7. 14 Model Rambut Unisex, 5 Kacamata & Topi / Helm (headwear: "none")
   const isHelmet = hatType === 'helmet';
-  const isCapOrBeanie = hatType === 'cap' || hatType === 'beanie';
-  parts.hairShortGroup.visible = hairStyle === 'short' && !isHelmet;
-  parts.hairLongGroup.visible = hairStyle === 'long' && !isHelmet;
-  parts.hijabHeadGroup.visible = hairStyle === 'hijab';
-  parts.hijabShawlMesh.visible = hairStyle === 'hijab';
-  parts.hijabHeadGroup.scale.setScalar(isHelmet ? 0.94 : (isCapOrBeanie ? 0.97 : 1.0));
+  if (parts.hairGroups) {
+    Object.entries(parts.hairGroups).forEach(([id, grp]) => {
+      if (grp) grp.visible = (id === hairStyle) && !isHelmet;
+    });
+  }
+  if (parts.hijabHeadGroup) parts.hijabHeadGroup.visible = false;
+  if (parts.hijabShawlMesh) parts.hijabShawlMesh.visible = false;
+
   if (parts.glassesGroup) {
-    parts.glassesGroup.visible = glassesType !== 'none' && !isHelmet;
-    if (mats.glassLensMat && mats.glassFrameMat) {
-      if (glassesType === 'sunglasses') {
-        mats.glassLensMat.color.set('#0f172a');
-        mats.glassLensMat.opacity = 0.92;
-        mats.glassFrameMat.color.set('#09090b');
-      } else {
-        mats.glassLensMat.color.set('#bae6fd');
-        mats.glassLensMat.opacity = 0.48;
-        mats.glassFrameMat.color.set('#334155');
-      }
+    const showGlasses = glasses !== 'none' && !isHelmet;
+    parts.glassesGroup.visible = showGlasses;
+    if (parts.glassesVariants) {
+      Object.entries(parts.glassesVariants).forEach(([gid, gGroup]) => {
+        if (gGroup) gGroup.visible = showGlasses && gid === glasses;
+      });
     }
   }
 
@@ -5031,23 +6888,26 @@ const remotePlayers = new Map(); // playerId -> entry
 
 function getAppearanceKey(data) {
   const d = data || {};
-  const g = d.gender === 'female' ? 'female' : 'male';
-  const h = d.hairStyle || (g === 'female' ? 'long' : 'short');
+  const app = typeof extractAppearanceFromEntity === 'function'
+    ? extractAppearanceFromEntity(d)
+    : (typeof normalizeAppearance === 'function' ? normalizeAppearance(d.appearance || d, d) : {});
   const o = d.outfitId || 'kaos';
   const b = d.bottomId || 'default';
   const tc = sanitizeHexColor(d.topColor || d.shirtColor, '#1e3a8a');
   const bc = sanitizeHexColor(d.bottomColor, '#18181b');
-  const hc = sanitizeHexColor(d.hijabColor, '#f8fafc');
-  const sk = sanitizeHexColor(d.skinColor, '#f3cfb2');
   const ht = d.hatType || 'none';
-  const gl = d.glassesType || 'none';
   const bg = d.bagType || 'none';
-  return `${g}|${h}|${o}|${b}|${tc}|${bc}|${hc}|${sk}|${ht}|${gl}|${bg}`;
+  return [
+    app.gender, app.skinTone, app.headShape, app.eyeStyle, app.eyeColor,
+    app.browStyle, app.mouthStyle, app.facialHair, app.hairStyle, app.hairColor,
+    app.glasses, app.headwear || 'none',
+    o, b, tc, bc, ht, bg
+  ].join('|');
 }
 
 function createRemotePlayerEntry(id, data) {
   const shirtHex = sanitizeHexColor(data.topColor || data.shirtColor, '#1e3a8a');
-  const jacketMat = new THREE.MeshLambertMaterial({ color: shirtHex });
+  const jacketMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.85, metalness: 0.02 });
   const rig = createPlayerCharacter(jacketMat);
   const appKey = getAppearanceKey(data);
   updateCharacterAppearance(rig, data);
@@ -5182,23 +7042,49 @@ function removeRemotePlayer(id) {
     entry.rpBubble.texture.dispose();
     entry.rpBubble.material.dispose();
   }
+  if (entry.speakingSprite) {
+    if (entry.speakingSprite.material?.map) entry.speakingSprite.material.map.dispose();
+    if (entry.speakingSprite.material) entry.speakingSprite.material.dispose();
+    if (entry.speakingSprite.parent) entry.speakingSprite.parent.remove(entry.speakingSprite);
+  }
   remotePlayers.delete(id);
 }
 
 // --- NPC CADANGAN OTOMATIS (SMART SHIFT) & BEACON SIRKUIT RINGAN ---
 const backupNpcEntries = [];
 function createBackupNpc(roleKey, x, z, rotY, shirtHex, hatType, nameplateText, markerType, markerLabel, markerColor) {
-  const jacketMat = new THREE.MeshLambertMaterial({ color: shirtHex });
+  const jacketMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.85, metalness: 0.02 });
   const rig = createPlayerCharacter(jacketMat);
+  const npcGender = roleKey === 'ems' ? 'female' : 'male';
+  const npcApp = typeof generateDeterministicAppearance === 'function'
+    ? {
+        ...generateDeterministicAppearance(`backup_npc_${roleKey}`, npcGender),
+        hairStyle: roleKey === 'ems' ? 'bob' : (roleKey === 'warung' ? 'short_crop' : 'undercut'),
+        glasses: roleKey === 'ems' ? 'square_thin' : 'none',
+        headwear: 'none'
+      }
+    : {
+        gender: npcGender,
+        skinTone: roleKey === 'warung' ? 'tan' : 'light',
+        headShape: 'oval',
+        eyeStyle: 0,
+        eyeColor: 'dark_brown',
+        browStyle: 0,
+        mouthStyle: 1,
+        facialHair: roleKey === 'warung' ? 'thin_mustache' : 'none',
+        hairStyle: roleKey === 'ems' ? 'bob' : 'short_crop',
+        hairColor: 'black',
+        glasses: roleKey === 'ems' ? 'square_thin' : 'none',
+        headwear: 'none'
+      };
   updateCharacterAppearance(rig, {
-    gender: roleKey === 'ems' ? 'female' : 'male',
-    hairStyle: roleKey === 'ems' ? 'hijab' : 'short',
+    appearance: npcApp,
+    gender: npcApp.gender,
+    hairStyle: npcApp.hairStyle,
     topColor: shirtHex,
     bottomColor: '#1e293b',
-    hijabColor: '#f8fafc',
-    skinColor: '#f3cfb2',
     hatType: hatType || 'none',
-    glassesType: 'none',
+    glassesType: npcApp.glasses,
     bagType: 'none'
   });
   rig.root.position.set(x, 0.14, z);
@@ -5301,11 +7187,73 @@ function getAllHalteStops() {
 
 
 function updateRendererPixelRatio() {
+  if (!renderer) return;
   const preset = QUALITY_PRESETS[gameSettings.quality] || QUALITY_PRESETS.medium;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio || 1.5, 1.5));
+}
+
+function applyWorldGraphicsQuality(qualityKey) {
+  const safeKey = QUALITY_PRESETS[qualityKey] ? qualityKey : (QUALITY_PRESETS[gameSettings.quality] ? gameSettings.quality : 'medium');
+  const preset = QUALITY_PRESETS[safeKey] || QUALITY_PRESETS.medium;
+
+  if (renderer) {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio || 1.5, 1.5));
+    const enableShadows = !isSoftwareGl && preset.shadowsEnabled !== false;
+    renderer.shadowMap.enabled = enableShadows;
+    if (enableShadows) {
+      if (preset.shadowType === 'pcfSoft' && THREE.PCFSoftShadowMap !== undefined) {
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      } else if (THREE.PCFShadowMap !== undefined) {
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+      }
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  if (sunLight) {
+    const enableShadows = !isSoftwareGl && preset.shadowsEnabled !== false;
+    sunLight.castShadow = enableShadows;
+    if (sunLight.shadow && sunLight.shadow.mapSize) {
+      const targetSize = Math.max(512, Number(preset.shadowMapSize) || 1024);
+      if (sunLight.shadow.mapSize.x !== targetSize || sunLight.shadow.mapSize.y !== targetSize) {
+        if (sunLight.shadow.map && typeof sunLight.shadow.map.dispose === 'function') {
+          sunLight.shadow.map.dispose();
+          sunLight.shadow.map = null;
+        }
+        if (typeof sunLight.shadow.mapSize.set === 'function') {
+          sunLight.shadow.mapSize.set(targetSize, targetSize);
+        } else {
+          sunLight.shadow.mapSize.x = targetSize;
+          sunLight.shadow.mapSize.y = targetSize;
+        }
+      }
+    }
+  }
+
+  if (scene && scene.fog) {
+    if ('density' in scene.fog && typeof preset.fogDensity === 'number') {
+      scene.fog.density = preset.fogDensity;
+    } else {
+      scene.fog.near = preset.fogNear;
+      scene.fog.far = preset.fogFar;
+    }
+  }
+
+  if (typeof activeChunkCullRadiusSq !== 'undefined') {
+    activeChunkCullRadiusSq = preset.cullRadius * preset.cullRadius;
+  }
+  lastLampPoolUpdateMs = 0;
+  if (typeof updateStreetLampLightPool === 'function') {
+    updateStreetLampLightPool(Boolean(window.Priangan?._isNightLightsOn), Boolean(currentInterior), Date.now(), true);
+  }
 }
 
 function initWorldScene() {
+  bindWorldDomRefs();
+  if (!canvas) {
+    console.error("[Priangan] Elemen #game-canvas tidak ditemukan.");
+    return;
+  }
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
@@ -5313,43 +7261,109 @@ function initWorldScene() {
       powerPreference: 'high-performance'
     });
   } catch (err) {
-    fallbackEl.classList.add('is-visible');
+    if (fallbackEl) fallbackEl.classList.add('is-visible');
     throw err;
   }
   
   
-  // Wajib sesuai spesifikasi optimasi performa:
-  renderer.shadowMap.enabled = false;
-  updateRendererPixelRatio();
+  // Deteksi WebGL software renderer agar bayangan lembut tetap ringan di perangkat low-spec/SwiftShader
+  isSoftwareGl = false;
+  try {
+    const gl = renderer.getContext?.();
+    const dbg = gl?.getExtension?.('WEBGL_debug_renderer_info');
+    if (dbg) {
+      const rStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+      if (/SwiftShader|llvmpipe|Software/i.test(rStr)) isSoftwareGl = true;
+    }
+  } catch { /* abaikan */ }
+
+  applyWorldGraphicsQuality(gameSettings.quality);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  
+  if (THREE.ACESFilmicToneMapping !== undefined) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+  }
+
+  // Set anisotropi maksimum untuk tekstur prosedural agar tajam di sudut jalan miring
+  if (window.Priangan?.Textures?.setMaxAnisotropy) {
+    window.Priangan.Textures.setMaxAnisotropy(renderer?.capabilities?.getMaxAnisotropy?.() || 4);
+  }
+
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
   });
-  
+
   // =========================================================================
-  // 2. SCENE, LANGIT CERAH & KABUT (THREE.FOG)
+  // 2. SCENE, LANGIT CERAH, KABUT (THREE.FogExp2) & IBL ENVIRONMENT PROSEDURAL
   // =========================================================================
   scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY_COLOR);
   const initialFogPreset = QUALITY_PRESETS[gameSettings.quality] || QUALITY_PRESETS.medium;
-  scene.fog = new THREE.Fog(SKY_COLOR, initialFogPreset.fogNear, initialFogPreset.fogFar);
-  
+  scene.fog = (typeof THREE.FogExp2 === 'function')
+    ? new THREE.FogExp2(SKY_COLOR, initialFogPreset.fogDensity || 0.0062)
+    : new THREE.Fog(SKY_COLOR, initialFogPreset.fogNear, initialFogPreset.fogFar);
+
+  // Environment reflection ringan (tanpa file HDR/addon eksternal) untuk kaca jendela & logam realistis
+  try {
+    if (typeof THREE.PMREMGenerator === 'function') {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      const skyBox = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0x9bd0f5, side: THREE.BackSide })
+      );
+      const groundPad = new THREE.Mesh(
+        new THREE.PlaneGeometry(20, 20),
+        new THREE.MeshBasicMaterial({ color: 0x6b7760 })
+      );
+      groundPad.rotation.x = -Math.PI / 2;
+      groundPad.position.y = -4;
+      const sunCard = new THREE.Mesh(
+        new THREE.PlaneGeometry(8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfff5db })
+      );
+      sunCard.position.set(5, 6, 5);
+      sunCard.lookAt(0, 0, 0);
+      envScene.add(skyBox, groundPad, sunCard);
+      const envRt = pmrem.fromScene(envScene, 0.04);
+      if (envRt?.texture) scene.environment = envRt.texture;
+      if (typeof pmrem.dispose === 'function') pmrem.dispose();
+    }
+  } catch { /* fallback aman jika envMap tidak didukung */ }
+
   camera = new THREE.PerspectiveCamera(
     60,
     window.innerWidth / window.innerHeight,
     0.1,
     230
   );
-  
-  // Pencahayaan hemat GPU: HemisphereLight (langit/tanah) + 1 DirectionalLight tanpa bayangan
+
+  // Pencahayaan luar ruangan: HemisphereLight langit-tanah + DirectionalLight matahari dengan bayangan lembut
   hemiLight = new THREE.HemisphereLight(0xeef8ff, 0x5c6b57, 0.85);
   hemiLight.position.set(0, 60, 0);
   scene.add(hemiLight);
-  
-  sunLight = new THREE.DirectionalLight(0xfff4d6, 1.15);
+
+  sunLight = new THREE.DirectionalLight(0xfff4d6, 1.2);
   sunLight.position.set(45, 75, 38);
+  const initPreset = QUALITY_PRESETS[gameSettings.quality] || QUALITY_PRESETS.medium;
+  sunLight.castShadow = !isSoftwareGl && initPreset.shadowsEnabled !== false;
+  if (sunLight.shadow) {
+    const smSize = Math.max(512, Number(initPreset.shadowMapSize) || 1024);
+    if (sunLight.shadow.mapSize?.set) sunLight.shadow.mapSize.set(smSize, smSize);
+    if (sunLight.shadow.camera) {
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 240;
+      sunLight.shadow.camera.left = -78;
+      sunLight.shadow.camera.right = 78;
+      sunLight.shadow.camera.top = 78;
+      sunLight.shadow.camera.bottom = -78;
+      sunLight.shadow.camera.updateProjectionMatrix?.();
+    }
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.03;
+    sunLight.shadow.radius = 2.5;
+  }
   scene.add(sunLight);
   
   // Pencahayaan lokal interior Y = -500 (ringan: 1 AmbientLight + maks 2 PointLight tanpa castShadow)
@@ -5361,67 +7375,252 @@ function initWorldScene() {
   interiorPointLightB = new THREE.PointLight(0xe0f2fe, 0, 22, 1.6);
   interiorPointLightB.castShadow = false;
   scene.add(interiorPointLightB);
+
+  // Pool ringan 6 PointLight jarak pendek untuk lampu jalan terdekat pemain saat malam
+  streetLampLightPool = [];
+  for (let i = 0; i < 6; i++) {
+    const lampPt = new THREE.PointLight(0xffb85c, 0, 18, 1.6);
+    lampPt.castShadow = false;
+    scene.add(lampPt);
+    streetLampLightPool.push(lampPt);
+  }
   
   // =========================================================================
-  // 3. KUMPULAN MATERIAL RINGAN (MeshLambertMaterial / MeshBasicMaterial POLOS)
+  // 3. KUMPULAN MATERIAL PBR PROSEDURAL KHAS JAWA BARAT (Priangan.Textures)
   // =========================================================================
+  const TApi = window.Priangan?.Textures;
+  const pbrMat = (key, opts) => {
+    if (TApi && typeof TApi.createStandardMaterial === 'function') {
+      return TApi.createStandardMaterial(key, opts);
+    }
+    const Ctor = THREE.MeshStandardMaterial || THREE.MeshLambertMaterial;
+    return new Ctor({ color: opts.color !== undefined ? opts.color : 0xffffff, side: opts.side });
+  };
+
   MAT = {
-    outerGround: new THREE.MeshLambertMaterial({ color: 0x7a8a6e }),
-    asphalt: new THREE.MeshLambertMaterial({ color: 0x2f343b }),
-    sidewalk: new THREE.MeshLambertMaterial({ color: 0xd1cdc4 }),
-    sidewalkCurb: new THREE.MeshLambertMaterial({ color: 0xb6b2a8 }),
+    outerGround: pbrMat('outerGround', {
+      color: 0x8ea07c, roughness: 0.96, metalness: 0.0,
+      textureName: 'grass', textureOptions: { baseColor: '#7a8a6e', repeatX: 60, repeatY: 60 }
+    }),
+    asphalt: pbrMat('asphalt', {
+      color: 0xffffff, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.22,
+      textureName: 'asphalt', textureOptions: { baseColor: '#5c554f', repeatX: 2.5, repeatY: 2.5 },
+      bumpTextureName: 'asphaltBump', bumpScale: 0.03,
+      roughnessTextureName: 'asphaltRoughness'
+    }),
+    sidewalk: pbrMat('sidewalk', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, envMapIntensity: 0.24,
+      textureName: 'sidewalk', textureOptions: { baseColor: '#e2d7c5', repeatX: 3.0, repeatY: 3.0 },
+      bumpTextureName: 'sidewalkBump', bumpScale: 0.022
+    }),
+    sidewalkCurb: pbrMat('sidewalkCurb', {
+      color: 0xcabfae, roughness: 0.85, metalness: 0.02,
+      textureName: 'concrete', textureOptions: { baseColor: '#c2b6a6', repeatX: 2, repeatY: 2 }
+    }),
+    curbStripeRWY: pbrMat('curbStripeRWY', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02,
+      textureName: 'curbStripe', textureOptions: { variant: 'red', repeatX: 1, repeatY: 1 }
+    }),
+    curbStripeBWY: pbrMat('curbStripeBWY', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02,
+      textureName: 'curbStripe', textureOptions: { variant: 'black', repeatX: 1, repeatY: 1 }
+    }),
     roadLine: new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }),
     yellowLine: new THREE.MeshBasicMaterial({ color: 0xf6c945 }),
-  
+
     // Rumput sintetis Alun-Alun Priangan Baru (hijau terang + variasi pola geometris)
-    grassMain: new THREE.MeshLambertMaterial({ color: 0x2fb344 }),
-    grassLight: new THREE.MeshLambertMaterial({ color: 0x4fd15c }),
-    grassDark: new THREE.MeshLambertMaterial({ color: 0x218c33 }),
-    plazaTile: new THREE.MeshLambertMaterial({ color: 0xdad5ca }),
-  
+    grassMain: pbrMat('grassMain', {
+      color: 0xffffff, roughness: 0.95, metalness: 0.0,
+      textureName: 'grass', textureOptions: { baseColor: '#2fb344', repeatX: 4, repeatY: 3 }
+    }),
+    grassLight: pbrMat('grassLight', {
+      color: 0xffffff, roughness: 0.92, metalness: 0.0,
+      textureName: 'grass', textureOptions: { baseColor: '#4fd15c', repeatX: 2, repeatY: 2, seed: 205 }
+    }),
+    grassDark: pbrMat('grassDark', {
+      color: 0xffffff, roughness: 0.96, metalness: 0.0,
+      textureName: 'grass', textureOptions: { baseColor: '#218c33', repeatX: 2, repeatY: 2, seed: 211 }
+    }),
+    plazaTile: pbrMat('plazaTile', {
+      color: 0xffffff, roughness: 0.84, metalness: 0.04,
+      textureName: 'plazaTile', textureOptions: { baseColor: '#d7d1c4', repeatX: 3, repeatY: 3 }
+    }),
+
     // Bola-bola batu hias trotoar Pusat Kota
-    stoneBall: new THREE.MeshLambertMaterial({ color: 0x8d9299 }),
-    stonePedestal: new THREE.MeshLambertMaterial({ color: 0x62676e }),
-  
-    // Gedung Art Deco Krem / Putih
-    decoCream: new THREE.MeshLambertMaterial({ color: 0xf3ead8, side: THREE.DoubleSide }),
-    decoWhite: new THREE.MeshLambertMaterial({ color: 0xfaf8f2, side: THREE.DoubleSide }),
-    decoIvory: new THREE.MeshLambertMaterial({ color: 0xe6dcc8, side: THREE.DoubleSide }),
-    decoTrim: new THREE.MeshLambertMaterial({ color: 0xc2b6a0, side: THREE.DoubleSide }),
-    decoBase: new THREE.MeshLambertMaterial({ color: 0x9b9284 }),
-    decoWindow: new THREE.MeshLambertMaterial({ color: 0x3b4d5e, emissive: 0x000000, emissiveIntensity: 0 }),
-    carGlass: new THREE.MeshLambertMaterial({ color: 0x1e293b }),
-    decoAwningRed: new THREE.MeshLambertMaterial({ color: 0xb5443a }),
-    decoAwningGreen: new THREE.MeshLambertMaterial({ color: 0x2c6e58 }),
-    decoAwningBlue: new THREE.MeshLambertMaterial({ color: 0x2f5b88 }),
-    mosqueDome: new THREE.MeshLambertMaterial({ color: 0x2f855a }),
-    mosqueGold: new THREE.MeshLambertMaterial({ color: 0xd69e2e }),
-  
+    stoneBall: pbrMat('stoneBall', {
+      color: 0x9aa0a8, roughness: 0.80, metalness: 0.05,
+      textureName: 'concrete', textureOptions: { baseColor: '#8d9299', repeatX: 1, repeatY: 1 }
+    }),
+    stonePedestal: pbrMat('stonePedestal', {
+      color: 0x6b7077, roughness: 0.88, metalness: 0.04,
+      textureName: 'concrete', textureOptions: { baseColor: '#62676e', repeatX: 1, repeatY: 1 }
+    }),
+
+    // Gedung Art Deco & Ruko Smooth Blocky Matte (roughness: 0.85 serasi karakter)
+    decoCream: pbrMat('decoCream', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#f2e8d4', repeatX: 1, repeatY: 1, weathering: 0.14 },
+      bumpTextureName: 'plasterBump', bumpScale: 0.01
+    }),
+    decoWhite: pbrMat('decoWhite', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#f7f4ec', repeatX: 1, repeatY: 1, seed: 309, weathering: 0.12 },
+      bumpTextureName: 'plasterBump', bumpScale: 0.01
+    }),
+    decoIvory: pbrMat('decoIvory', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#e9dcc6', repeatX: 1, repeatY: 1, seed: 317, weathering: 0.10 },
+      bumpTextureName: 'plasterBump', bumpScale: 0.01
+    }),
+    decoTerracotta: pbrMat('decoTerracotta', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#d48266', repeatX: 1, repeatY: 1, seed: 329, weathering: 0.10 },
+      bumpTextureName: 'plasterBump', bumpScale: 0.01
+    }),
+    decoMint: pbrMat('decoMint', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#a8d8c2', repeatX: 1, repeatY: 1, seed: 337, weathering: 0.10 },
+      bumpTextureName: 'plasterBump', bumpScale: 0.01
+    }),
+    decoSeaBlue: pbrMat('decoSeaBlue', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#98c2dc', repeatX: 1, repeatY: 1, seed: 349, weathering: 0.10 },
+      bumpTextureName: 'plasterBump', bumpScale: 0.01
+    }),
+    warmWoodTrim: pbrMat('warmWoodTrim', {
+      color: 0xffffff, roughness: 0.82, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'wood', textureOptions: { baseColor: '#8d5935', repeatX: 2, repeatY: 1 }
+    }),
+    decoTrim: pbrMat('decoTrim', {
+      color: 0xc8bca6, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'concrete', textureOptions: { baseColor: '#c2b6a0', repeatX: 2, repeatY: 1 }
+    }),
+    decoBase: pbrMat('decoBase', {
+      color: 0x8f887d, roughness: 0.85, metalness: 0.02,
+      textureName: 'concrete', textureOptions: { baseColor: '#7d776d', repeatX: 2, repeatY: 1 }
+    }),
+    rukoCeramic: pbrMat('rukoCeramic', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, envMapIntensity: 0.35, side: THREE.DoubleSide,
+      textureName: 'brickRuko', textureOptions: { variant: 'ceramic', baseColor: '#e3d8c5', repeatX: 2, repeatY: 1 },
+      bumpTextureName: 'brickRukoBump', bumpTextureOptions: { variant: 'ceramic', repeatX: 2, repeatY: 1 }, bumpScale: 0.012
+    }),
+    rukoBrick: pbrMat('rukoBrick', {
+      color: 0xffffff, roughness: 0.85, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'brickRuko', textureOptions: { variant: 'brick', baseColor: '#8d4632', repeatX: 2, repeatY: 1 },
+      bumpTextureName: 'brickRukoBump', bumpTextureOptions: { variant: 'brick', repeatX: 2, repeatY: 1 }, bumpScale: 0.018
+    }),
+    acUnitBody: pbrMat('acUnitBody', {
+      color: 0xe6e8eb, roughness: 0.44, metalness: 0.32,
+      textureName: 'metal', textureOptions: { baseColor: '#e2e5e9' }
+    }),
+    acFanGrille: pbrMat('acFanGrille', {
+      color: 0x1e293b, roughness: 0.42, metalness: 0.62
+    }),
+    pipePvc: pbrMat('pipePvc', {
+      color: 0xcbd5e1, roughness: 0.40, metalness: 0.14
+    }),
+    roofLisplang: pbrMat('roofLisplang', {
+      color: 0x3b2a20, roughness: 0.66, metalness: 0.10,
+      textureName: 'wood', textureOptions: { baseColor: '#453125', repeatX: 2, repeatY: 1 }
+    }),
+    planterPot: pbrMat('planterPot', {
+      color: 0x9c4a2d, roughness: 0.86, metalness: 0.02,
+      textureName: 'concrete', textureOptions: { baseColor: '#99472b' }
+    }),
+
+    // Kaca jendela reflektif dengan pantulan langit & glow malam hangat per panel
+    decoWindow: pbrMat('decoWindow', {
+      color: 0xffffff, roughness: 0.14, metalness: 0.58, envMapIntensity: 1.25,
+      emissive: 0x000000, emissiveIntensity: 0,
+      textureName: 'windowGlass',
+      emissiveTextureName: 'windowGlassEmissive'
+    }),
+    carGlass: pbrMat('carGlass', {
+      color: 0x1e293b, roughness: 0.12, metalness: 0.72, envMapIntensity: 1.2
+    }),
+    decoAwningRed: pbrMat('decoAwningRed', {
+      color: 0xb5443a, roughness: 0.80, metalness: 0.05,
+      textureName: 'metal', textureOptions: { baseColor: '#b5443a', corrugated: true }
+    }),
+    decoAwningGreen: pbrMat('decoAwningGreen', {
+      color: 0x2c6e58, roughness: 0.80, metalness: 0.05,
+      textureName: 'metal', textureOptions: { baseColor: '#2c6e58', corrugated: true }
+    }),
+    decoAwningBlue: pbrMat('decoAwningBlue', {
+      color: 0x2f5b88, roughness: 0.80, metalness: 0.05,
+      textureName: 'metal', textureOptions: { baseColor: '#2f5b88', corrugated: true }
+    }),
+    awningRed: pbrMat('awningRed', {
+      color: 0xffffff, roughness: 0.82, metalness: 0.02,
+      textureName: 'stripedAwning', textureOptions: { colorA: '#c2493b', colorB: '#f7eee0', repeatX: 2 }
+    }),
+    awningTerracotta: pbrMat('awningTerracotta', {
+      color: 0xffffff, roughness: 0.82, metalness: 0.02,
+      textureName: 'stripedAwning', textureOptions: { colorA: '#cc673d', colorB: '#faf1e2', repeatX: 2 }
+    }),
+    awningMint: pbrMat('awningMint', {
+      color: 0xffffff, roughness: 0.82, metalness: 0.02,
+      textureName: 'stripedAwning', textureOptions: { colorA: '#3d8f73', colorB: '#f5f2e8', repeatX: 2 }
+    }),
+    awningBlue: pbrMat('awningBlue', {
+      color: 0xffffff, roughness: 0.82, metalness: 0.02,
+      textureName: 'stripedAwning', textureOptions: { colorA: '#3a72a6', colorB: '#f4f6fa', repeatX: 2 }
+    }),
+    mosqueDome: pbrMat('mosqueDome', {
+      color: 0x2b8256, roughness: 0.34, metalness: 0.25, envMapIntensity: 0.9
+    }),
+    mosqueGold: pbrMat('mosqueGold', {
+      color: 0xdca533, roughness: 0.26, metalness: 0.82, envMapIntensity: 1.2
+    }),
+
     // Gerobak Kaki Lima Priangan Baru
-    cartBlue: new THREE.MeshLambertMaterial({ color: 0x1967b2 }),
-    cartYellow: new THREE.MeshLambertMaterial({ color: 0xf5c518 }),
-    cartRoof: new THREE.MeshLambertMaterial({ color: 0xdbe2ea }),
-    cartWood: new THREE.MeshLambertMaterial({ color: 0x8d5b34 }),
-    cartSteel: new THREE.MeshLambertMaterial({ color: 0xa5adb6 }),
-    cartGlass: new THREE.MeshLambertMaterial({ color: 0xa8d5e5, transparent: true, opacity: 0.55 }),
-    wheelDark: new THREE.MeshLambertMaterial({ color: 0x22262b }),
-  
+    cartBlue: pbrMat('cartBlue', { color: 0x1967b2, roughness: 0.45, metalness: 0.20 }),
+    cartYellow: pbrMat('cartYellow', { color: 0xf5c518, roughness: 0.42, metalness: 0.18 }),
+    cartRoof: pbrMat('cartRoof', {
+      color: 0xdbe2ea, roughness: 0.46, metalness: 0.36,
+      textureName: 'metal', textureOptions: { baseColor: '#dbe2ea', corrugated: true }
+    }),
+    cartWood: pbrMat('cartWood', {
+      color: 0xffffff, roughness: 0.74, metalness: 0.02,
+      textureName: 'wood', textureOptions: { baseColor: '#8d5b34' }
+    }),
+    cartSteel: pbrMat('cartSteel', {
+      color: 0xc0c8d2, roughness: 0.28, metalness: 0.82, envMapIntensity: 1.1
+    }),
+    cartGlass: pbrMat('cartGlass', {
+      color: 0xa8d5e5, roughness: 0.10, metalness: 0.35, envMapIntensity: 1.15, transparent: true, opacity: 0.52
+    }),
+    wheelDark: pbrMat('wheelDark', { color: 0x22262b, roughness: 0.88, metalness: 0.05 }),
+
     // Lampu Jalan & Pohon & Bangku
-    poleIron: new THREE.MeshLambertMaterial({ color: 0x23332d }),
+    poleIron: pbrMat('poleIron', { color: 0x20302a, roughness: 0.38, metalness: 0.72, envMapIntensity: 0.9 }),
     lampGlow: new THREE.MeshBasicMaterial({ color: 0xffe89e }),
     streetLampBulb: new THREE.MeshBasicMaterial({ color: 0xdbe2ea }),
-    treeTrunk: new THREE.MeshLambertMaterial({ color: 0x6b4c35 }),
-    treeLeafA: new THREE.MeshLambertMaterial({ color: 0x379237 }),
-    treeLeafB: new THREE.MeshLambertMaterial({ color: 0x4ca64c }),
-    benchWood: new THREE.MeshLambertMaterial({ color: 0x9c6638 }),
-  
+    bulbWarmGlow: new THREE.MeshBasicMaterial({ color: 0xd6cfc2 }),
+    palmBark: pbrMat('palmBark', {
+      color: 0xffffff, roughness: 0.92, metalness: 0.0,
+      textureName: 'palmBark', textureOptions: { baseColor: '#8d6e53', repeatX: 1, repeatY: 3 }
+    }),
+    palmFrond: pbrMat('palmFrond', { color: 0x3b8c42, roughness: 0.78, metalness: 0.0, side: THREE.DoubleSide }),
+    treeTrunk: pbrMat('treeTrunk', {
+      color: 0x7c583a, roughness: 0.85, metalness: 0.02,
+      textureName: 'wood', textureOptions: { baseColor: '#6d4c33', repeatX: 1, repeatY: 2 }
+    }),
+    treeLeafA: pbrMat('treeLeafA', { color: 0x3b8c40, roughness: 0.85, metalness: 0.0 }),
+    treeLeafB: pbrMat('treeLeafB', { color: 0x52a64a, roughness: 0.85, metalness: 0.0 }),
+    treeLeafC: pbrMat('treeLeafC', { color: 0x72be58, roughness: 0.85, metalness: 0.0 }),
+    benchWood: pbrMat('benchWood', {
+      color: 0xffffff, roughness: 0.72, metalness: 0.02,
+      textureName: 'wood', textureOptions: { baseColor: '#9c6638', repeatX: 2, repeatY: 1 }
+    }),
+
     // Awan & Pegunungan Jauh
     cloud: new THREE.MeshLambertMaterial({ color: 0xffffff }),
     mountain: new THREE.MeshLambertMaterial({ color: 0x7698a8 }),
-  
+
     // Mesin ATM & Marker Interaksi Bercahaya
-    atmBody: new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }),
-    atmTrim: new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
+    atmBody: pbrMat('atmBody', { color: 0x1d4ed8, roughness: 0.36, metalness: 0.35 }),
+    atmTrim: pbrMat('atmTrim', { color: 0x94a3b8, roughness: 0.32, metalness: 0.68 }),
     atmScreen: new THREE.MeshBasicMaterial({ color: 0x7dd3fc }),
     markerRingCart: new THREE.MeshBasicMaterial({
       color: 0xfacc15,
@@ -5451,121 +7650,170 @@ function initWorldScene() {
       opacity: 0.22,
       depthWrite: false
     }),
-  
+
     // Bangunan 4 Zona & Kendaraan
-    polresBlue: new THREE.MeshLambertMaterial({ color: 0x1e3a8a, side: THREE.DoubleSide }),
-    emsEmerald: new THREE.MeshLambertMaterial({ color: 0x059669, side: THREE.DoubleSide }),
-    dealerAccent: new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide }),
-    boutiquePink: new THREE.MeshLambertMaterial({ color: 0xbe185d, side: THREE.DoubleSide }),
-    dishubBlue: new THREE.MeshLambertMaterial({ color: 0x1d4ed8, side: THREE.DoubleSide }),
-    bengkelOrange: new THREE.MeshLambertMaterial({ color: 0xd97706, side: THREE.DoubleSide }),
-    warehouseWall: new THREE.MeshLambertMaterial({ color: 0x475569, side: THREE.DoubleSide }),
-    chopShopBrick: new THREE.MeshLambertMaterial({ color: 0x573b2d, side: THREE.DoubleSide }),
-    lakeWater: new THREE.MeshLambertMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.86 }),
-    lakeShore: new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
-    quarryRock: new THREE.MeshLambertMaterial({ color: 0x64748b }),
-    quarryDirt: new THREE.MeshLambertMaterial({ color: 0x856647 }),
+    polresBlue: pbrMat('polresBlue', { color: 0x1e3a8a, roughness: 0.62, metalness: 0.14, side: THREE.DoubleSide }),
+    emsEmerald: pbrMat('emsEmerald', { color: 0x059669, roughness: 0.56, metalness: 0.12, side: THREE.DoubleSide }),
+    dealerAccent: pbrMat('dealerAccent', { color: 0x0284c7, roughness: 0.42, metalness: 0.32, side: THREE.DoubleSide }),
+    boutiquePink: pbrMat('boutiquePink', { color: 0xbe185d, roughness: 0.58, metalness: 0.08, side: THREE.DoubleSide }),
+    dishubBlue: pbrMat('dishubBlue', { color: 0x1d4ed8, roughness: 0.58, metalness: 0.16, side: THREE.DoubleSide }),
+    bengkelOrange: pbrMat('bengkelOrange', {
+      color: 0xffffff, roughness: 0.68, metalness: 0.18, side: THREE.DoubleSide,
+      textureName: 'metal', textureOptions: { baseColor: '#d97706', corrugated: true }
+    }),
+    warehouseWall: pbrMat('warehouseWall', {
+      color: 0xffffff, roughness: 0.72, metalness: 0.26, side: THREE.DoubleSide,
+      textureName: 'metal', textureOptions: { baseColor: '#4c5b6e', corrugated: true }
+    }),
+    chopShopBrick: pbrMat('chopShopBrick', {
+      color: 0xffffff, roughness: 0.90, metalness: 0.02, side: THREE.DoubleSide,
+      textureName: 'brickRuko', textureOptions: { variant: 'brick', baseColor: '#663f31', repeatX: 2, repeatY: 1 },
+      bumpTextureName: 'brickRukoBump', bumpTextureOptions: { variant: 'brick', repeatX: 2, repeatY: 1 }, bumpScale: 0.036
+    }),
+    lakeWater: pbrMat('lakeWater', {
+      color: 0x0ea5e9, roughness: 0.12, metalness: 0.35, envMapIntensity: 1.2, transparent: true, opacity: 0.86
+    }),
+    lakeShore: pbrMat('lakeShore', {
+      color: 0x9fa8b2, roughness: 0.92, metalness: 0.0,
+      textureName: 'concrete', textureOptions: { baseColor: '#94a3b8', repeatX: 4, repeatY: 4 }
+    }),
+    quarryRock: pbrMat('quarryRock', { color: 0x64748b, roughness: 0.94, metalness: 0.04 }),
+    quarryDirt: pbrMat('quarryDirt', { color: 0x705338, roughness: 0.96, metalness: 0.0 }),
     oreGoldGlow: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
     oreCyanGlow: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
-    boxCardboard: new THREE.MeshLambertMaterial({ color: 0xc2935b }),
-    coneOrange: new THREE.MeshLambertMaterial({ color: 0xf97316 }),
-  
-    scooterBody: new THREE.MeshLambertMaterial({ color: 0xdc2626 }),
-    scooterTrim: new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
-    scooterSeat: new THREE.MeshLambertMaterial({ color: 0x1e293b }),
-    scooterChrome: new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }),
+    boxCardboard: pbrMat('boxCardboard', { color: 0xc2935b, roughness: 0.90, metalness: 0.0 }),
+    coneOrange: pbrMat('coneOrange', { color: 0xf97316, roughness: 0.55, metalness: 0.05 }),
+
+    scooterBody: pbrMat('scooterBody', { color: 0xdc2626, roughness: 0.30, metalness: 0.32 }),
+    scooterTrim: pbrMat('scooterTrim', { color: 0xf8fafc, roughness: 0.38, metalness: 0.15 }),
+    scooterSeat: pbrMat('scooterSeat', { color: 0x1e293b, roughness: 0.78, metalness: 0.04 }),
+    scooterChrome: pbrMat('scooterChrome', { color: 0xe2e8f0, roughness: 0.18, metalness: 0.92, envMapIntensity: 1.25 }),
     headlightGlow: new THREE.MeshBasicMaterial({ color: 0xfef9c3 }),
     taillightGlow: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+    vehicleHeadlight: new THREE.MeshBasicMaterial({ color: 0xdbeafe }),
+    vehicleTaillight: new THREE.MeshBasicMaterial({ color: 0x991b1b }),
+    vehicleBeam: new THREE.MeshBasicMaterial({
+      color: 0xfff5cc,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    }),
     houseStatusFree: new THREE.MeshBasicMaterial({ color: 0x22c55e }),
     houseStatusMine: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
     houseStatusOwned: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
-  
-    // Karakter Pemain Low-Poly
-    skin: new THREE.MeshLambertMaterial({ color: 0xf1c29b }),
-    hair: new THREE.MeshLambertMaterial({ color: 0x262322 }),
-    jacket: new THREE.MeshLambertMaterial({ color: 0x1f5f8b }),
-    shirt: new THREE.MeshLambertMaterial({ color: 0xf4f4f5 }),
-    pants: new THREE.MeshLambertMaterial({ color: 0x2d3748 }),
-    shoes: new THREE.MeshLambertMaterial({ color: 0x1a202c }),
-    bag: new THREE.MeshLambertMaterial({ color: 0xc05621 }),
+
+    // Karakter Pemain Proporsional (Material Kain Doff MeshStandardMaterial)
+    skin: new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.64, metalness: 0.02 }),
+    hair: new THREE.MeshStandardMaterial({ color: 0x262322, roughness: 0.72, metalness: 0.04 }),
+    jacket: new THREE.MeshStandardMaterial({ color: 0x1f5f8b, roughness: 0.85, metalness: 0.02 }),
+    shirt: new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.85, metalness: 0.02 }),
+    pants: new THREE.MeshStandardMaterial({ color: 0x2d3748, roughness: 0.85, metalness: 0.02 }),
+    shoes: new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.56, metalness: 0.08 }),
+    bag: new THREE.MeshStandardMaterial({ color: 0xc05621, roughness: 0.78, metalness: 0.04 }),
     shadowBlob: new THREE.MeshBasicMaterial({
       color: 0x0f172a,
       transparent: true,
       opacity: 0.28,
       depthWrite: false
     }),
-  
-    // Interior Walk-In & Furnitur
-    floorTile: new THREE.MeshLambertMaterial({ color: 0xe7e2d8 }),
-    woodFloor: new THREE.MeshLambertMaterial({ color: 0xb7885a }),
-    woodFurniture: new THREE.MeshLambertMaterial({ color: 0x6f4324 }),
-    pillow: new THREE.MeshLambertMaterial({ color: 0xffffff }),
+
+    // Interior Walk-In & Furnitur + Genteng Khas Jawa Barat
+    floorTile: pbrMat('floorTile', {
+      color: 0xffffff, roughness: 0.72, metalness: 0.04,
+      textureName: 'plazaTile', textureOptions: { baseColor: '#e7e2d8', repeatX: 2, repeatY: 2 }
+    }),
+    woodFloor: pbrMat('woodFloor', {
+      color: 0xffffff, roughness: 0.68, metalness: 0.04,
+      textureName: 'wood', textureOptions: { baseColor: '#b7885a', repeatX: 3, repeatY: 3 }
+    }),
+    woodFurniture: pbrMat('woodFurniture', {
+      color: 0xffffff, roughness: 0.70, metalness: 0.02,
+      textureName: 'wood', textureOptions: { baseColor: '#6f4324' }
+    }),
+    pillow: pbrMat('pillow', { color: 0xffffff, roughness: 0.90, metalness: 0.0 }),
     lampWarm: new THREE.MeshBasicMaterial({ color: 0xfef08a }),
-    metalRack: new THREE.MeshLambertMaterial({ color: 0x64748b }),
-    carpetGreen: new THREE.MeshLambertMaterial({ color: 0x15803d }),
-    carpetRed: new THREE.MeshLambertMaterial({ color: 0x991b1b }),
-    roofSlate: new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide }),
-    roofSage: new THREE.MeshLambertMaterial({ color: 0x2f6e58, side: THREE.DoubleSide }),
-    roofOchre: new THREE.MeshLambertMaterial({ color: 0xb45309, side: THREE.DoubleSide }),
-    bedBlanket: new THREE.MeshLambertMaterial({ color: 0x3b82f6 }),
-    bedBlanketGreen: new THREE.MeshLambertMaterial({ color: 0x16a34a }),
-    bedSheet: new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
-    pasarAccent: new THREE.MeshLambertMaterial({ color: 0xea580c }),
-    roofTerracotta: new THREE.MeshLambertMaterial({ color: 0x991b1b, side: THREE.DoubleSide }),
-    yardGrass: new THREE.MeshLambertMaterial({ color: 0x4ade80 }),
-    fenceWhite: new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }),
-  
+    metalRack: pbrMat('metalRack', { color: 0x64748b, roughness: 0.34, metalness: 0.72 }),
+    carpetGreen: pbrMat('carpetGreen', { color: 0x15803d, roughness: 0.94, metalness: 0.0 }),
+    carpetRed: pbrMat('carpetRed', { color: 0x991b1b, roughness: 0.94, metalness: 0.0 }),
+    roofSlate: pbrMat('roofSlate', {
+      color: 0xffffff, roughness: 0.74, metalness: 0.06, side: THREE.DoubleSide,
+      textureName: 'roofTile', textureOptions: { baseColor: '#3f4d60', repeatX: 3, repeatY: 2 },
+      bumpTextureName: 'roofTileBump', bumpTextureOptions: { repeatX: 3, repeatY: 2 }, bumpScale: 0.04
+    }),
+    roofSage: pbrMat('roofSage', {
+      color: 0xffffff, roughness: 0.74, metalness: 0.06, side: THREE.DoubleSide,
+      textureName: 'roofTile', textureOptions: { baseColor: '#2f6e58', repeatX: 3, repeatY: 2, seed: 605 },
+      bumpTextureName: 'roofTileBump', bumpTextureOptions: { repeatX: 3, repeatY: 2 }, bumpScale: 0.04
+    }),
+    roofOchre: pbrMat('roofOchre', {
+      color: 0xffffff, roughness: 0.74, metalness: 0.06, side: THREE.DoubleSide,
+      textureName: 'roofTile', textureOptions: { baseColor: '#b45309', repeatX: 3, repeatY: 2, seed: 613 },
+      bumpTextureName: 'roofTileBump', bumpTextureOptions: { repeatX: 3, repeatY: 2 }, bumpScale: 0.04
+    }),
+    bedBlanket: pbrMat('bedBlanket', { color: 0x3b82f6, roughness: 0.92, metalness: 0.0 }),
+    bedBlanketGreen: pbrMat('bedBlanketGreen', { color: 0x16a34a, roughness: 0.92, metalness: 0.0 }),
+    bedSheet: pbrMat('bedSheet', { color: 0xf8fafc, roughness: 0.92, metalness: 0.0 }),
+    pasarAccent: pbrMat('pasarAccent', {
+      color: 0xffffff, roughness: 0.68, metalness: 0.14,
+      textureName: 'metal', textureOptions: { baseColor: '#ea580c', corrugated: true }
+    }),
+    roofTerracotta: pbrMat('roofTerracotta', {
+      color: 0xffffff, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide,
+      textureName: 'roofTile', textureOptions: { baseColor: '#a63824', repeatX: 3, repeatY: 2, seed: 619 },
+      bumpTextureName: 'roofTileBump', bumpTextureOptions: { repeatX: 3, repeatY: 2 }, bumpScale: 0.045
+    }),
+    yardGrass: pbrMat('yardGrass', {
+      color: 0xffffff, roughness: 0.94, metalness: 0.0,
+      textureName: 'grass', textureOptions: { baseColor: '#4ade80', repeatX: 2, repeatY: 1, seed: 223 }
+    }),
+    fenceWhite: pbrMat('fenceWhite', { color: 0xf1f5f9, roughness: 0.80, metalness: 0.02 }),
+
     // Interior Y=-500 & Landmark Pinggiran
-    interiorWallCream: new THREE.MeshLambertMaterial({ color: 0xf5efe4, side: THREE.DoubleSide }),
-    interiorWallCool: new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }),
-    interiorWallMint: new THREE.MeshLambertMaterial({ color: 0xecfdf5, side: THREE.DoubleSide }),
-    interiorCeiling: new THREE.MeshLambertMaterial({ color: 0xf8fafc, side: THREE.DoubleSide }),
-    sofaFabric: new THREE.MeshLambertMaterial({ color: 0x334155 }),
-    sofaAccent: new THREE.MeshLambertMaterial({ color: 0x0f766e }),
-    doorLeafWood: new THREE.MeshLambertMaterial({ color: 0x7c4a27 }),
-    doorLeafGlass: new THREE.MeshLambertMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.72 }),
-    barrierRed: new THREE.MeshLambertMaterial({ color: 0xdc2626 }),
-    barrierWhite: new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
+    interiorWallCream: pbrMat('interiorWallCream', {
+      color: 0xffffff, roughness: 0.90, metalness: 0.0, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#f5efe4', weathering: 0.10 }
+    }),
+    interiorWallCool: pbrMat('interiorWallCool', {
+      color: 0xffffff, roughness: 0.90, metalness: 0.0, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#e2e8f0', weathering: 0.08 }
+    }),
+    interiorWallMint: pbrMat('interiorWallMint', {
+      color: 0xffffff, roughness: 0.90, metalness: 0.0, side: THREE.DoubleSide,
+      textureName: 'plaster', textureOptions: { baseColor: '#ecfdf5', weathering: 0.08 }
+    }),
+    interiorCeiling: pbrMat('interiorCeiling', { color: 0xf8fafc, roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide }),
+    sofaFabric: pbrMat('sofaFabric', { color: 0x334155, roughness: 0.92, metalness: 0.0 }),
+    sofaAccent: pbrMat('sofaAccent', { color: 0x0f766e, roughness: 0.92, metalness: 0.0 }),
+    doorLeafWood: pbrMat('doorLeafWood', {
+      color: 0xffffff, roughness: 0.66, metalness: 0.04,
+      textureName: 'wood', textureOptions: { baseColor: '#7c4a27' }
+    }),
+    doorLeafGlass: pbrMat('doorLeafGlass', {
+      color: 0x93c5fd, roughness: 0.12, metalness: 0.42, envMapIntensity: 1.2, transparent: true, opacity: 0.72
+    }),
+    barrierRed: pbrMat('barrierRed', { color: 0xdc2626, roughness: 0.60, metalness: 0.05 }),
+    barrierWhite: pbrMat('barrierWhite', { color: 0xf8fafc, roughness: 0.60, metalness: 0.05 }),
     checkerBlack: new THREE.MeshBasicMaterial({ color: 0x111827 }),
     checkerWhite: new THREE.MeshBasicMaterial({ color: 0xf8fafc }),
-    darkSteelVault: new THREE.MeshLambertMaterial({ color: 0x334155 }),
-    curtainBlue: new THREE.MeshLambertMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide }),
-    foliagePot: new THREE.MeshLambertMaterial({ color: 0x7c2d12 }),
+    darkSteelVault: pbrMat('darkSteelVault', { color: 0x334155, roughness: 0.34, metalness: 0.78 }),
+    curtainBlue: pbrMat('curtainBlue', { color: 0x7dd3fc, roughness: 0.88, metalness: 0.0, side: THREE.DoubleSide }),
+    foliagePot: pbrMat('foliagePot', { color: 0x7c2d12, roughness: 0.86, metalness: 0.02 }),
     neonCooler: new THREE.MeshBasicMaterial({ color: 0x67e8f9 }),
-    warmWood: new THREE.MeshLambertMaterial({ color: 0x92400e }),
+    warmWood: pbrMat('warmWood', {
+      color: 0xffffff, roughness: 0.70, metalness: 0.02,
+      textureName: 'wood', textureOptions: { baseColor: '#92400e' }
+    }),
     posScreenGreen: new THREE.MeshBasicMaterial({ color: 0x4ade80 }),
-    brassGold: new THREE.MeshLambertMaterial({ color: 0xd97706 }),
-    cellConcrete: new THREE.MeshLambertMaterial({ color: 0x64748b }),
-    marbleFloor: (() => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#f1ede4';
-      ctx.fillRect(0, 0, 256, 256);
-      for (let ty = 0; ty < 2; ty++) {
-        for (let tx = 0; tx < 2; tx++) {
-          ctx.fillStyle = (tx + ty) % 2 === 0 ? '#f6f3ec' : '#ebe5d8';
-          ctx.fillRect(tx * 128 + 3, ty * 128 + 3, 122, 122);
-          ctx.strokeStyle = 'rgba(180, 168, 148, 0.32)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(tx * 128 + 14, ty * 128 + 26);
-          ctx.quadraticCurveTo(tx * 128 + 64, ty * 128 + 58, tx * 128 + 114, ty * 128 + 94);
-          ctx.stroke();
-        }
-      }
-      ctx.strokeStyle = '#c8bfb0';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(0, 0, 256, 256);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(5, 4);
-      tex.anisotropy = Math.min(4, renderer?.capabilities?.getMaxAnisotropy?.() || 1);
-      return new THREE.MeshLambertMaterial({ map: tex });
-    })()
+    brassGold: pbrMat('brassGold', { color: 0xd9a134, roughness: 0.28, metalness: 0.84, envMapIntensity: 1.15 }),
+    cellConcrete: pbrMat('cellConcrete', {
+      color: 0x707c8c, roughness: 0.90, metalness: 0.04,
+      textureName: 'concrete', textureOptions: { baseColor: '#64748b' }
+    }),
+    marbleFloor: pbrMat('marbleFloor', {
+      color: 0xffffff, roughness: 0.28, metalness: 0.06, envMapIntensity: 0.7,
+      textureName: 'marble', textureOptions: { baseColor: '#f1ede4', repeatX: 5, repeatY: 4 }
+    })
   };
   
   
@@ -5606,13 +7854,20 @@ function initWorldScene() {
   // Geometri shared low-poly untuk seluruh rumah dinamis agar ratusan unit tetap 60 FPS di laptop & HP
   HOUSE_GEO = {
     floor: new THREE.BoxGeometry(8.9, 0.08, 7.3),
+    plinth: new THREE.BoxGeometry(9.26, 0.40, 7.66),
+    lisplang: new THREE.BoxGeometry(9.84, 0.18, 8.24),
     wallBack: new THREE.BoxGeometry(9.0, 3.8, 0.34),
     wallSide: new THREE.BoxGeometry(0.34, 3.8, 6.72),
     wallFrontSeg: new THREE.BoxGeometry(3.5, 3.8, 0.34),
     wallLintel: new THREE.BoxGeometry(2.1, 1.25, 0.34),
     roofSlab: new THREE.BoxGeometry(9.6, 0.28, 8.0),
     roofGable: new THREE.ConeGeometry(6.3, 1.9, 4),
-    win: new THREE.BoxGeometry(1.4, 1.2, 0.12),
+    win: new THREE.BoxGeometry(1.36, 1.18, 0.08),
+    winFrame: new THREE.BoxGeometry(1.56, 1.38, 0.18),
+    winSill: new THREE.BoxGeometry(1.70, 0.12, 0.28),
+    porchAwning: new THREE.BoxGeometry(3.6, 0.16, 1.35),
+    downspout: new THREE.CylinderGeometry(0.055, 0.055, 3.8, 6),
+    acBox: new THREE.BoxGeometry(0.28, 0.48, 0.68),
     porch: new THREE.BoxGeometry(3.6, 0.14, 1.6),
     yard: new THREE.BoxGeometry(12.6, 0.04, 5.6),
     stonePath: new THREE.BoxGeometry(2.4, 0.05, 5.6),
@@ -5647,106 +7902,136 @@ function initWorldScene() {
   DAY_NIGHT_KEYFRAMES = [
     {
       hour: 0.0,
-      sky: new THREE.Color(0x0b1326),
-      fog: new THREE.Color(0x0b1326),
-      hemiSky: new THREE.Color(0x1e293b),
-      hemiGround: new THREE.Color(0x0f172a),
-      hemiInt: 0.36,
-      sun: new THREE.Color(0x7aa2e3),
-      sunInt: 0.24,
-      cloud: new THREE.Color(0x334155)
+      sky: new THREE.Color(0x0b1633),
+      skyTop: new THREE.Color(0x0b1633),
+      skyHorizon: new THREE.Color(0x182b57),
+      skyBottom: new THREE.Color(0x0c1428),
+      fog: new THREE.Color(0x0e1936),
+      hemiSky: new THREE.Color(0x1b2d56),
+      hemiGround: new THREE.Color(0x161b26),
+      hemiInt: 0.48,
+      sun: new THREE.Color(0x8faeff),
+      sunInt: 0.34,
+      cloud: new THREE.Color(0x283a63)
     },
     {
-      hour: 5.0,
-      sky: new THREE.Color(0x192344),
-      fog: new THREE.Color(0x232d52),
-      hemiSky: new THREE.Color(0x475569),
-      hemiGround: new THREE.Color(0x1e293b),
-      hemiInt: 0.42,
-      sun: new THREE.Color(0x93c5fd),
-      sunInt: 0.30,
-      cloud: new THREE.Color(0x64748b)
+      hour: 4.8,
+      sky: new THREE.Color(0x15254d),
+      skyTop: new THREE.Color(0x12224a),
+      skyHorizon: new THREE.Color(0x2e3f6e),
+      skyBottom: new THREE.Color(0x161c2e),
+      fog: new THREE.Color(0x1c2d54),
+      hemiSky: new THREE.Color(0x3a4f7a),
+      hemiGround: new THREE.Color(0x1e2536),
+      hemiInt: 0.50,
+      sun: new THREE.Color(0x9cb9ff),
+      sunInt: 0.38,
+      cloud: new THREE.Color(0x52658d)
     },
     {
       hour: 6.2,
-      sky: new THREE.Color(0xf6ad8a),
-      fog: new THREE.Color(0xf5b89a),
-      hemiSky: new THREE.Color(0xfde68a),
-      hemiGround: new THREE.Color(0x4c5848),
-      hemiInt: 0.64,
-      sun: new THREE.Color(0xffb870),
-      sunInt: 0.72,
-      cloud: new THREE.Color(0xffedd5)
+      sky: new THREE.Color(0xf6b992),
+      skyTop: new THREE.Color(0x5b95cf),
+      skyHorizon: new THREE.Color(0xffc99e),
+      skyBottom: new THREE.Color(0xbfa992),
+      fog: new THREE.Color(0xf3c3a0),
+      hemiSky: new THREE.Color(0xffe7ba),
+      hemiGround: new THREE.Color(0x8f7c66),
+      hemiInt: 0.72,
+      sun: new THREE.Color(0xffd08a),
+      sunInt: 0.88,
+      cloud: new THREE.Color(0xffefdc)
     },
     {
       hour: 8.5,
-      sky: new THREE.Color(0x9ad3f5),
-      fog: new THREE.Color(0x9ad3f5),
-      hemiSky: new THREE.Color(0xeef8ff),
-      hemiGround: new THREE.Color(0x5c6b57),
-      hemiInt: 0.86,
-      sun: new THREE.Color(0xfff4d6),
-      sunInt: 1.15,
+      sky: new THREE.Color(0x8fd0f7),
+      skyTop: new THREE.Color(0x3fa3f2),
+      skyHorizon: new THREE.Color(0xbfe7ff),
+      skyBottom: new THREE.Color(0xcab89d),
+      fog: new THREE.Color(0xb6e0fa),
+      hemiSky: new THREE.Color(0x87ceff),
+      hemiGround: new THREE.Color(0xcab89d),
+      hemiInt: 0.92,
+      sun: new THREE.Color(0xfff2d6),
+      sunInt: 1.32,
       cloud: new THREE.Color(0xffffff)
     },
     {
       hour: 12.5,
-      sky: new THREE.Color(0x7cc7f2),
-      fog: new THREE.Color(0x88cdf4),
-      hemiSky: new THREE.Color(0xf8fcff),
-      hemiGround: new THREE.Color(0x66785f),
-      hemiInt: 0.94,
-      sun: new THREE.Color(0xfffbeb),
-      sunInt: 1.28,
+      sky: new THREE.Color(0x7ac5f4),
+      skyTop: new THREE.Color(0x2f95eb),
+      skyHorizon: new THREE.Color(0xc7ebff),
+      skyBottom: new THREE.Color(0xd2bfa4),
+      fog: new THREE.Color(0xbce3fc),
+      hemiSky: new THREE.Color(0x87ceff),
+      hemiGround: new THREE.Color(0xcab89d),
+      hemiInt: 0.98,
+      sun: new THREE.Color(0xfff2d6),
+      sunInt: 1.48,
       cloud: new THREE.Color(0xffffff)
     },
     {
       hour: 16.5,
-      sky: new THREE.Color(0x98c9e8),
-      fog: new THREE.Color(0xaed0e4),
-      hemiSky: new THREE.Color(0xfef3c7),
-      hemiGround: new THREE.Color(0x5c624e),
-      hemiInt: 0.80,
-      sun: new THREE.Color(0xffe4a0),
-      sunInt: 1.02,
-      cloud: new THREE.Color(0xfef9c3)
+      sky: new THREE.Color(0x95cbe9),
+      skyTop: new THREE.Color(0x4b9bd6),
+      skyHorizon: new THREE.Color(0xf2dcbe),
+      skyBottom: new THREE.Color(0xc2aa8c),
+      fog: new THREE.Color(0xd2dfd8),
+      hemiSky: new THREE.Color(0xdcebff),
+      hemiGround: new THREE.Color(0xb8a388),
+      hemiInt: 0.84,
+      sun: new THREE.Color(0xffdfa1),
+      sunInt: 1.18,
+      cloud: new THREE.Color(0xfff5de)
     },
     {
       hour: 17.85,
-      sky: new THREE.Color(0xf38754),
-      fog: new THREE.Color(0xe97c52),
-      hemiSky: new THREE.Color(0xfda4af),
-      hemiGround: new THREE.Color(0x3f363c),
-      hemiInt: 0.58,
-      sun: new THREE.Color(0xff8c42),
-      sunInt: 0.72,
-      cloud: new THREE.Color(0xfed7aa)
+      sky: new THREE.Color(0xf2905c),
+      skyTop: new THREE.Color(0x3a4d82),
+      skyHorizon: new THREE.Color(0xff9b66),
+      skyBottom: new THREE.Color(0x523e3b),
+      fog: new THREE.Color(0xe6956c),
+      hemiSky: new THREE.Color(0xfab398),
+      hemiGround: new THREE.Color(0x473835),
+      hemiInt: 0.62,
+      sun: new THREE.Color(0xff9a52),
+      sunInt: 0.78,
+      cloud: new THREE.Color(0xffd7b0)
     },
     {
       hour: 19.0,
-      sky: new THREE.Color(0x1f254d),
-      fog: new THREE.Color(0x1c2246),
-      hemiSky: new THREE.Color(0x334155),
-      hemiGround: new THREE.Color(0x0f172a),
-      hemiInt: 0.40,
-      sun: new THREE.Color(0x7aa2e3),
-      sunInt: 0.28,
-      cloud: new THREE.Color(0x475569)
+      sky: new THREE.Color(0x162447),
+      skyTop: new THREE.Color(0x0d1938),
+      skyHorizon: new THREE.Color(0x213563),
+      skyBottom: new THREE.Color(0x121829),
+      fog: new THREE.Color(0x142142),
+      hemiSky: new THREE.Color(0x223663),
+      hemiGround: new THREE.Color(0x181e2c),
+      hemiInt: 0.50,
+      sun: new THREE.Color(0x8faeff),
+      sunInt: 0.36,
+      cloud: new THREE.Color(0x354973)
     },
     {
       hour: 24.0,
-      sky: new THREE.Color(0x0b1326),
-      fog: new THREE.Color(0x0b1326),
-      hemiSky: new THREE.Color(0x1e293b),
-      hemiGround: new THREE.Color(0x0f172a),
-      hemiInt: 0.36,
-      sun: new THREE.Color(0x7aa2e3),
-      sunInt: 0.24,
-      cloud: new THREE.Color(0x334155)
+      sky: new THREE.Color(0x0b1633),
+      skyTop: new THREE.Color(0x0b1633),
+      skyHorizon: new THREE.Color(0x182b57),
+      skyBottom: new THREE.Color(0x0c1428),
+      fog: new THREE.Color(0x0e1936),
+      hemiSky: new THREE.Color(0x1b2d56),
+      hemiGround: new THREE.Color(0x161b26),
+      hemiInt: 0.48,
+      sun: new THREE.Color(0x8faeff),
+      sunInt: 0.34,
+      cloud: new THREE.Color(0x283a63)
     }
   ];
-  
+
   _dnSkyColor = new THREE.Color();
+  _dnSkyTopColor = new THREE.Color();
+  _dnSkyHorizonColor = new THREE.Color();
+  _dnSkyBottomColor = new THREE.Color();
   _dnFogColor = new THREE.Color();
   _dnHemiSky = new THREE.Color();
   _dnHemiGround = new THREE.Color();
@@ -5773,67 +8058,99 @@ function initWorldScene() {
 
   localJacketMat = MAT.jacket.clone();
   
+  const makeCapsule = (r, len, capSeg = 4, radSeg = 8) => (
+    typeof THREE.CapsuleGeometry === 'function'
+      ? new THREE.CapsuleGeometry(r, len, capSeg, radSeg)
+      : new THREE.CylinderGeometry(r, r * 0.96, len + r * 2, radSeg)
+  );
+
   CHAR_GEO = {
-    shadowDisc: new THREE.CircleGeometry(0.42, 12),
-    torso: new THREE.BoxGeometry(0.56, 0.68, 0.32),
-    collar: new THREE.BoxGeometry(0.24, 0.14, 0.34),
-    backpack: new THREE.BoxGeometry(0.38, 0.44, 0.16),
-    // Detail Atasan
-    flanelBandH: new THREE.BoxGeometry(0.57, 0.08, 0.33),
-    flanelBandV: new THREE.BoxGeometry(0.08, 0.68, 0.33),
-    flanelPlacket: new THREE.BoxGeometry(0.06, 0.62, 0.03),
-    hoodBack: new THREE.BoxGeometry(0.44, 0.24, 0.20),
-    hoodPocket: new THREE.BoxGeometry(0.36, 0.20, 0.05),
-    hoodString: new THREE.BoxGeometry(0.03, 0.22, 0.03),
-    jasVShirt: new THREE.BoxGeometry(0.22, 0.44, 0.03),
-    jasTie: new THREE.BoxGeometry(0.07, 0.36, 0.04),
-    jasLapel: new THREE.BoxGeometry(0.09, 0.42, 0.04),
-    jasBtn: new THREE.BoxGeometry(0.04, 0.04, 0.03),
-    ojolStripeH: new THREE.BoxGeometry(0.57, 0.06, 0.335),
-    ojolStripeV: new THREE.BoxGeometry(0.07, 0.64, 0.335),
-    gamisSkirt: new THREE.BoxGeometry(0.58, 0.50, 0.35),
-    gamisDrape: new THREE.BoxGeometry(0.46, 0.36, 0.08),
-    // Kepala, Rambut & Hijab
-    head: new THREE.BoxGeometry(0.4, 0.4, 0.4),
-    eye: new THREE.BoxGeometry(0.06, 0.06, 0.04),
-    hairTop: new THREE.BoxGeometry(0.43, 0.14, 0.43),
-    hairBackShort: new THREE.BoxGeometry(0.42, 0.26, 0.14),
-    hairBackLong: new THREE.BoxGeometry(0.44, 0.60, 0.16),
-    hairSideLong: new THREE.BoxGeometry(0.09, 0.44, 0.12),
-    hijabTop: new THREE.BoxGeometry(0.46, 0.15, 0.46),
-    hijabBack: new THREE.BoxGeometry(0.46, 0.44, 0.16),
-    hijabSide: new THREE.BoxGeometry(0.08, 0.35, 0.44),
-    hijabChin: new THREE.BoxGeometry(0.38, 0.11, 0.36),
-    hijabShawl: new THREE.BoxGeometry(0.56, 0.22, 0.37),
-    // Topi & Helm
-    capCrown: new THREE.BoxGeometry(0.45, 0.15, 0.45),
-    capBrim: new THREE.BoxGeometry(0.42, 0.04, 0.22),
-    beanieRim: new THREE.BoxGeometry(0.46, 0.09, 0.46),
-    beanieCrown: new THREE.BoxGeometry(0.43, 0.16, 0.43),
-    beaniePom: new THREE.BoxGeometry(0.11, 0.10, 0.11),
-    helmetShell: new THREE.BoxGeometry(0.50, 0.46, 0.50),
-    helmetVisor: new THREE.BoxGeometry(0.44, 0.16, 0.06),
-    helmetChin: new THREE.BoxGeometry(0.46, 0.11, 0.12),
-    // Lengan, Kaki, Sabuk & Rok
-    sleeve: new THREE.BoxGeometry(0.18, 0.46, 0.18),
-    hand: new THREE.BoxGeometry(0.15, 0.14, 0.15),
-    leg: new THREE.BoxGeometry(0.22, 0.56, 0.24),
-    legCuff: new THREE.BoxGeometry(0.235, 0.07, 0.255),
-    shoe: new THREE.BoxGeometry(0.23, 0.14, 0.30),
-    waistBelt: new THREE.BoxGeometry(0.56, 0.07, 0.33),
-    beltBuckle: new THREE.BoxGeometry(0.10, 0.06, 0.04),
-    rokMesh: new THREE.BoxGeometry(0.56, 0.56, 0.35),
+    shadowDisc: new THREE.CircleGeometry(0.42, 14),
+    // Pelvis & Torso Smooth Blocky (100% BoxGeometry proporsional)
+    pelvis: new THREE.BoxGeometry(0.42, 0.16, 0.25),
+    jeansFly: new THREE.BoxGeometry(0.014, 0.11, 0.014),
+    jeansPocket: new THREE.BoxGeometry(0.09, 0.014, 0.014),
+    torsoLower: new THREE.BoxGeometry(0.42, 0.24, 0.24),
+    torsoUpper: new THREE.BoxGeometry(0.44, 0.26, 0.25),
+    jacketHem: new THREE.BoxGeometry(0.43, 0.042, 0.245),
+    innerShirtFront: new THREE.BoxGeometry(0.14, 0.26, 0.014),
+    collar: new THREE.BoxGeometry(0.14, 0.045, 0.12),
+    jacketCollar: new THREE.BoxGeometry(0.22, 0.055, 0.045),
+    collarFlap: new THREE.BoxGeometry(0.072, 0.07, 0.03),
+    zipperTrack: new THREE.BoxGeometry(0.016, 0.44, 0.014),
+    zipperPull: new THREE.BoxGeometry(0.024, 0.036, 0.018),
+    pocketWelt: new THREE.BoxGeometry(0.088, 0.018, 0.016),
+    backpack: new THREE.BoxGeometry(0.32, 0.38, 0.14),
+    // Detail Atasan Blocky
+    flanelBandH: new THREE.BoxGeometry(0.452, 0.052, 0.262),
+    flanelBandV: new THREE.BoxGeometry(0.052, 0.46, 0.262),
+    flanelPlacket: new THREE.BoxGeometry(0.044, 0.46, 0.016),
+    hoodBack: new THREE.BoxGeometry(0.28, 0.14, 0.14),
+    hoodPocket: new THREE.BoxGeometry(0.28, 0.13, 0.024),
+    hoodString: new THREE.BoxGeometry(0.014, 0.18, 0.014),
+    jasVShirt: new THREE.BoxGeometry(0.17, 0.34, 0.016),
+    jasTie: new THREE.BoxGeometry(0.05, 0.30, 0.018),
+    jasLapel: new THREE.BoxGeometry(0.068, 0.34, 0.022),
+    jasBtn: new THREE.BoxGeometry(0.026, 0.026, 0.016),
+    ojolStripeH: new THREE.BoxGeometry(0.452, 0.052, 0.262),
+    ojolStripeV: new THREE.BoxGeometry(0.052, 0.46, 0.262),
+    gamisSkirt: new THREE.BoxGeometry(0.46, 0.72, 0.28),
+    gamisDrape: new THREE.BoxGeometry(0.32, 0.30, 0.02),
+    // Leher & Kepala Smooth Blocky (6-material array di BoxGeometry kepala)
+    neck: new THREE.BoxGeometry(0.13, 0.095, 0.12),
+    head: new THREE.BoxGeometry(0.32, 0.32, 0.32),
+    jaw: new THREE.BoxGeometry(0.30, 0.075, 0.29),
+    cheek: new THREE.BoxGeometry(0.042, 0.08, 0.10),
+    ear: new THREE.BoxGeometry(0.036, 0.078, 0.055),
+    // Blok dasar 1x1x1 untuk menyusun 14 gaya rambut Smooth Blocky berlapis
+    hairBlock: new THREE.BoxGeometry(1, 1, 1),
+    // Hijab (disimpan non-aktif)
+    hijabCrown: new THREE.BoxGeometry(0.36, 0.36, 0.36),
+    hijabShawl: new THREE.BoxGeometry(0.46, 0.12, 0.28),
+    // Topi & Helm Blocky
+    capCrown: new THREE.BoxGeometry(0.355, 0.13, 0.355),
+    capBrim: new THREE.BoxGeometry(0.30, 0.026, 0.17),
+    beanieRim: new THREE.BoxGeometry(0.36, 0.075, 0.36),
+    beanieCrown: new THREE.BoxGeometry(0.33, 0.105, 0.33),
+    beaniePom: new THREE.BoxGeometry(0.085, 0.085, 0.085),
+    helmetShell: new THREE.BoxGeometry(0.40, 0.36, 0.40),
+    helmetVisor: new THREE.BoxGeometry(0.34, 0.14, 0.026),
+    helmetChin: new THREE.BoxGeometry(0.36, 0.10, 0.14),
+    // Lengan & Kaki Smooth Blocky Bersendi
+    upperArm: new THREE.BoxGeometry(0.145, 0.265, 0.145),
+    forearm: new THREE.BoxGeometry(0.135, 0.255, 0.135),
+    sleeveCuff: new THREE.BoxGeometry(0.142, 0.034, 0.142),
+    handPalm: new THREE.BoxGeometry(0.122, 0.085, 0.122),
+    thigh: new THREE.BoxGeometry(0.185, 0.40, 0.185),
+    calf: new THREE.BoxGeometry(0.172, 0.39, 0.172),
+    legCuff: new THREE.BoxGeometry(0.184, 0.05, 0.184),
+    // Sepatu Sneakers Blocky
+    shoeSole: new THREE.BoxGeometry(0.188, 0.034, 0.265),
+    shoeUpper: new THREE.BoxGeometry(0.178, 0.068, 0.245),
+    shoeAnkle: new THREE.BoxGeometry(0.176, 0.052, 0.155),
+    shoeLace: new THREE.BoxGeometry(0.095, 0.016, 0.075),
+    waistBelt: new THREE.BoxGeometry(0.432, 0.048, 0.262),
+    beltBuckle: new THREE.BoxGeometry(0.072, 0.042, 0.022),
+    rokMesh: new THREE.BoxGeometry(0.44, 0.68, 0.27),
     // Properti Barang Bawaan Pekerjaan Fisik 3D
     carryBox: new THREE.BoxGeometry(0.46, 0.36, 0.42),
     carryTape: new THREE.BoxGeometry(0.47, 0.06, 0.10),
     carryTray: new THREE.BoxGeometry(0.54, 0.05, 0.38),
     carryCup: new THREE.CylinderGeometry(0.065, 0.05, 0.16, 8),
-    // Aksesori Karakter Ringan (Kacamata & Tas Selempang)
-    glassesFrame: new THREE.BoxGeometry(0.14, 0.09, 0.035),
-    glassesBridge: new THREE.BoxGeometry(0.08, 0.024, 0.03),
-    glassesLens: new THREE.BoxGeometry(0.11, 0.062, 0.02),
-    slingStrap: new THREE.BoxGeometry(0.085, 0.74, 0.34),
-    slingPouch: new THREE.BoxGeometry(0.24, 0.28, 0.14)
+    // 5 Kacamata Blocky
+    glassesFrame: new THREE.BoxGeometry(0.108, 0.068, 0.014),
+    glassesBridge: new THREE.BoxGeometry(0.044, 0.014, 0.014),
+    glassesTemple: new THREE.BoxGeometry(0.012, 0.014, 0.185),
+    glassesLens: new THREE.BoxGeometry(0.088, 0.052, 0.008),
+    glassesSunLens: new THREE.BoxGeometry(0.092, 0.054, 0.010),
+    glassesThinBar: new THREE.BoxGeometry(0.098, 0.010, 0.012),
+    glassesThinSide: new THREE.BoxGeometry(0.010, 0.062, 0.012),
+    glassesHalfBar: new THREE.BoxGeometry(0.104, 0.022, 0.016),
+    glassesRoundBar: new THREE.BoxGeometry(0.076, 0.011, 0.012),
+    glassesRoundSide: new THREE.BoxGeometry(0.011, 0.056, 0.012),
+    glassesRoundLens: new THREE.BoxGeometry(0.074, 0.054, 0.008),
+    slingStrap: new THREE.BoxGeometry(0.068, 0.68, 0.275),
+    slingPouch: new THREE.BoxGeometry(0.18, 0.21, 0.11)
   };
   
   
@@ -6023,6 +8340,10 @@ Object.assign(window.Priangan, {
   updateDayNightCycle,
   teleportToInterior,
   teleportExitInterior,
+  createPlayerCharacter,
   updateCharacterAppearance,
+  applyWorldGraphicsQuality,
   getGroundHeight
 });
+
+window.Priangan.initWorld = initWorldScene;
