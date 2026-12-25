@@ -1506,6 +1506,7 @@ function updateNeeds(delta, isSprintingAndMoving) {
   const nowMs = Date.now();
   if (rpState.cuffedUntil > 0 && nowMs >= rpState.cuffedUntil) {
     rpState.cuffedUntil = 0;
+    rpState.isCuffed = false;
     showToast('Masa borgol telah selesai. Anda bebas bergerak.');
     syncLocalPlayer(performance.now(), true);
   }
@@ -2467,6 +2468,30 @@ function animate() {
       setInteriorVisualEnvironment(isUndergroundNow, pxCull);
     }
     updateDayNightCycle(false, isUndergroundNow);
+
+    if (window.PrianganAudio && typeof window.PrianganAudio.update === 'function') {
+      const isCuffedNowAudio = Number(rpState.cuffedUntil || 0) > Date.now();
+      window.PrianganAudio.update({
+        delta,
+        elapsed,
+        isEntered: Boolean(hasEnteredGame),
+        isUnderground: isUndergroundNow,
+        isMoving: Boolean(isMovingNow),
+        isSprinting: Boolean(isSprintingNow),
+        isGrounded: Boolean(isGrounded),
+        isDriving: Boolean(isDriving),
+        speedAbs: Math.abs(typeof scooterSpeed === 'number' ? scooterSpeed : 0),
+        vehicleType: scooter?.vehicleType || rpState.vehicleType || 'motor',
+        driverPose: scooter?.driverPose || 'motor',
+        isBraking: Boolean(typeof _isLocalBraking !== 'undefined' && _isLocalBraking),
+        isSitting: typeof localEmotePose !== 'undefined' && localEmotePose === 'sit',
+        isDowned: Boolean(rpState.isDowned),
+        isCuffed: isCuffedNowAudio,
+        isFlyMode: Boolean(typeof isFlyMode !== 'undefined' && isFlyMode),
+        activeModal: Boolean(activeModal),
+        isChatOpen: Boolean(isChatOpen)
+      });
+    }
 
     if (isUndergroundNow) {
       for (let i = 0; i < houseOwnerLabelPool.length; i++) {

@@ -948,6 +948,9 @@ function toggleLocalHeadlights() {
 }
 
 function playVehicleHorn() {
+  if (window.PrianganAudio && typeof window.PrianganAudio.playHorn === 'function') {
+    return window.PrianganAudio.playHorn(scooter?.vehicleType, scooter?.driverPose);
+  }
   const nowMs = Date.now();
   if (nowMs - _lastHornMs < 280) return false;
   _lastHornMs = nowMs;
@@ -1389,7 +1392,11 @@ function toggleVehicleLock() {
   saveRpState(true);
   if (!rpState.vehicleStored) syncVehicleNodeToFirebase(true);
   if (typeof syncLocalPlayer === 'function') syncLocalPlayer(performance.now(), true);
-  if (typeof playSfxChime === 'function') playSfxChime('click');
+  if (window.PrianganAudio && typeof window.PrianganAudio.playVehicleLockSfx === 'function') {
+    window.PrianganAudio.playVehicleLockSfx(Boolean(rpState.vehicleLocked));
+  } else if (typeof playSfxChime === 'function') {
+    playSfxChime('click');
+  }
   const activeVeh = getActiveVehicleMeta();
   showToast(
     rpState.vehicleLocked
@@ -1411,6 +1418,9 @@ function storePersonalVehicle(options = {}) {
     return false;
   }
   if (isDriving) toggleScooterMount();
+  if (window.PrianganAudio && typeof window.PrianganAudio.stopVehicleEngineAudio === 'function') {
+    window.PrianganAudio.stopVehicleEngineAudio(true);
+  }
   rpState.vehicleStored = true;
   if (scooter && scooter.root) scooter.root.visible = false;
   saveRpState(!force);
@@ -1665,6 +1675,9 @@ function toggleScooterMount() {
     player.shadowDisc.visible = true;
     if (vehicleBadgeEl) vehicleBadgeEl.classList.remove('is-visible', 'is-warn', 'is-crit');
     applyDrivingBodyState(false);
+    if (window.PrianganAudio && typeof window.PrianganAudio.stopVehicleEngineAudio === 'function') {
+      window.PrianganAudio.stopVehicleEngineAudio(true);
+    }
     updateCharacterCarryProp(player, rpState.carryProp, false);
     showToast(`Turun dari ${activeVeh.name} (${vehTypeLabel}).`);
     syncVehicleNodeToFirebase(true);

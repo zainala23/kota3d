@@ -56,21 +56,35 @@ const DEFAULT_GAME_SETTINGS = {
   showFps: false,
   showNametags: true,
   ambientAudio: true,
+  audioMuted: false,
+  sfxVolume: 0.7,
+  ambientVolume: 0.45,
   sensitivity: 1.0,
   touchMode: 'auto',
   cameraPos: 'normal'
 };
+
+function clampAudioVolSetting(val, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(1, Math.max(0, n));
+}
 
 function loadGameSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_GAME_SETTINGS };
     const parsed = JSON.parse(raw);
+    const legacyAmb = parsed?.ambientAudio === undefined ? true : Boolean(parsed.ambientAudio);
+    const ambVol = clampAudioVolSetting(parsed?.ambientVolume, legacyAmb ? DEFAULT_GAME_SETTINGS.ambientVolume : 0);
     return {
       quality: QUALITY_PRESETS[parsed?.quality] ? parsed.quality : 'medium',
       showFps: Boolean(parsed?.showFps),
       showNametags: parsed?.showNametags === undefined ? true : Boolean(parsed.showNametags),
-      ambientAudio: parsed?.ambientAudio === undefined ? true : Boolean(parsed.ambientAudio),
+      ambientAudio: ambVol > 0.001,
+      audioMuted: Boolean(parsed?.audioMuted),
+      sfxVolume: clampAudioVolSetting(parsed?.sfxVolume, DEFAULT_GAME_SETTINGS.sfxVolume),
+      ambientVolume: ambVol,
       sensitivity: Math.min(2.5, Math.max(0.2, Number(parsed?.sensitivity) || 1.0)),
       touchMode: ['auto', 'on', 'off'].includes(parsed?.touchMode) ? parsed.touchMode : 'auto',
       cameraPos: parsed?.cameraPos === 'far' ? 'far' : 'normal'

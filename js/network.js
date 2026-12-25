@@ -589,6 +589,7 @@ const DEFAULT_RP_STATE = {
   carryProp: 'none',
   isDowned: false,
   cuffedUntil: 0,
+  isCuffed: false,
   playerName: 'Asep Sunandar',
   shirtColor: '#1e3a8a',
   skinColor: '#ecc19e',
@@ -1285,6 +1286,7 @@ function loadRpState() {
       carryProp: 'none',
       isDowned: false,
       cuffedUntil: 0,
+      isCuffed: false,
       playerName: savedName,
       shirtColor: savedTopColor,
       skinColor: savedSkinColor,
@@ -1965,6 +1967,8 @@ function saveRpState(syncDbNow = true) {
       streetRep: Math.max(0, Math.round(Number(rpState.streetRep || 0))),
       paguyubanId: rpState.paguyubanId || '',
       paguyubanName: rpState.paguyubanName || '',
+      cuffedUntil: 0,
+      isCuffed: false,
       houseStash: rpState.houseStash,
       inventory: rpState.inventory
     }));
@@ -2634,6 +2638,9 @@ function executeMoneyTransaction(opts = {}) {
           return { ok: false, reason: 'insufficient_funds', balance: rpState[account] };
         }
         const committedVal = applyCommittedBalanceLocal(account, Number(txRes.snapshot.val()));
+        if (window.PrianganAudio && typeof window.PrianganAudio.playCashSfx === 'function' && opts.silentSfx !== true && !String(opts.reason || '').endsWith('_debit')) {
+          window.PrianganAudio.playCashSfx();
+        }
         if (typeof opts.onCommitted === 'function') opts.onCommitted(committedVal);
         return { ok: true, balance: committedVal, delta, atomic: true };
       }
@@ -2646,6 +2653,9 @@ function executeMoneyTransaction(opts = {}) {
         return { ok: false, reason: 'insufficient_funds', balance: currLocal };
       }
       const committedLocal = applyCommittedBalanceLocal(account, allowNegative ? nextLocal : Math.max(0, nextLocal));
+      if (window.PrianganAudio && typeof window.PrianganAudio.playCashSfx === 'function' && opts.silentSfx !== true && !String(opts.reason || '').endsWith('_debit')) {
+        window.PrianganAudio.playCashSfx();
+      }
       if (typeof opts.onCommitted === 'function') opts.onCommitted(committedLocal);
       return { ok: true, balance: committedLocal, delta, atomic: false };
     } catch (err) {
@@ -4842,7 +4852,8 @@ function buildLocalSyncPayload() {
     carryProp: rpState.carryProp || 'none',
     hp: Math.round(rpState.hp),
     isDowned: Boolean(rpState.isDowned),
-    cuffedUntil: Number(rpState.cuffedUntil || 0),
+    cuffedUntil: Number(rpState.cuffedUntil || 0) > Date.now() ? Number(rpState.cuffedUntil || 0) : 0,
+    isCuffed: Number(rpState.cuffedUntil || 0) > Date.now(),
     rpEmoteText: emoteActive ? localRpEmoteText : '',
     rpEmoteUntil: emoteActive ? localRpEmoteUntil : 0,
     voiceActive: Boolean(localVoiceEnabled),
@@ -4897,6 +4908,7 @@ function syncLocalPlayer(nowMs, force = false) {
       next.hp !== lastSyncedPayload.hp ||
       next.isDowned !== lastSyncedPayload.isDowned ||
       next.cuffedUntil !== lastSyncedPayload.cuffedUntil ||
+      next.isCuffed !== lastSyncedPayload.isCuffed ||
       next.voiceActive !== lastSyncedPayload.voiceActive ||
       next.voiceReady !== lastSyncedPayload.voiceReady ||
       next.isSpeaking !== lastSyncedPayload.isSpeaking ||
@@ -5160,12 +5172,104 @@ function attachActionsListenerForCurrentUid(onErr) {
       updateRpHud(true);
       showToast(`Anda menerima Tilang ${formatRupiah(fineAmt)} (${paidFrom}) oleh ${act.by || 'Petugas Keamanan'}.`, true);
     } else if (act.type === 'cuff') {
+      // Cegah replay aksi borgol lama yang tersangkut di Firebase saat pemain baru login
+      const actionCreatedAt = Number(act.createdAt || 0);
       const dur = THREE.MathUtils.clamp(Math.round(Number(act.durationMs || 30000)), 5000, 60000);
+      const isStaleAction = !actionCreatedAt || actionCreatedAt < (sessionEnteredAt - 3000) || (Date.now() - actionCreatedAt) > dur;
+      if (isStaleAction) {
+        return;
+      }
       rpState.cuffedUntil = Date.now() + dur;
+      rpState.isCuffed = true;
       if (isDriving) toggleScooterMount();
       updateRpHud(true);
       syncLocalPlayer(performance.now(), true);
       showToast(`Anda diborgol selama ${Math.round(dur / 1000)} detik oleh ${act.by || 'Petugas Keamanan'}!`, true);
+    } else if (act.type === 'uncuff' || act.type === 'reset_status') {
+      rpState.cuffedUntil = 0;
+      rpState.isCuffed = false;
+      if (act.type === 'reset_status') {
+        rpState.hp = 100;
+        rpState.hunger = 100;
+        rpState.thirst = 100;
+        rpState.stamina = 100;
+        rpState.isDowned = false;
+        downedElapsedSec = 0;
+      }
+      if (myPlayerId && fbApi && fbDb) {
+        const cleanPlayerPatch = {
+          cuffedUntil: 0,
+          isCuffed: false,
+          cuffed: null,
+          handcuffed: null,
+          isArrested: null,
+          jailed: null,
+          jailUntil: null,
+          ...(act.type === 'reset_status' ? { isDowned: false, hp: 100 } : {}),
+          updatedAt: Date.now()
+        };
+        fbApi.update(fbApi.ref(fbDb, `players/${myPlayerId}`), cleanPlayerPatch).catch(() => {});
+        fbApi.update(fbApi.ref(fbDb, `users/${myPlayerId}`), {
+          cuffedUntil: 0,
+          isCuffed: false,
+          cuffed: null,
+          handcuffed: null,
+          isArrested: null,
+          jailed: null,
+          jailUntil: null
+        }).catch(() => {});
+      }
+      saveRpState(false);
+      updateRpHud(true);
+      syncLocalPlayer(performance.now(), true);
+      showToast(act.type === 'reset_status'
+        ? `Status Anda di-reset penuh & borgol dilepas oleh ${act.by || 'Admin'}!`
+        : `Borgol Anda telah dilepas oleh ${act.by || 'Petugas / Admin'}!`);
+    } else if (act.type === 'admin_unstuck') {
+      if (isDriving && typeof toggleScooterMount === 'function') toggleScooterMount();
+      const safePos = { ...DEFAULT_SPAWN_POS };
+      rpState.lastPos = { ...safePos };
+      _lastSyncedLastPos = { ...safePos };
+      if (typeof player !== 'undefined' && player && player.root) {
+        player.root.position.set(safePos.x, safePos.y, safePos.z);
+        player.root.rotation.y = safePos.rotY;
+        if (typeof currentFacing !== 'undefined') currentFacing = safePos.rotY;
+        if (typeof cameraYaw !== 'undefined') cameraYaw = safePos.rotY + Math.PI;
+        if (typeof velocityY !== 'undefined') velocityY = 0;
+        if (typeof isGrounded !== 'undefined') isGrounded = true;
+        if (typeof currentInterior !== 'undefined') currentInterior = null;
+        if (typeof _lookAtPos !== 'undefined' && _lookAtPos && typeof _lookAtPos.set === 'function') {
+          _lookAtPos.set(safePos.x, safePos.y + 1.35, safePos.z);
+        }
+      }
+      if (myPlayerId) saveLastPosBackup(myPlayerId, safePos);
+      if (typeof updateInteriorExitHudButton === 'function') updateInteriorExitHudButton();
+      saveRpState(false);
+      syncLastPosToFirebase(true);
+      syncLocalPlayer(performance.now(), true);
+      showToast(`Posisi Anda di-reset ke Alun-Alun oleh ${act.by || 'Admin'}!`);
+    } else if (act.type === 'admin_heal') {
+      rpState.hp = 100;
+      rpState.hunger = 100;
+      rpState.thirst = 100;
+      rpState.stamina = 100;
+      rpState.isDowned = false;
+      downedElapsedSec = 0;
+      saveRpState(false);
+      updateRpHud(true);
+      syncLocalPlayer(performance.now(), true);
+      showToast(`Kondisi Anda dipulihkan ke 100% oleh ${act.by || 'Admin'}!`);
+    } else if (act.type === 'admin_store_vehicle') {
+      if (typeof storePersonalVehicle === 'function') {
+        storePersonalVehicle({ force: true, silent: true });
+      } else {
+        if (isDriving && typeof toggleScooterMount === 'function') toggleScooterMount();
+        rpState.vehicleStored = true;
+        if (scooter && scooter.root) scooter.root.visible = false;
+        saveRpState(false);
+      }
+      syncLocalPlayer(performance.now(), true);
+      showToast(`Kendaraan aktif Anda dikembalikan ke Garasi Kota oleh ${act.by || 'Admin'}.`);
     } else if (act.type === 'repair_vehicle') {
       rpState.scooterCondition = 100;
       saveRpState();
@@ -6646,6 +6750,28 @@ function finishGameEntry() {
   pointerHintEl.classList.toggle('is-hidden', isMobileTouchMode || isPointerLocked);
   applyAdminUiState();
   onlinePlayersMap.set(myPlayerId, buildLocalSyncPayload());
+  // Pastikan status borgol bersih di Firebase setiap pemain baru masuk game
+  if (fbApi && fbDb && myPlayerId) {
+    fbApi.update(fbApi.ref(fbDb, `players/${myPlayerId}`), {
+      cuffedUntil: 0,
+      isCuffed: false,
+      cuffed: null,
+      handcuffed: null,
+      isArrested: null,
+      jailed: null,
+      jailUntil: null,
+      updatedAt: Date.now()
+    }).catch(() => {});
+    fbApi.update(fbApi.ref(fbDb, `users/${myPlayerId}`), {
+      cuffedUntil: 0,
+      isCuffed: false,
+      cuffed: null,
+      handcuffed: null,
+      isArrested: null,
+      jailed: null,
+      jailUntil: null
+    }).catch(() => {});
+  }
   refreshPlayerListUI();
   updateNetworkBadge();
   updateDayNightCycle(true, player.root.position.y < -100);
@@ -7059,6 +7185,12 @@ async function applyLoadedUserProfile(uid, data, user, adminFlag, orgsSnapVal = 
   rpState.carryProp = 'none';
   rpState.isDowned = false;
   rpState.cuffedUntil = 0;
+  rpState.isCuffed = false;
+  delete rpState.cuffed;
+  delete rpState.handcuffed;
+  delete rpState.isArrested;
+  delete rpState.jailed;
+  delete rpState.jailUntil;
   dutySalaryElapsedMs = 0;
   downedElapsedSec = 0;
   activeAction = null;
@@ -7347,6 +7479,7 @@ async function handleLogout(keepLoginStepMsg = '') {
     rpState.carryProp = 'none';
     rpState.isDowned = false;
     rpState.cuffedUntil = 0;
+    rpState.isCuffed = false;
     dutySalaryElapsedMs = 0;
     downedElapsedSec = 0;
     activeAction = null;
@@ -9289,6 +9422,517 @@ function adminApplyCharacterToPlayer(targetUid, payload) {
   return true;
 }
 
+function clearPlayerCuffStatusInFirebase(targetUid, opts = {}) {
+  const uid = String(targetUid || '').trim();
+  if (!uid || !fbApi || !fbDb) return Promise.resolve(false);
+  const fullReset = Boolean(opts.fullReset);
+  const byLabel = String(opts.by || (isAdmin ? `Admin (${rpState.playerName || 'Admin'})` : `${rpState.rankTitle || 'Petugas'} (${rpState.playerName || 'Petugas'})`));
+  const nowTs = Date.now();
+  const playerPatch = {
+    cuffedUntil: 0,
+    isCuffed: false,
+    cuffed: null,
+    handcuffed: null,
+    isArrested: null,
+    jailed: null,
+    jailUntil: null,
+    ...(fullReset ? { isDowned: false, hp: 100 } : {}),
+    updatedAt: nowTs
+  };
+  const userPatch = {
+    cuffedUntil: 0,
+    isCuffed: false,
+    cuffed: null,
+    handcuffed: null,
+    isArrested: null,
+    jailed: null,
+    jailUntil: null,
+    ...(fullReset ? { hp: 100, hunger: 100, thirst: 100, stamina: 100 } : {})
+  };
+
+  if (uid === myPlayerId) {
+    rpState.cuffedUntil = 0;
+    rpState.isCuffed = false;
+    delete rpState.cuffed;
+    delete rpState.handcuffed;
+    delete rpState.isArrested;
+    delete rpState.jailed;
+    delete rpState.jailUntil;
+    if (fullReset) {
+      rpState.hp = 100;
+      rpState.hunger = 100;
+      rpState.thirst = 100;
+      rpState.stamina = 100;
+      rpState.isDowned = false;
+      downedElapsedSec = 0;
+    }
+    saveRpState(false);
+    updateRpHud(true);
+    syncLocalPlayer(performance.now(), true);
+  } else {
+    const prevOnline = onlinePlayersMap.get(uid);
+    if (prevOnline) {
+      const cleaned = {
+        ...prevOnline,
+        cuffedUntil: 0,
+        isCuffed: false
+      };
+      delete cleaned.cuffed;
+      delete cleaned.handcuffed;
+      delete cleaned.isArrested;
+      delete cleaned.jailed;
+      delete cleaned.jailUntil;
+      if (fullReset) {
+        cleaned.isDowned = false;
+        cleaned.hp = 100;
+      }
+      onlinePlayersMap.set(uid, cleaned);
+    }
+    const rpEntry = remotePlayers.get(uid);
+    if (rpEntry) {
+      rpEntry.cuffedUntil = 0;
+      if (fullReset) {
+        rpEntry.isDowned = false;
+        rpEntry.hp = 100;
+      }
+      if (rpEntry.lastData) {
+        rpEntry.lastData.cuffedUntil = 0;
+        rpEntry.lastData.isCuffed = false;
+      }
+      rpEntry.renderedTag = '';
+    }
+  }
+
+  // Hapus antrean aksi 'cuff' lama agar tidak ter-replay lagi saat target login ulang
+  const cleanActionsPromise = fbApi.get(fbApi.ref(fbDb, `admin_actions/${uid}`))
+    .then((snap) => {
+      if (!snap || !snap.exists()) return;
+      const removals = [];
+      snap.forEach((child) => {
+        const val = child.val();
+        if (val && val.type === 'cuff') {
+          removals.push(fbApi.remove(child.ref).catch(() => {}));
+        }
+      });
+      return Promise.all(removals);
+    })
+    .catch(() => {});
+
+  return Promise.all([
+    cleanActionsPromise,
+    fbApi.update(fbApi.ref(fbDb, `players/${uid}`), playerPatch).catch(() => {}),
+    fbApi.update(fbApi.ref(fbDb, `users/${uid}`), userPatch).catch(() => {})
+  ]).then(() => {
+    if (uid !== myPlayerId) {
+      return fbApi.push(fbApi.ref(fbDb, `admin_actions/${uid}`), {
+        type: fullReset ? 'reset_status' : 'uncuff',
+        by: byLabel,
+        createdAt: Date.now()
+      }).catch(() => {});
+    }
+    return null;
+  }).then(() => true).catch(() => false);
+}
+
+function adminUncuffOrResetPlayer(targetUid, opts = {}) {
+  if (!isAdmin) return Promise.resolve(false);
+  const uid = String(targetUid || myPlayerId || '').trim();
+  if (!uid) return Promise.resolve(false);
+  return clearPlayerCuffStatusInFirebase(uid, {
+    fullReset: opts.fullReset !== false,
+    by: `Admin (${rpState.playerName || 'Admin'})`
+  });
+}
+
+const adminUsersDirectoryCache = new Map();
+let _adminUsersDirFetchInFlight = null;
+
+function fetchAdminUsersDirectory(force = false) {
+  if (!isAdmin || !fbApi || !fbDb) return Promise.resolve([]);
+  if (!force && _adminUsersDirFetchInFlight) return _adminUsersDirFetchInFlight;
+  _adminUsersDirFetchInFlight = fbApi.get(fbApi.ref(fbDb, 'users'))
+    .then((snap) => {
+      adminUsersDirectoryCache.clear();
+      if (snap && snap.exists()) {
+        snap.forEach((child) => {
+          const uid = child.key;
+          const v = child.val();
+          if (!uid || !v || typeof v !== 'object') return;
+          adminUsersDirectoryCache.set(uid, {
+            id: uid,
+            name: String(v.name || 'Warga').slice(0, 32),
+            orgId: v.orgId || 'warga',
+            rankLevel: Number(v.rankLevel || 0),
+            rankTitle: v.rankTitle || 'Warga',
+            job: v.job || 'Warga Sipil',
+            cuffedUntil: Number(v.cuffedUntil || 0),
+            isCuffed: Boolean(v.isCuffed || v.cuffed || v.handcuffed || v.isArrested || v.jailed),
+            vehicleStored: Boolean(v.vehicleStored !== false),
+            hp: Number(v.hp ?? 100),
+            lastPos: sanitizeLastPos(v.lastPos)
+          });
+        });
+      }
+      return Array.from(adminUsersDirectoryCache.values());
+    })
+    .catch(() => [])
+    .finally(() => {
+      _adminUsersDirFetchInFlight = null;
+    });
+  return _adminUsersDirFetchInFlight;
+}
+
+function getAdminPlayerLabel(targetUid) {
+  const uid = String(targetUid || '').trim();
+  if (!uid) return 'Pemain';
+  if (uid === myPlayerId) return rpState.playerName || 'Admin';
+  const online = onlinePlayersMap.get(uid);
+  if (online && online.name) return String(online.name);
+  const cached = adminUsersDirectoryCache.get(uid);
+  if (cached && cached.name) return String(cached.name);
+  return uid.slice(0, 10);
+}
+
+function adminUncuffPlayer(targetUid) {
+  if (!isAdmin) return Promise.resolve(false);
+  const uid = String(targetUid || myPlayerId || '').trim();
+  if (!uid) return Promise.resolve(false);
+  const cached = adminUsersDirectoryCache.get(uid);
+  if (cached) {
+    cached.cuffedUntil = 0;
+    cached.isCuffed = false;
+  }
+  return clearPlayerCuffStatusInFirebase(uid, {
+    fullReset: false,
+    by: `Admin (${rpState.playerName || 'Admin'})`
+  });
+}
+
+function adminResetPlayerPosition(targetUid) {
+  if (!isAdmin || !fbApi || !fbDb) return Promise.resolve(false);
+  const uid = String(targetUid || myPlayerId || '').trim();
+  if (!uid) return Promise.resolve(false);
+  const safePos = { ...DEFAULT_SPAWN_POS };
+  const byLabel = `Admin (${rpState.playerName || 'Admin'})`;
+
+  if (uid === myPlayerId) {
+    if (isDriving && typeof toggleScooterMount === 'function') toggleScooterMount();
+    rpState.lastPos = { ...safePos };
+    _lastSyncedLastPos = { ...safePos };
+    if (typeof player !== 'undefined' && player && player.root) {
+      player.root.position.set(safePos.x, safePos.y, safePos.z);
+      player.root.rotation.y = safePos.rotY;
+      if (typeof currentFacing !== 'undefined') currentFacing = safePos.rotY;
+      if (typeof cameraYaw !== 'undefined') cameraYaw = safePos.rotY + Math.PI;
+      if (typeof velocityY !== 'undefined') velocityY = 0;
+      if (typeof isGrounded !== 'undefined') isGrounded = true;
+      if (typeof currentInterior !== 'undefined') currentInterior = null;
+      if (typeof _lookAtPos !== 'undefined' && _lookAtPos && typeof _lookAtPos.set === 'function') {
+        _lookAtPos.set(safePos.x, safePos.y + 1.35, safePos.z);
+      }
+    }
+    saveLastPosBackup(uid, safePos);
+    if (typeof updateInteriorExitHudButton === 'function') updateInteriorExitHudButton();
+    saveRpState(false);
+    syncLocalPlayer(performance.now(), true);
+    return fbApi.update(fbApi.ref(fbDb, `users/${uid}`), { lastPos: safePos })
+      .then(() => true)
+      .catch(() => false);
+  }
+
+  const cached = adminUsersDirectoryCache.get(uid);
+  if (cached) cached.lastPos = { ...safePos };
+  const online = onlinePlayersMap.get(uid);
+  const tasks = [
+    fbApi.update(fbApi.ref(fbDb, `users/${uid}`), { lastPos: safePos })
+  ];
+  if (online) {
+    onlinePlayersMap.set(uid, {
+      ...online,
+      x: safePos.x,
+      y: safePos.y,
+      z: safePos.z,
+      rotY: safePos.rotY,
+      interiorKey: '',
+      isDriving: false
+    });
+    tasks.push(fbApi.update(fbApi.ref(fbDb, `players/${uid}`), {
+      x: safePos.x,
+      y: safePos.y,
+      z: safePos.z,
+      rotY: safePos.rotY,
+      interiorKey: '',
+      isDriving: false,
+      updatedAt: Date.now()
+    }).catch(() => {}));
+    tasks.push(fbApi.push(fbApi.ref(fbDb, `admin_actions/${uid}`), {
+      type: 'admin_unstuck',
+      by: byLabel,
+      createdAt: Date.now()
+    }).catch(() => {}));
+  }
+  return Promise.all(tasks).then(() => true).catch(() => false);
+}
+
+function adminHealRevivePlayer(targetUid) {
+  if (!isAdmin || !fbApi || !fbDb) return Promise.resolve(false);
+  const uid = String(targetUid || myPlayerId || '').trim();
+  if (!uid) return Promise.resolve(false);
+  const byLabel = `Admin (${rpState.playerName || 'Admin'})`;
+
+  if (uid === myPlayerId) {
+    rpState.hp = 100;
+    rpState.hunger = 100;
+    rpState.thirst = 100;
+    rpState.stamina = 100;
+    rpState.isDowned = false;
+    downedElapsedSec = 0;
+    saveRpState(false);
+    updateRpHud(true);
+    syncLocalPlayer(performance.now(), true);
+  } else {
+    const cached = adminUsersDirectoryCache.get(uid);
+    if (cached) cached.hp = 100;
+    const online = onlinePlayersMap.get(uid);
+    if (online) {
+      onlinePlayersMap.set(uid, { ...online, hp: 100, isDowned: false });
+    }
+    const rpEntry = remotePlayers.get(uid);
+    if (rpEntry) {
+      rpEntry.hp = 100;
+      rpEntry.isDowned = false;
+      if (rpEntry.lastData) {
+        rpEntry.lastData.hp = 100;
+        rpEntry.lastData.isDowned = false;
+      }
+      rpEntry.renderedTag = '';
+    }
+  }
+
+  const tasks = [
+    fbApi.update(fbApi.ref(fbDb, `users/${uid}`), {
+      hp: 100,
+      hunger: 100,
+      thirst: 100,
+      stamina: 100,
+      isDowned: false
+    })
+  ];
+  if (uid !== myPlayerId && onlinePlayersMap.has(uid)) {
+    tasks.push(fbApi.update(fbApi.ref(fbDb, `players/${uid}`), {
+      hp: 100,
+      isDowned: false,
+      updatedAt: Date.now()
+    }).catch(() => {}));
+    tasks.push(fbApi.push(fbApi.ref(fbDb, `admin_actions/${uid}`), {
+      type: 'admin_heal',
+      by: byLabel,
+      createdAt: Date.now()
+    }).catch(() => {}));
+  }
+  return Promise.all(tasks).then(() => true).catch(() => false);
+}
+
+async function adminResetAllCuffsGlobal() {
+  if (!isAdmin || !fbApi || !fbDb) return { ok: false, count: 0 };
+  const byLabel = `Admin (${rpState.playerName || 'Admin'})`;
+  const nowTs = Date.now();
+  const uidSet = new Set();
+  const updates = {};
+
+  try {
+    const [usersSnap, playersSnap, actionsSnap] = await Promise.all([
+      fbApi.get(fbApi.ref(fbDb, 'users')).catch(() => null),
+      fbApi.get(fbApi.ref(fbDb, 'players')).catch(() => null),
+      fbApi.get(fbApi.ref(fbDb, 'admin_actions')).catch(() => null)
+    ]);
+
+    if (usersSnap && usersSnap.exists()) {
+      usersSnap.forEach((child) => {
+        const uid = child.key;
+        if (!uid) return;
+        uidSet.add(uid);
+        updates[`users/${uid}/cuffedUntil`] = 0;
+        updates[`users/${uid}/isCuffed`] = false;
+        updates[`users/${uid}/cuffed`] = null;
+        updates[`users/${uid}/handcuffed`] = null;
+        updates[`users/${uid}/isArrested`] = null;
+        updates[`users/${uid}/jailed`] = null;
+        updates[`users/${uid}/jailUntil`] = null;
+      });
+    }
+
+    const onlineUids = new Set();
+    if (playersSnap && playersSnap.exists()) {
+      playersSnap.forEach((child) => {
+        const uid = child.key;
+        if (!uid) return;
+        uidSet.add(uid);
+        onlineUids.add(uid);
+        updates[`players/${uid}/cuffedUntil`] = 0;
+        updates[`players/${uid}/isCuffed`] = false;
+        updates[`players/${uid}/cuffed`] = null;
+        updates[`players/${uid}/handcuffed`] = null;
+        updates[`players/${uid}/isArrested`] = null;
+        updates[`players/${uid}/jailed`] = null;
+        updates[`players/${uid}/jailUntil`] = null;
+        updates[`players/${uid}/updatedAt`] = nowTs;
+      });
+    }
+
+    if (actionsSnap && actionsSnap.exists()) {
+      actionsSnap.forEach((userNode) => {
+        const uid = userNode.key;
+        userNode.forEach((actChild) => {
+          const val = actChild.val();
+          if (val && val.type === 'cuff') {
+            updates[`admin_actions/${uid}/${actChild.key}`] = null;
+          }
+        });
+      });
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await fbApi.update(fbApi.ref(fbDb), updates);
+    }
+
+    // Bersihkan state lokal & cache visual secara instan
+    rpState.cuffedUntil = 0;
+    rpState.isCuffed = false;
+    delete rpState.cuffed;
+    delete rpState.handcuffed;
+    delete rpState.isArrested;
+    delete rpState.jailed;
+    delete rpState.jailUntil;
+    saveRpState(false);
+    updateRpHud(true);
+    syncLocalPlayer(performance.now(), true);
+
+    adminUsersDirectoryCache.forEach((entry) => {
+      entry.cuffedUntil = 0;
+      entry.isCuffed = false;
+    });
+    onlinePlayersMap.forEach((pData, pid) => {
+      onlinePlayersMap.set(pid, { ...pData, cuffedUntil: 0, isCuffed: false });
+      const rpEntry = remotePlayers.get(pid);
+      if (rpEntry) {
+        rpEntry.cuffedUntil = 0;
+        if (rpEntry.lastData) {
+          rpEntry.lastData.cuffedUntil = 0;
+          rpEntry.lastData.isCuffed = false;
+        }
+        rpEntry.renderedTag = '';
+      }
+    });
+
+    const pushPromises = [];
+    onlineUids.forEach((uid) => {
+      if (uid === myPlayerId) return;
+      pushPromises.push(fbApi.push(fbApi.ref(fbDb, `admin_actions/${uid}`), {
+        type: 'uncuff',
+        by: byLabel,
+        createdAt: nowTs
+      }).catch(() => {}));
+    });
+    await Promise.all(pushPromises);
+    return { ok: true, count: uidSet.size };
+  } catch {
+    return { ok: false, count: 0 };
+  }
+}
+
+async function adminResetAllActiveVehiclesGlobal() {
+  if (!isAdmin || !fbApi || !fbDb) return { ok: false, count: 0 };
+  const byLabel = `Admin (${rpState.playerName || 'Admin'})`;
+  const nowTs = Date.now();
+  const updates = {};
+  const affectedUids = new Set();
+
+  try {
+    const [usersSnap, playersSnap, vehiclesSnap] = await Promise.all([
+      fbApi.get(fbApi.ref(fbDb, 'users')).catch(() => null),
+      fbApi.get(fbApi.ref(fbDb, 'players')).catch(() => null),
+      fbApi.get(fbApi.ref(fbDb, 'vehicles')).catch(() => null)
+    ]);
+
+    let activeVehCount = 0;
+    if (vehiclesSnap && vehiclesSnap.exists()) {
+      vehiclesSnap.forEach((child) => {
+        if (child.key) {
+          activeVehCount += 1;
+          affectedUids.add(child.key);
+          updates[`vehicles/${child.key}`] = null;
+        }
+      });
+    }
+
+    if (usersSnap && usersSnap.exists()) {
+      usersSnap.forEach((child) => {
+        const uid = child.key;
+        const v = child.val();
+        if (!uid) return;
+        if (v && v.vehicleStored === false) {
+          affectedUids.add(uid);
+        }
+        updates[`users/${uid}/vehicleStored`] = true;
+      });
+    }
+
+    const onlineUids = new Set();
+    if (playersSnap && playersSnap.exists()) {
+      playersSnap.forEach((child) => {
+        const uid = child.key;
+        if (!uid) return;
+        onlineUids.add(uid);
+        updates[`players/${uid}/isStored`] = true;
+        updates[`players/${uid}/isDriving`] = false;
+        updates[`players/${uid}/updatedAt`] = nowTs;
+      });
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await fbApi.update(fbApi.ref(fbDb), updates);
+    }
+
+    // Kembalikan kendaraan lokal & hapus semua visual kendaraan remote
+    if (typeof storePersonalVehicle === 'function') {
+      storePersonalVehicle({ force: true, silent: true });
+    } else {
+      if (isDriving && typeof toggleScooterMount === 'function') toggleScooterMount();
+      rpState.vehicleStored = true;
+      if (scooter && scooter.root) scooter.root.visible = false;
+      saveRpState(false);
+    }
+    syncLocalPlayer(performance.now(), true);
+
+    adminUsersDirectoryCache.forEach((entry) => {
+      entry.vehicleStored = true;
+    });
+    onlinePlayersMap.forEach((pData, pid) => {
+      onlinePlayersMap.set(pid, { ...pData, isStored: true, isDriving: false });
+    });
+    if (typeof remoteVehicles !== 'undefined' && remoteVehicles) {
+      Array.from(remoteVehicles.keys()).forEach((pid) => {
+        if (typeof removeRemoteVehicle === 'function') removeRemoteVehicle(pid);
+      });
+    }
+
+    const pushPromises = [];
+    onlineUids.forEach((uid) => {
+      if (uid === myPlayerId) return;
+      pushPromises.push(fbApi.push(fbApi.ref(fbDb, `admin_actions/${uid}`), {
+        type: 'admin_store_vehicle',
+        by: byLabel,
+        createdAt: nowTs
+      }).catch(() => {}));
+    });
+    await Promise.all(pushPromises);
+    return { ok: true, count: Math.max(activeVehCount, affectedUids.size) };
+  } catch {
+    return { ok: false, count: 0 };
+  }
+}
+
 Object.defineProperties(window.Priangan, {
   peer: { get: () => voicePeerInstance, configurable: true },
   voicePeer: { get: () => voicePeerInstance, configurable: true },
@@ -9310,6 +9954,15 @@ Object.assign(window.Priangan, {
   toggleVoiceMic,
   getRadioChannelMeta,
   adminApplyCharacterToPlayer,
+  clearPlayerCuffStatusInFirebase,
+  adminUncuffOrResetPlayer,
+  fetchAdminUsersDirectory,
+  getAdminPlayerLabel,
+  adminUncuffPlayer,
+  adminResetPlayerPosition,
+  adminHealRevivePlayer,
+  adminResetAllCuffsGlobal,
+  adminResetAllActiveVehiclesGlobal,
   DEFAULT_SPAWN_POS,
   sanitizeLastPos,
   captureCurrentLastPos,
